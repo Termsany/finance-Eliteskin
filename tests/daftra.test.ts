@@ -29,3 +29,22 @@ describe("mapInvoicePayments", () => {
     expect(mapInvoicePayments({ Invoice: { id: 4 } }, 4, 77)).toEqual([]);
   });
 });
+
+import { mapJournal } from "@/lib/daftra";
+describe("journal entry mapping", () => {
+  it("finds the lines under whatever key Daftra uses", () => {
+    const j = mapJournal({ id: "9", date: "2026-03-05", JournalTransaction: [
+      { id: "1", journal_account_id: "40", debit: "115", credit: "0", description: "بنك" },
+      { id: "2", journal_account_id: "71", debit: "0", credit: "100" },
+      { id: "3", journal_account_id: "88", debit: "0", credit: "15" },
+    ] });
+    expect(j.lineKey).toBe("JournalTransaction");
+    expect(j.lines).toHaveLength(3);
+    expect(j.lines.reduce((s, l) => s + l.debit - l.credit, 0)).toBe(0);
+    expect(j.lines[0]).toMatchObject({ id: 1, entry_id: 9, date: "2026-03-05", account_id: 40, debit: 115 });
+  });
+  it("returns no lines for a header-only row", () => {
+    const j = mapJournal({ id: 9, date: "05/03/2026", description: "x", tags: [] });
+    expect(j.lineKey).toBeNull(); expect(j.lines).toHaveLength(0); expect(j.date).toBe("2026-03-05");
+  });
+});

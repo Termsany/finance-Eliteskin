@@ -158,10 +158,10 @@ async function syncDocs(kind: "sale" | "purchase") {
           await c.query(`INSERT INTO daftra_invoice_payments(id,invoice_id,client_id,pay_date,amount,method,status,raw) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
             ON CONFLICT(id) DO UPDATE SET invoice_id=$2,client_id=$3,pay_date=$4,amount=$5,method=$6,status=$7,raw=$8`, [p.id, p.invoice_id, p.client_id, p.pay_date, p.amount, p.method, p.status, p.raw]);
       } else {
-        await c.query("DELETE FROM daftra_purchase_payments WHERE purchase_id=$1", [row.id]).catch(() => {});
+        await c.query("DELETE FROM daftra_purchase_payments WHERE purchase_id=$1", [row.id]);
         for (const p of mapInvoicePayments(j.data as Json, row.id, row.party_id))
           await c.query(`INSERT INTO daftra_purchase_payments(id,purchase_id,supplier_id,pay_date,amount,method,status,raw) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-            ON CONFLICT(id) DO UPDATE SET purchase_id=$2,supplier_id=$3,pay_date=$4,amount=$5,method=$6,status=$7,raw=$8`, [p.id, p.invoice_id, p.client_id, p.pay_date, p.amount, p.method, p.status, p.raw]).catch(() => {});
+            ON CONFLICT(id) DO UPDATE SET purchase_id=$2,supplier_id=$3,pay_date=$4,amount=$5,method=$6,status=$7,raw=$8`, [p.id, p.invoice_id, p.client_id, p.pay_date, p.amount, p.method, p.status, p.raw]);
       }
       await c.query(`DELETE FROM ${T.items} WHERE ${T.fk}=$1`, [row.id]);
       for (const l of lines) await c.query(`INSERT INTO ${T.items}(${T.fk},line,product_id,item,quantity,unit_price,discount,net,tax) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [row.id, l.line, l.product_id, l.item, l.quantity, l.unit_price, l.discount, l.net, l.tax]);
@@ -181,7 +181,7 @@ async function syncDocs(kind: "sale" | "purchase") {
   return { count: listed.length, updated };
 }
 
-async function replaceAll(table: string, cols: string[], rows: unknown[][], where = "") {
+async function replaceAll(table: string, cols: string[], rows: unknown[][], where = "", keyOf: (r: unknown[]) => string = r => String(r[0])) {
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
@@ -199,10 +199,64 @@ async function replaceAll(table: string, cols: string[], rows: unknown[][], wher
     }
     await c.query(`DELETE FROM ${table} ${where}`);
     const ph = cols.map((_, i) => `$${i + 1}`).join(",");
-    const unique = [...new Map(rows.map(r => [String(r[0]), r])).values()];
+    const unique = [...new Map(rows.map(r => [keyOf(r), r])).values()];
     for (const r of unique) await c.query(`INSERT INTO ${table}(${cols.join(",")}) VALUES(${ph}) ON CONFLICT DO NOTHING`, r);
     await c.query("COMMIT");
   } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
+}
+
+/**
+ * Lines of one journal entry, whatever Daftra calls the array: any array of objects carrying a debit or credit field.
+ * Exported for tests.
+ */
+export function mapJournal(e: Json) {
+  const eid = num(e.id), date = isoDate(e.date || e.entry_date);
+  let lineKey: string | null = null, raw: Json[] = [];
+  for (const [k, v] of Object.entries(e)) {
+    const arr = (Array.isArray(v) ? v : []) as Json[];
+    if (arr.length && arr.every(l => l && typeof l === "object" && ("debit" in l || "credit" in l))) { lineKey = k; raw = arr; break; }
+  }
+  const lines = raw.map((l, i) => ({ id: num(l.id || l.item_id) || i + 1, entry_id: eid, date, account_id: num(l.journal_account_id || l.account_id),
+    debit: r2(num(l.debit)), credit: r2(num(l.credit)), description: String(l.description || l.note || "") })).filter(l => l.account_id && (l.debit || l.credit));
+  return { id: eid, date, lineKey, lines };
+}
+
+export type JournalProbe = { endpoint: string; ok: boolean; error?: string; entries: number; with_lines: number; lines: number; unbalanced: number;
+  wrapper?: string[]; fields?: string[]; line_key?: string | null; line_fields?: string[]; detail_fields?: string[]; detail_line_key?: string | null };
+/** Tries the names Daftra may use for the journal list, stores the lines of the first one that has any, and reports what each returned. */
+async function syncJournals() {
+  const tried: JournalProbe[] = []; let used: string | null = null;
+  for (const endpoint of ["journals", "journal_entries"]) {
+    const pr: JournalProbe = { endpoint, ok: false, entries: 0, with_lines: 0, lines: 0, unbalanced: 0 };
+    tried.push(pr);
+    try {
+      const list = await listAll(endpoint, endpoint === "journals" ? "Journal" : "JournalEntry");
+      pr.ok = true; pr.entries = list.length; pr.wrapper = seenKeys[endpoint]; pr.fields = list[0] ? Object.keys(list[0]) : [];
+      const rows: unknown[][] = [];
+      for (const e of list) {
+        const j = mapJournal(e);
+        if (!j.lines.length || !j.date) continue;
+        pr.with_lines++; pr.line_key ??= j.lineKey;
+        if (Math.abs(j.lines.reduce((s, l) => s + l.debit - l.credit, 0)) > 0.01) pr.unbalanced++;
+        for (const l of j.lines) rows.push([l.id, l.entry_id, l.date, l.account_id, l.debit, l.credit, l.description]);
+      }
+      pr.lines = rows.length;
+      if (pr.line_key) { const first = list.map(mapJournal).find(j => j.lines.length); const src = first && list.find(e => num(e.id) === first.id);
+        const l0 = src && (src[pr.line_key] as Json[])[0]; if (l0) pr.line_fields = Object.keys(l0); }
+      // the list may carry headers only — look at one entry's detail so we know where its lines are
+      if (list.length && !rows.length) {
+        const d = await get(`${endpoint}/${num(list[0].id)}.json`).catch(() => null);
+        const inner = d && d.data && typeof d.data === "object" ? Object.values(d.data as Json).find(v => v && typeof v === "object" && !Array.isArray(v)) as Json | undefined : undefined;
+        if (inner) { pr.detail_fields = Object.keys(inner); pr.detail_line_key = mapJournal(inner).lineKey; }
+      }
+      if (rows.length) {
+        // line ids are only unique inside their entry, so the whole (id, entry) pair is the key
+        await replaceAll("daftra_journal_entries", ["id", "entry_id", "entry_date", "account_id", "debit", "credit", "description"], rows, "", r => `${r[0]}:${r[1]}`);
+        used = endpoint; break;
+      }
+    } catch (e) { pr.error = String((e as Error).message).slice(0, 200); }
+  }
+  return { at: new Date().toISOString(), used, tried };
 }
 
 async function doSync(): Promise<SyncResult> {
@@ -226,25 +280,9 @@ async function doSync(): Promise<SyncResult> {
     await replaceAll("daftra_accounts", ["id", "code", "name", "cat_id", "balance", "debit_total", "credit_total"],
       accounts.map(a => [num(a.id), String(a.code || ""), String(a.name || "").trim(), a.journal_cat_id ? num(a.journal_cat_id) : null,
         a.balance !== undefined ? num(a.balance) : null, a.debit_total !== undefined ? num(a.debit_total) : null, a.credit_total !== undefined ? num(a.credit_total) : null]));
-    // Try to sync journal entries for bank/treasury balance computation
-    try {
-      const je = await listAll("journal_entries", "JournalEntry");
-      const jeRows: unknown[][] = [];
-      for (const e of je) {
-        const eid = num(e.id);
-        const edate = isoDate(e.date || e.entry_date);
-        if (!edate) continue;
-        const lines = Array.isArray(e.journal_entry_items) ? e.journal_entry_items : Array.isArray(e.items) ? e.items : [];
-        for (const l of lines as Json[]) {
-          const lid = num(l.id || l.item_id || 0);
-          if (!lid) continue;
-          jeRows.push([lid, eid, edate, num(l.journal_account_id || l.account_id), num(l.debit), num(l.credit), String(l.description || l.note || "")]);
-        }
-      }
-      if (jeRows.length > 0) {
-        await replaceAll("daftra_journal_entries", ["id", "entry_id", "entry_date", "account_id", "debit", "credit", "description"], jeRows);
-      }
-    } catch { /* journal_entries endpoint may not exist — that's ok, we'll use account balances or manual entry */ }
+    // Journal entries (the general ledger). Whatever happens is recorded in `journal_diag` — never silent —
+    // because the financial statements depend on knowing whether Daftra really sends them.
+    await setSetting("journal_diag", JSON.stringify(await syncJournals())).catch(e => console.error("journal_diag", e));
     const exp = (await listAll("expenses", "Expense")).map(e => mapCash(e, "expense")), inc = (await listAll("incomes", "Income")).map(e => mapCash(e, "income"));
     const entries = [...exp, ...inc].filter(e => e.entry_date);
     await replaceAll("daftra_cash_entries", ["id", "kind", "entry_date", "amount", "tax", "account_id", "vendor", "note", "modified"],

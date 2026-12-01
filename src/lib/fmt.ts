@@ -10,6 +10,9 @@ export const addDays = (d: string, n: number) => { const t = new Date(`${d.slice
 /** Whole riyals: 12,400 ر.س (— when empty). */
 export const sar = (n: number | null | undefined) => n === null || n === undefined || !Number.isFinite(n) ? "—" : `${Math.round(n).toLocaleString("en-US")} ر.س`;
 
+/** Saudi VAT rate — the one place it is defined. */
+export const VAT_RATE = 0.15;
+
 /* ── Rounding ── */
 export const r0 = (n: number) => Math.round(n);
 export const r2 = (n: number) => Math.round(n * 100) / 100;

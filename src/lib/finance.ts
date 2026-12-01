@@ -35,17 +35,19 @@ export function bucket(daysPastDue: number) { return daysPastDue <= 0 ? "current
 
 /**
  * Per-customer credit that Daftra received but did not apply to any invoice (so the invoices still read unpaid):
- * total client payments minus the paid part Daftra recorded on the invoices, by customer name. Positive only.
+ * total client payments minus the paid part Daftra recorded on the invoices. Positive only.
+ * Keyed by `id:<customer id>` (see `partyKey`) so two customers sharing a name never share a credit.
  */
+export const partyKey = (d: Pick<Doc, "party_id" | "party">) => d.party_id != null ? `id:${Number(d.party_id)}` : `n:${d.party}`;
 export function unallocatedCredit(sales: Doc[], payments: Array<{ amount: number; client_id: number | string | null }>) {
   // client_id comes from Postgres as a string (bigint) while party_id is a number — coerce both so the keys match
-  const idName = new Map<number, string>();
-  for (const d of sales) if (d.party_id != null) idName.set(Number(d.party_id), d.party);
+  const ids = new Set<number>();
+  for (const d of sales) if (d.party_id != null) ids.add(Number(d.party_id));
   const paid = new Map<number, number>(), alloc = new Map<number, number>();
   for (const p of payments) if (p.client_id != null && p.client_id !== "") { const id = Number(p.client_id); if (Number.isFinite(id)) paid.set(id, (paid.get(id) || 0) + p.amount); }
   for (const d of sales) if (d.party_id != null) alloc.set(Number(d.party_id), (alloc.get(Number(d.party_id)) || 0) + Math.max(0, d.total - d.refund - d.unpaid));
   const credit = new Map<string, number>();
-  for (const [id, name] of idName) { const c = (paid.get(id) || 0) - (alloc.get(id) || 0); if (c > 0.01) credit.set(name, Math.round((((credit.get(name) || 0) + c)) * 100) / 100); }
+  for (const id of ids) { const c = (paid.get(id) || 0) - (alloc.get(id) || 0); if (c > 0.01) credit.set(`id:${id}`, Math.round(c * 100) / 100); }
   return credit;
 }
 export const BUCKETS = ["current", "1-30", "31-60", "61-90", "90+"] as const;
@@ -152,7 +154,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
   // customers' unapplied credit: money received (client_payments) beyond what Daftra applied to their invoices.
   // Daftra leaves such a payment off the invoice's `unpaid`, so without this the balance stays overstated.
-  const creditByName = unallocatedCredit(inp.sales, [...inp.payments, ...(inp.returns || [])]);   // returns not tied to an invoice count as credit, not cash
+  const creditByParty = unallocatedCredit(inp.sales, [...inp.payments, ...(inp.returns || [])]);   // returns not tied to an invoice count as credit, not cash
 
   // ── receivables / payables (as of today, all open documents). `credit` (by party) is netted oldest-invoice-first.
   const ageBook = (docs: Doc[], credit?: Map<string, number>) => {
@@ -165,14 +167,14 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     for (const d of docs) {
       if (!(d.unpaid > 0) || !(d.payment_status === 0 || d.payment_status === 1)) continue;
       const due = addDays(d.date, d.due_days), days = daysBetween(due, inp.today);
-      const key = d.party_id != null ? `id:${d.party_id}` : `n:${d.party}`;
+      const key = partyKey(d);
       const entry = byParty.get(key) || byParty.set(key, { name: d.party, list: [] }).get(key)!;
       entry.name = d.party; // keep the latest name
       entry.list.push({ d, due, days });
     }
-    for (const [, { name, list }] of byParty) {
+    for (const [key, { name, list }] of byParty) {
       list.sort((a, b) => a.d.date.localeCompare(b.d.date) || a.due.localeCompare(b.due));   // oldest invoice date first
-      let c = credit?.get(name) || 0;
+      let c = credit?.get(key) || 0;
       for (const { d, due, days } of list) {
         let u = d.unpaid;
         if (c > 0) { const used = Math.min(c, u); u = r2(u - used); c = r2(c - used); }
@@ -186,7 +188,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     const total = Object.values(totals).reduce((s, v) => s + v, 0);
     return { total: r2(total), overdue: r2(total - totals.current), buckets: totals, parties: [...parties.values()].map(p => ({ ...p, unpaid: r2(p.unpaid), overdue: r2(p.overdue), b: Object.fromEntries(Object.entries(p.b).map(([k, v]) => [k, r2(v as number)])) as typeof p.b })).sort((a, b) => b.unpaid - a.unpaid), open: open.sort((a, b) => b.days - a.days) };
   };
-  const ar = ageBook(inp.sales, creditByName), ap = ageBook(inp.purchases);
+  const ar = ageBook(inp.sales, creditByParty), ap = ageBook(inp.purchases);
 
   // ── month series
   const monthly = [...M.values()].map(m => ({ ...m, gross: m.sales - m.cogs, net: m.sales - m.cogs - m.opex + m.other }));

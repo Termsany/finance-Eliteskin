@@ -101,7 +101,7 @@ describe("customer unapplied credit", () => {
   it("counts payments beyond what Daftra applied to invoices", () => {
     // Daftra applied 1150 (invoice B). The customer actually paid 2300, so 1150 is unapplied credit.
     const c = unallocatedCredit(sales as never, [{ amount: 1150, client_id: 7 }, { amount: 1150, client_id: 7 }]);
-    expect(c.get("عميل")).toBe(1150);
+    expect(c.get("id:7")).toBe(1150);
   });
   it("no credit when payments match the applied amount", () => {
     const c = unallocatedCredit(sales as never, [{ amount: 1150, client_id: 7 }]);

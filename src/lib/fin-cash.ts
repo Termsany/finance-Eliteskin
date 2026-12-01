@@ -1,6 +1,7 @@
 import type { computeFinance, Input } from "@/lib/finance";
 import type { AppExpense } from "@/lib/app-expenses";
 import { activeIn } from "@/lib/app-expenses";
+import { VAT_RATE } from "@/lib/fmt";
 
 /**
  * 13-week cash-flow forecast v2.
@@ -252,7 +253,7 @@ export function cashForecast(
 
   // ── New sales (optional): with COGS deducted
   const newWeeklySales = B ? B.sales_gross / 4.33 * collectPct : 0;
-  const newWeeklyCogs = B ? (B.sales / 4.33) * cogsRatio * 1.15 : 0; // COGS incl. VAT (cash out)
+  const newWeeklyCogs = B ? (B.sales / 4.33) * cogsRatio * (1 + VAT_RATE) : 0; // COGS incl. VAT (cash out)
   if (opts.includeNew && B) {
     for (const w of weeks) {
       if (w.i >= 4) {
@@ -300,7 +301,7 @@ export function cashForecast(
 
   // ── DSO, DPO, CCC
   const dso = B && B.sales_gross > 0 ? Math.round(fin.ar.total / B.sales_gross * 30) : null;
-  const dpo = B && B.cogs > 0 ? Math.round(fin.ap.total / (B.cogs * 1.15) * 30) : null;
+  const dpo = B && B.cogs > 0 ? Math.round(fin.ap.total / (B.cogs * (1 + VAT_RATE)) * 30) : null;
   const ccc = dso !== null && dpo !== null ? dso - dpo : null;
 
   // ── Top 5 customers to call (overdue, biggest first, weighted by lateness)
