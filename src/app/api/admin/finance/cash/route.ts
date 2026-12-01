@@ -11,21 +11,21 @@ const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
 /** Compute bank + treasury balances from Daftra account data. Returns null if not available. */
 async function daftraBalances(): Promise<{ bank: number; treasury: number; total: number; accounts: Array<{ code: string; name: string; balance: number }> } | null> {
-  // Method 1: use balance field on journal_accounts (codes 1201xx=bank, 1202xx=treasury)
+  // Method 1: use balance field on journal_accounts (codes 1201xx = treasury, 1202xx = bank)
   const accts = (await query<{ code: string; name: string; balance: number | null; debit_total: number | null; credit_total: number | null }>(
     "SELECT code, name, balance::float8, debit_total::float8, credit_total::float8 FROM daftra_accounts WHERE code LIKE '1201%' OR code LIKE '1202%'"
   ).catch(() => ({ rows: [] }))).rows;
   if (accts.length > 0 && accts.some(a => a.balance !== null)) {
     const list = accts.filter(a => a.balance !== null).map(a => ({ code: a.code, name: a.name, balance: a.balance! }));
-    const bank = list.filter(a => a.code.startsWith("1201")).reduce((s, a) => s + a.balance, 0);
-    const treasury = list.filter(a => a.code.startsWith("1202")).reduce((s, a) => s + a.balance, 0);
+    const bank = list.filter(a => a.code.startsWith("1202")).reduce((s, a) => s + a.balance, 0);
+    const treasury = list.filter(a => a.code.startsWith("1201")).reduce((s, a) => s + a.balance, 0);
     return { bank: Math.round(bank * 100) / 100, treasury: Math.round(treasury * 100) / 100, total: Math.round((bank + treasury) * 100) / 100, accounts: list };
   }
   // Method 2: compute from debit_total - credit_total (asset accounts: debit=increase)
   if (accts.length > 0 && accts.some(a => a.debit_total !== null)) {
     const list = accts.filter(a => a.debit_total !== null).map(a => ({ code: a.code, name: a.name, balance: Math.round(((a.debit_total || 0) - (a.credit_total || 0)) * 100) / 100 }));
-    const bank = list.filter(a => a.code.startsWith("1201")).reduce((s, a) => s + a.balance, 0);
-    const treasury = list.filter(a => a.code.startsWith("1202")).reduce((s, a) => s + a.balance, 0);
+    const bank = list.filter(a => a.code.startsWith("1202")).reduce((s, a) => s + a.balance, 0);
+    const treasury = list.filter(a => a.code.startsWith("1201")).reduce((s, a) => s + a.balance, 0);
     return { bank: Math.round(bank * 100) / 100, treasury: Math.round(treasury * 100) / 100, total: Math.round((bank + treasury) * 100) / 100, accounts: list };
   }
   // Method 3: compute from journal entries
@@ -36,8 +36,8 @@ async function daftraBalances(): Promise<{ bank: number; treasury: number; total
      GROUP BY a.code, a.name`
   ).catch(() => ({ rows: [] }))).rows;
   if (je.length > 0) {
-    const bank = je.filter(a => a.code.startsWith("1201")).reduce((s, a) => s + a.balance, 0);
-    const treasury = je.filter(a => a.code.startsWith("1202")).reduce((s, a) => s + a.balance, 0);
+    const bank = je.filter(a => a.code.startsWith("1202")).reduce((s, a) => s + a.balance, 0);
+    const treasury = je.filter(a => a.code.startsWith("1201")).reduce((s, a) => s + a.balance, 0);
     return { bank: Math.round(bank * 100) / 100, treasury: Math.round(treasury * 100) / 100, total: Math.round((bank + treasury) * 100) / 100, accounts: je.map(a => ({ ...a, balance: Math.round(a.balance * 100) / 100 })) };
   }
   return null;

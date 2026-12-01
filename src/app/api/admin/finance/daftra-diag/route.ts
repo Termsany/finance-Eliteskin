@@ -51,7 +51,7 @@ export async function GET() {
       from_balance_field: bankTreasury.filter(a => a.balance !== null).map(a => ({ code: a.code, name: a.name, balance: a.balance })),
       from_debit_credit: bankTreasury.filter(a => a.debit_total !== null).map(a => ({ code: a.code, name: a.name, computed: Math.round(((a.debit_total || 0) - (a.credit_total || 0)) * 100) / 100 })),
       from_journal_entries: jeStats,
-      codes_note: "1201xx = بنك (مفترض) · 1202xx = خزنة (مفترض) — تأكد من الأسماء فوق",
+      codes_note: "1201xx = خزينة · 1202xx = بنك",
     },
     journal_sync: journalDiag,
     all_accounts: accounts,

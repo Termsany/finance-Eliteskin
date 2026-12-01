@@ -14,6 +14,7 @@ export const NAV: NavItem[] = [
   // ── الحسابات ──
   { href: "/?tab=expenses", tab: "expenses", label: "المصروفات", icon: "wallet", group: "primary", section: "الحسابات", mobile: true },
   { href: "/?tab=pnl", tab: "pnl", label: "الأرباح والخسائر", icon: "reports", group: "primary", section: "الحسابات" },
+  { href: "/?tab=statements", tab: "statements", label: "القوائم المالية", icon: "file", group: "primary", section: "الحسابات" },
   { href: "/?tab=cash", tab: "cash", label: "السيولة", icon: "calendar", group: "primary", section: "الحسابات" },
   // ── المزيد ──
   { href: "/?tab=vat", tab: "vat", label: "الضريبة", icon: "file", group: "more" },

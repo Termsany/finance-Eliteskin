@@ -218,10 +218,10 @@ export function mapJournal(e: Json) {
   }
   const lines = raw.map((l, i) => ({ id: num(l.id || l.item_id) || i + 1, entry_id: eid, date, account_id: num(l.journal_account_id || l.account_id),
     debit: r2(num(l.debit)), credit: r2(num(l.credit)), description: String(l.description || l.note || "") })).filter(l => l.account_id && (l.debit || l.credit));
-  return { id: eid, date, lineKey, lines };
+  return { id: eid, date, no: String(e.number ?? e.no ?? ""), entity_type: String(e.entity_type ?? ""), draft: String(e.draft) === "1", lineKey, lines };
 }
 
-export type JournalProbe = { endpoint: string; ok: boolean; error?: string; entries: number; with_lines: number; lines: number; unbalanced: number;
+export type JournalProbe = { endpoint: string; ok: boolean; error?: string; entries: number; drafts?: number; with_lines: number; lines: number; unbalanced: number; unbalanced_ids?: number[];
   wrapper?: string[]; fields?: string[]; line_key?: string | null; line_fields?: string[]; detail_fields?: string[]; detail_line_key?: string | null };
 /** Tries the names Daftra may use for the journal list, stores the lines of the first one that has any, and reports what each returned. */
 async function syncJournals() {
@@ -235,10 +235,11 @@ async function syncJournals() {
       const rows: unknown[][] = [];
       for (const e of list) {
         const j = mapJournal(e);
+        if (j.draft) { pr.drafts = (pr.drafts || 0) + 1; continue; }   // a draft isn't posted — it isn't in the books
         if (!j.lines.length || !j.date) continue;
         pr.with_lines++; pr.line_key ??= j.lineKey;
-        if (Math.abs(j.lines.reduce((s, l) => s + l.debit - l.credit, 0)) > 0.01) pr.unbalanced++;
-        for (const l of j.lines) rows.push([l.id, l.entry_id, l.date, l.account_id, l.debit, l.credit, l.description]);
+        if (Math.abs(r2(j.lines.reduce((s, l) => s + l.debit - l.credit, 0))) > 0.01) { pr.unbalanced++; if ((pr.unbalanced_ids ||= []).length < 20) pr.unbalanced_ids.push(j.id); }
+        for (const l of j.lines) rows.push([l.id, l.entry_id, l.date, l.account_id, l.debit, l.credit, l.description, j.no, j.entity_type]);
       }
       pr.lines = rows.length;
       if (pr.line_key) { const first = list.map(mapJournal).find(j => j.lines.length); const src = first && list.find(e => num(e.id) === first.id);
@@ -251,7 +252,7 @@ async function syncJournals() {
       }
       if (rows.length) {
         // line ids are only unique inside their entry, so the whole (id, entry) pair is the key
-        await replaceAll("daftra_journal_entries", ["id", "entry_id", "entry_date", "account_id", "debit", "credit", "description"], rows, "", r => `${r[0]}:${r[1]}`);
+        await replaceAll("daftra_journal_entries", ["id", "entry_id", "entry_date", "account_id", "debit", "credit", "description", "entry_no", "entity_type"], rows, "", r => `${r[0]}:${r[1]}`);
         used = endpoint; break;
       }
     } catch (e) { pr.error = String((e as Error).message).slice(0, 200); }
