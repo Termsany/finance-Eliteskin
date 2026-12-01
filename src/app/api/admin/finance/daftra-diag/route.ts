@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
 
 export async function GET() {
   const u = await getCurrentUser();
@@ -24,7 +25,11 @@ export async function GET() {
   const hasDebitTotal = accounts.filter(a => a.debit_total !== null).length;
   const totalJournalEntries = (await query<{ n: number }>("SELECT count(*)::int n FROM daftra_journal_entries").catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n;
 
-  const lastSync = (await query<{ synced_at: string }>("SELECT synced_at::text FROM daftra_sync_log ORDER BY synced_at DESC LIMIT 1").catch(() => ({ rows: [] }))).rows[0]?.synced_at ?? null;
+  const sync = (await query<{ finished_at: string | null; ok: boolean | null; message: string }>("SELECT finished_at::text, ok, message FROM daftra_sync WHERE id=1")).rows[0];
+  const lastSync = sync?.finished_at ?? null;
+  // what the last sync found when it asked Daftra for the journal entries (endpoint tried, field names, errors)
+  const journalDiag = await getSetting("journal_diag").then(v => v ? JSON.parse(v) as unknown : null).catch(() => null);
+  const unbalanced = (await query<{ n: number }>("SELECT count(*)::int n FROM (SELECT entry_id FROM daftra_journal_entries GROUP BY entry_id HAVING abs(sum(debit) - sum(credit)) > 0.01) x").catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n;
 
   return NextResponse.json({
     summary: {
@@ -32,7 +37,8 @@ export async function GET() {
       accounts_with_balance_field: hasBalance,
       accounts_with_debit_total_field: hasDebitTotal,
       total_journal_entries: totalJournalEntries,
-      last_sync: lastSync,
+      last_sync: lastSync, last_sync_ok: sync?.ok ?? null, last_sync_message: sync?.message ?? "",
+      unbalanced_journal_entries: unbalanced,
       verdict: hasBalance > 0
         ? "حقل balance موجود — الأرصدة من دفترة شغّالة"
         : hasDebitTotal > 0
@@ -47,6 +53,7 @@ export async function GET() {
       from_journal_entries: jeStats,
       codes_note: "1201xx = بنك (مفترض) · 1202xx = خزنة (مفترض) — تأكد من الأسماء فوق",
     },
+    journal_sync: journalDiag,
     all_accounts: accounts,
   });
 }

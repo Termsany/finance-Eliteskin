@@ -1,3 +1,4 @@
+import { VAT_RATE } from "@/lib/fmt";
 /**
  * Cash rescue plan: a month-by-month cash model (12+ months) that answers
  *  - how big the cash gap is and when it hits,
@@ -48,7 +49,7 @@ export type PlanOpts = {
   financing: { F: number; n: number } | null;   // a financing amount the owner typed; null = use the smallest computed
 };
 
-const VAT = 0.15;
+const VAT = VAT_RATE;
 const ym = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
 const idx = (today: string, d: string) => ym(d) - ym(today);
 

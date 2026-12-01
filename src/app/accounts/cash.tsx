@@ -153,16 +153,16 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
     if (!forecast) return null;
     const base = forecast;
     if (scenario === "base") return base;
-    let bal = base.opening;
-    const rows = base.rows.map(r => {
+    const rows = base.rows.reduce<typeof base.rows>((acc, r) => {
+      const prevBal = acc.length ? acc[acc.length - 1].balance : base.opening;
       const in_ar = Math.round(r.in_ar * sc.collectMult);
       const in_new = Math.round(r.in_new * sc.salesMult);
       const out_fixed = Math.round(r.out_fixed * sc.expenseMult);
       const out_var = Math.round(r.out_var * sc.expenseMult);
       const net = in_ar + in_new - r.out_ap - out_fixed - out_var - r.out_vat - r.out_cogs_new;
-      bal += net;
-      return { ...r, in_ar, in_new, out_fixed, out_var, net, balance: Math.round(bal) };
-    });
+      acc.push({ ...r, in_ar, in_new, out_fixed, out_var, net, balance: Math.round(prevBal + net) });
+      return acc;
+    }, []);
     const lowest = rows.reduce((best, r, i) => r.balance < best.balance ? { balance: r.balance, week: i } : best, { balance: Infinity, week: -1 });
     const first_negative_week = rows.findIndex(r => r.balance < 0);
     return { ...base, rows, lowest, first_negative_week: first_negative_week >= 0 ? first_negative_week : null, closing: rows.length ? rows[rows.length - 1].balance : base.closing };

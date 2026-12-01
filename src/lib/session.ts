@@ -10,7 +10,12 @@ import { getSetting, setSetting } from "@/lib/settings";
 const scrypt = promisify(scryptCb) as (p: string, s: Buffer, n: number) => Promise<Buffer>;
 export const COOKIE = "ef_session";
 const MAX_AGE = 60 * 60 * 24 * 14; // two weeks
-const secret = () => process.env.SESSION_SECRET || process.env.DATABASE_URL || "dev-secret-change-me";
+const secret = () => {
+  const s = process.env.SESSION_SECRET || process.env.DATABASE_URL;
+  if (s) return s;
+  if (process.env.NODE_ENV === "production") throw new Error("SESSION_SECRET is not set");
+  return "dev-secret-change-me";
+};
 const mac = (body: string) => createHmac("sha256", secret()).update(body).digest("base64url");
 const eq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
