@@ -80,10 +80,10 @@ export default async function StatementReport({ searchParams }: { searchParams: 
       <input type="hidden" name="kind" value={kind} /><input type="hidden" name="name" value={name} />{id && <input type="hidden" name="id" value={id} />}
       <label>من <input type="date" name="from" defaultValue={from} /></label>
       <label>إلى <input type="date" name="to" defaultValue={to} max={today} /></label>
-      <button type="submit" style={{ background: C.navy, color: "#fff", borderColor: C.navy }}>اعرض</button>
+      <button type="submit" style={{ background: C.navy, color: "#fff", borderColor: C.navy }}>عرض</button>
     </form>
-    {missing && <div className="warn no-print">بيانات الشركة ناقصة ({[!co.vat && "الرقم الضريبي", !co.iban && "الحساب البنكي"].filter(Boolean).join(" و")}) — <a href="/settings" style={{ fontWeight: 800, color: C.navy }}>كمّلها من الإعدادات ← «بيانات الشركة على المطبوعات»</a> عشان تظهر على الكشف وهو رايح للعميل.</div>}
-    {gap && <div className="warn no-print">تنبيه ليك (مش بيتطبع): فيه {m2(Math.abs(s.totals.unallocated))} ر.س فرق بين رصيد الحركة ({m2(s.totals.balance)}) ومجموع الفواتير المفتوحة ({m2(s.totals.open)}) — غالباً دفعة مش مربوطة بفاتورة في دفترة. راجعها قبل ما تبعت الكشف.</div>}
+    {missing && <div className="warn no-print">بيانات الشركة ناقصة ({[!co.vat && "الرقم الضريبي", !co.iban && "الحساب البنكي"].filter(Boolean).join(" و")}) — <a href="/settings" style={{ fontWeight: 800, color: C.navy }}>أكملها من الإعدادات ← «بيانات الشركة على المطبوعات»</a> لتظهر على الكشف المرسل إلى العميل.</div>}
+    {gap && <div className="warn no-print">تنبيه لك (لا يُطبع): يوجد فرق قدره {m2(Math.abs(s.totals.unallocated))} ر.س بين رصيد الحركة ({m2(s.totals.balance)}) ومجموع الفواتير المفتوحة ({m2(s.totals.open)}) — غالباً بسبب دفعة غير مربوطة بفاتورة في دفترة. راجعها قبل إرسال الكشف.</div>}
 
     <div className="sheet">
       {/* letterhead */}

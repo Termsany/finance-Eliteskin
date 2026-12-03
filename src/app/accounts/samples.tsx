@@ -483,7 +483,7 @@ function RepsPanel() {
           <td className="py-2.5"><button type="button" onClick={() => setEditing(r)} className="text-xs font-bold text-[var(--navy)] hover:underline">تعديل</button></td>
         </tr>)}</tbody>
       </table></div>}
-    {reps.length === 0 && !loading && <p className="py-6 text-center text-sm text-[var(--muted)]">لا يوجد مناديب. اضغط «إضافة مندوب» للبدء.</p>}
+    {reps.length === 0 && !loading && <p className="py-6 text-center text-sm text-[var(--muted)]">لا يوجد مندوبون. اضغط «إضافة مندوب» للبدء.</p>}
     {(adding || editing) && <RepForm rep={editing} products={products} onClose={() => { setAdding(false); setEditing(null); }} onSave={async () => { setAdding(false); setEditing(null); await load(); toast("تم الحفظ", "success"); }} />}
   </Card>;
 }
@@ -625,7 +625,7 @@ function OverBudgetModal({ title, lines, reason, onReasonChange, onCancel, onCon
         <textarea value={reason} onChange={e => onReasonChange(e.target.value)} className="w-full rounded-xl border border-red-300 bg-white px-3 py-2 text-sm" rows={2} placeholder="اكتب سبب التجاوز…" />
       </div>
       <div className="mt-4 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-xl px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-100">رجوع للتعديل</button>
+        <button type="button" onClick={onCancel} className="rounded-xl px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-100">العودة إلى التعديل</button>
         <button type="button" onClick={onConfirm} className="rounded-xl bg-red-700 px-4 py-2 text-xs font-bold text-white hover:bg-red-800">اعتماد رغم التجاوز</button>
       </div>
     </div>
