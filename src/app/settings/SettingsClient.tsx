@@ -72,7 +72,7 @@ function Books() {
       <label><span className={lbl}>هامش مجمل الربح المستهدف %</span><input type="number" min={5} max={90} value={gm} onChange={e => setGm(Number(e.target.value))} className={inp} /></label>
       <label><span className={lbl}>صافي الربح المستهدف %</span><input type="number" min={0} max={60} value={nm} onChange={e => setNm(Number(e.target.value))} className={inp} /></label>
     </div>
-    <button type="button" onClick={() => void put({ target_gross_margin: gm, target_net_margin: nm }, "اتحفظت الأهداف")} className={`mt-3 ${btn}`}>حفظ الأهداف</button>
+    <button type="button" onClick={() => void put({ target_gross_margin: gm, target_net_margin: nm }, "تم حفظ الأهداف.")} className={`mt-3 ${btn}`}>حفظ الأهداف</button>
     <div className="mt-5 border-t border-[var(--border)] pt-4">
       <div className="text-sm font-extrabold">هدف الشهر</div>
       <p className="mt-1 text-xs leading-5 text-[var(--muted)]">المبلغ اللي عايز تبيعه وتكسبه صافي في الشهر. بيظهر في الملخص «ماشي على الهدف ولا لأ» حسب اليوم في الشهر. سيبه فاضي لو مش عايز هدف.</p>
@@ -84,12 +84,12 @@ function Books() {
     </div>
     <div className="mt-5 border-t border-[var(--border)] pt-4">
       <div className="text-sm font-extrabold">العينات والدعاية</div>
-      <p className="mt-1 text-xs leading-5 text-[var(--muted)]">النسبة الافتراضية لكل المندوبين. لو مندوب ليه نسبة مختلفة، اضبطها من صفحة المندوبين. العينات = % من الوحدات المباعة الشهر اللي فات. الدعاية = % من إجمالي مبلغ البيع الشهر اللي فات.</p>
+      <p className="mt-1 text-xs leading-5 text-[var(--muted)]">النسبتان العامتان لجميع الأصناف، وتُحسب بهما ميزانية كل صنف تلقائياً بداية كل شهر: العينات = النسبة × الوحدات المبيعة في الشهر السابق، والدعاية = النسبة × صافي مبيعات الشهر السابق. ويمكن تحديد نسبة مختلفة لأي صنف، أو تعديل ميزانيته يدوياً، من «العينات والدعاية» ← «الميزانيات الشهرية».</p>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <label><span className={lbl}>نسبة العينات الافتراضية %</span><input type="number" min={0} max={100} step={0.5} value={sp} onChange={e => setSp(e.target.value)} className={inp} /></label>
         <label><span className={lbl}>نسبة الدعاية الافتراضية %</span><input type="number" min={0} max={100} step={0.5} value={pp} onChange={e => setPp(e.target.value)} className={inp} /></label>
       </div>
-      <button type="button" onClick={() => void put({ sample_pct: Number(sp), promo_pct: Number(pp) }, "اتحفظت نسب العينات والدعاية")} className={`mt-3 ${btn}`}>حفظ</button>
+      <button type="button" onClick={() => void put({ sample_pct: Number(sp), promo_pct: Number(pp) }, "تم حفظ النسب العامة للعينات والدعاية.")} className={`mt-3 ${btn}`}>حفظ</button>
     </div>
   </div>;
 }
@@ -105,7 +105,7 @@ function Company() {
     setBusy(true);
     const r = await fetch("/api/admin/finance/company", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(v) });
     const j = await r.json().catch(() => null); setBusy(false);
-    if (r.ok) toast("اتحفظت بيانات الشركة", "success"); else toast(j?.error || "تعذر الحفظ", "error");
+    if (r.ok) toast("تم حفظ بيانات الشركة.", "success"); else toast(j?.error || "تعذر الحفظ", "error");
   }
   return <div className={box}>
     <div className="text-sm font-extrabold">بيانات الشركة على المطبوعات</div>

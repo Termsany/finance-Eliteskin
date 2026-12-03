@@ -299,6 +299,8 @@ async function doSync(): Promise<SyncResult> {
     const entries = [...exp, ...inc].filter(e => e.entry_date);
     await replaceAll("daftra_cash_entries", ["id", "kind", "entry_date", "amount", "tax", "account_id", "vendor", "note", "modified"],
       entries.map(e => [e.id, e.kind, e.entry_date, e.amount, e.tax, e.account_id, e.vendor, e.note, e.modified]));
+    // this month's sample and promotion budgets come from last month's sales, now up to date
+    await import("@/lib/budgets").then(m => m.budgetsAfterSync()).catch(e => console.error("budgets after sync", e));
     const result = { invoices: sales.count, updated: sales.updated + purchases.updated, purchases: purchases.count, products: products.length, payments: payments.length, entries: entries.length };
     await query("UPDATE daftra_sync SET finished_at=now(), ok=true, message=$1, invoices=$2 WHERE id=1",
       [`تمت المزامنة — ${sales.count} فاتورة بيع، ${purchases.count} فاتورة شراء، ${entries.length} مصروف/إيراد`, sales.count]);
