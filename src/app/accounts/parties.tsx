@@ -121,12 +121,12 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
           <div>
             <div className="mb-1.5 flex items-center justify-between"><span className="text-sm font-extrabold">الحركة</span>{s.lines.length > 25 && <button type="button" onClick={() => setAll(!all)} className="text-xs font-bold text-[var(--navy)]">{all ? "آخر 25 بس" : `كل الحركة (${s.lines.length})`}</button>}</div>
             <div className="overflow-x-auto"><table className="w-full min-w-[440px] text-[12.5px]">
-              <thead className="bg-[var(--sky-light)] text-[11px] text-[var(--muted)]"><tr><th className="p-2 text-right">التاريخ</th><th className="p-2 text-right">البيان</th><th className="p-2">{isC ? "عليه" : "له"}</th><th className="p-2">{isC ? "دفع" : "اتدفع"}</th><th className="p-2">الرصيد</th></tr></thead>
-              <tbody className="divide-y divide-[var(--border)]">{lines.map((l, i) => { const up = isC ? l.debit : l.credit, down = isC ? l.credit : l.debit; return <tr key={i}>
+              <thead className="bg-[var(--sky-light)] text-[11px] text-[var(--muted)]"><tr><th className="p-2 text-right">التاريخ</th><th className="p-2 text-right">البيان</th><th className="p-2">مدين</th><th className="p-2">دائن</th><th className="p-2">الرصيد</th></tr></thead>
+              <tbody className="divide-y divide-[var(--border)]">{lines.map((l, i) => { const up = l.debit, down = l.credit; return <tr key={i}>
                 <td className="whitespace-nowrap p-2 text-[var(--muted)]">{l.date}</td>
                 <td className="p-2">{l.doc_id && l.kind !== "payment" ? <a href={url(l.doc_id)} target="_blank" rel="noreferrer" className="hover:underline">{l.note}</a> : l.note}</td>
                 <td className="p-2 text-center tabular-nums">{up ? num(up, 2) : ""}</td>
-                <td className="p-2 text-center tabular-nums text-emerald-700">{down ? num(down, 2) : ""}</td>
+                <td className="p-2 text-center tabular-nums">{down ? num(down, 2) : ""}</td>
                 <td className="p-2 text-center font-extrabold tabular-nums">{num(l.balance, 2)}</td></tr>; })}
                 {!lines.length && <tr><td colSpan={5} className="p-4 text-center text-[var(--muted)]">مفيش حركة</td></tr>}</tbody></table></div>
             {isC && <ReconcilePanel customer={name} appBalance={s.totals.open} />}

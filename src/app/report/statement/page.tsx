@@ -36,13 +36,15 @@ export default async function StatementReport({ searchParams }: { searchParams: 
   const refNo = `ES-${isC ? "C" : "S"}${s.party_ids[0] ?? 0}-${today.replace(/-/g, "")}`;
   const coName = co.name || "Elite Skin";
   const closing = p.closing, owes = closing > 0.005, inCredit = closing < -0.005;
-  const closeLabel = isC ? (inCredit ? "رصيد دائن لصالحكم" : "الرصيد المستحق عليكم") : (inCredit ? "رصيد مدين لصالحنا" : "الرصيد المستحق لكم");
+  // a customer's balance is a debit (they owe), a supplier's a credit (owed to them); formal wording only
+  const side = (b: number) => Math.abs(b) < 0.005 ? "" : (isC ? b > 0 : b < 0) ? "مدين" : "دائن";
+  const bal = (b: number) => `${m2(Math.abs(b))}${side(b) ? ` ${side(b)}` : ""}`;
+  const closeLabel = `الرصيد الختامي${side(closing) ? ` (${side(closing)})` : ""}`;
   const q = (o: Record<string, string>) => `/report/statement?${new URLSearchParams({ kind, name, ...(id ? { id: String(id) } : {}), ...o })}`;
   const y = today.slice(0, 4), quick: Array<[string, string]> = [["كل الحركة", q({})], [`سنة ${y}`, q({ from: `${y}-01-01` })], ["آخر 3 شهور", q({ from: addDays(today, -90) })], ["آخر 6 شهور", q({ from: addDays(today, -180) })]];
   const missing = !co.vat || !co.iban;
   const gap = Math.abs(s.totals.unallocated) >= 1;
-  const up = (l: StLine) => isC ? l.debit : l.credit, down = (l: StLine) => isC ? l.credit : l.debit;
-  const tiles: Array<[string, number]> = [...(from ? [["الرصيد الافتتاحي", p.opening] as [string, number]] : []), [isC ? "إجمالي الفواتير" : "إجمالي المشتريات", p.invoiced], ["المرتجعات", p.refunds], [isC ? "المبالغ المسددة" : "المبالغ المدفوعة", p.paid]];
+  const tiles: Array<[string, number]> = [...(from ? [["الرصيد الافتتاحي", p.opening] as [string, number]] : []), [isC ? "إجمالي الفواتير" : "إجمالي المشتريات", p.invoiced], ["المرتجعات", p.refunds], ["المبالغ المسددة", p.paid]];
 
   return <div dir="rtl" className="report-root">
     <style>{`
@@ -128,16 +130,16 @@ export default async function StatementReport({ searchParams }: { searchParams: 
       </div>
 
       <div className="sec">حركة الحساب</div>
-      <table><thead><tr><th style={{ width: "17mm" }}>التاريخ</th><th>البيان</th><th>المرجع</th><th className="n">{isC ? "مدين (عليكم)" : "دائن (لكم)"}</th><th className="n">{isC ? "دائن (لكم)" : "مدين (عليكم)"}</th><th className="n">الرصيد</th></tr></thead>
+      <table><thead><tr><th style={{ width: "17mm" }}>التاريخ</th><th>البيان</th><th>المرجع</th><th className="n">مدين</th><th className="n">دائن</th><th className="n">الرصيد</th></tr></thead>
         <tbody>
-          {from && <tr><td>{dmy(from)}</td><td colSpan={4} style={{ fontWeight: 700 }}>رصيد افتتاحي (ما قبل الفترة)</td><td className="n" style={{ fontWeight: 700 }}>{m2(p.opening)}</td></tr>}
+          {from && <tr><td>{dmy(from)}</td><td colSpan={4} style={{ fontWeight: 700 }}>رصيد افتتاحي (ما قبل الفترة)</td><td className="n" style={{ fontWeight: 700 }}>{bal(p.opening)}</td></tr>}
           {p.lines.map((l, i) => <tr key={i}>
             <td className="n" style={{ textAlign: "right" }}>{dmy(l.date)}</td><td>{text(l)}</td><td dir="ltr" style={{ textAlign: "right", color: C.muted }}>{refOf(l)}</td>
-            <td className="n">{up(l) ? m2(up(l)) : ""}</td><td className="n" style={{ color: C.green }}>{down(l) ? m2(down(l)) : ""}</td>
-            <td className="n" style={{ fontWeight: 700 }}>{m2(l.balance)}</td></tr>)}
+            <td className="n">{l.debit ? m2(l.debit) : ""}</td><td className="n">{l.credit ? m2(l.credit) : ""}</td>
+            <td className="n" style={{ fontWeight: 700 }}>{bal(l.balance)}</td></tr>)}
           {!p.lines.length && <tr><td colSpan={6} style={{ textAlign: "center", color: C.muted, padding: 16 }}>لا توجد حركة خلال الفترة.</td></tr>}
         </tbody>
-        <tfoot><tr><td colSpan={3}>الإجمالي{from ? " خلال الفترة" : ""} ({p.lines.length} حركة)</td><td className="n">{m2(isC ? p.debit : p.credit)}</td><td className="n">{m2(isC ? p.credit : p.debit)}</td><td className="n" style={{ color: C.navy }}>{m2(closing)}</td></tr></tfoot>
+        <tfoot><tr><td colSpan={3}>الإجمالي{from ? " خلال الفترة" : ""} ({p.lines.length} حركة)</td><td className="n">{m2(p.debit)}</td><td className="n">{m2(p.credit)}</td><td className="n" style={{ color: C.navy }}>{bal(closing)}</td></tr></tfoot>
       </table>
 
       {showOpen && <div style={{ breakInside: "avoid-page" }}>
@@ -161,7 +163,7 @@ export default async function StatementReport({ searchParams }: { searchParams: 
           </div></>}
 
         <div style={{ marginTop: 12, fontSize: "9pt", color: C.ink, background: C.band, borderRadius: 8, padding: "8px 12px" }}>
-          نأمل منكم مراجعة هذا الكشف ومطابقته مع سجلاتكم. في حال وجود أي ملاحظة يُرجى إبلاغنا كتابياً خلال <b>15 يوماً</b> من تاريخ الإصدار، وبانقضائها دون ملاحظات يُعدّ الرصيد الظاهر أعلاه صحيحاً ومطابقاً.
+          يُرجى مراجعة هذا الكشف ومطابقته. في حال وجود أي ملاحظة يُرجى إبلاغ الإدارة المالية كتابياً خلال <b>15 يوماً</b> من تاريخ الإصدار، وبانقضائها دون ملاحظات يُعدّ الرصيد الظاهر أعلاه صحيحاً ومطابقاً.
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 14 }}>
@@ -172,7 +174,7 @@ export default async function StatementReport({ searchParams }: { searchParams: 
           </div>
           <div className="box" style={{ minHeight: "30mm" }}>
             <div style={{ fontWeight: 700, color: C.navy }}>مصادقة {isC ? "العميل" : "المورد"}</div>
-            <div className="k" style={{ marginTop: 3 }}>نصادق على صحة الرصيد البالغ <b style={{ color: C.ink }} dir="ltr">{m2(Math.abs(closing))}</b> ر.س حتى {dmy(asOf)}.</div>
+            <div className="k" style={{ marginTop: 3 }}>نصادق على صحة الرصيد البالغ <b style={{ color: C.ink }} dir="ltr">{m2(Math.abs(closing))}</b> ر.س{side(closing) ? ` (${side(closing)})` : ""} حتى {dmy(asOf)}.</div>
             <div className="k" style={{ marginTop: 6 }}>الاسم: .................................... &nbsp; التوقيع والختم:</div>
           </div>
         </div>
