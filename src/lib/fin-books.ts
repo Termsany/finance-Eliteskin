@@ -37,7 +37,7 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
   if (kind === "client") for (const p of pays) {
     if (p.invoice_id && returnedIds.has(p.invoice_id)) continue;
     lines.push({ date: p.date, kind: isRet(p) ? "refund" : "payment", ref: String(p.id), doc_id: p.invoice_id, debit: 0, credit: p.amount,
-      note: isRet(p) ? "مرتجعات مش مربوطة بفاتورة" : p.method ? `دفعة (${p.method})` : "دفعة" });
+      note: isRet(p) ? "مرتجعات غير مربوطة بفاتورة" : p.method ? `دفعة (${p.method})` : "دفعة" });
   }
   if (kind === "supplier") for (const p of pays) {
     if (p.invoice_id && returnedIds.has(p.invoice_id)) continue;
@@ -48,7 +48,7 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
         note: `مقاصة #${p.id} — ${r2(p.amount)} ر.س (للعلم فقط، لا تؤثر على الرصيد)` });
     } else {
       lines.push({ date: p.date, kind: isRet(p) ? "refund" : "payment", ref: String(p.id), doc_id: p.invoice_id, debit: p.amount, credit: 0,
-        note: isRet(p) ? "مرتجعات مش مربوطة بفاتورة شراء" : p.method ? `دفعة (${p.method})` : "دفعة" });
+        note: isRet(p) ? "مرتجعات غير مربوطة بفاتورة شراء" : p.method ? `دفعة (${p.method})` : "دفعة" });
     }
   }
   const order = { invoice: 0, refund: 1, offset: 2, payment: 3 } as const;
@@ -99,24 +99,24 @@ export function attention(x: { ar: Book; ap: Book; monthly: Mon[]; price_guard: 
   if (dueAp.length) {
     const by = new Map<string, number>(); for (const o of dueAp) by.set(o.party, (by.get(o.party) || 0) + o.unpaid);
     const top = [...by.entries()].sort((a, b) => b[1] - a[1]);
-    out.push({ level: dueAp.some(o => o.days > 0) ? "danger" : "warn", title: `${k(dueAp.reduce((s, o) => s + o.unpaid, 0))} ر.س للموردين مستحقة لحد ${week}`, text: top.slice(0, 3).map(([n, v]) => `${n} ${k(v)}`).join("، "), tab: "suppliers", party: top[0][0], kind: "supplier" });
+    out.push({ level: dueAp.some(o => o.days > 0) ? "danger" : "warn", title: `${k(dueAp.reduce((s, o) => s + o.unpaid, 0))} ر.س للموردين مستحقة حتى ${week}`, text: top.slice(0, 3).map(([n, v]) => `${n} ${k(v)}`).join("، "), tab: "suppliers", party: top[0][0], kind: "supplier" });
   }
-  if (x.price_guard.below_cost > 0) out.push({ level: "danger", title: `${x.price_guard.below_cost} سطر اتباع تحت التكلفة`, text: `خسارة فعلية ${k(x.price_guard.real_loss)} ر.س في الفترة.`, tab: "products" });
+  if (x.price_guard.below_cost > 0) out.push({ level: "danger", title: `${x.price_guard.below_cost} سطر بيع بأقل من التكلفة`, text: `خسارة فعلية ${k(x.price_guard.real_loss)} ر.س في الفترة.`, tab: "products" });
   const done = x.monthly.filter(m => m.m < x.today.slice(0, 7));
   if (done.length >= 2) {
     const last = done[done.length - 1], prev = done.slice(0, -1), avg = prev.reduce((s, m) => s + m.opex, 0) / prev.length;
     if (avg > 0 && last.opex > avg * 1.3 && last.opex - avg > 1000) out.push({ level: "warn", title: `مصروفات ${last.m} أعلى من المتوسط بـ ${Math.round((last.opex / avg - 1) * 100)}%`, text: `${k(last.opex)} مقابل متوسط ${k(avg)} ر.س.`, tab: "expenses" });
   }
   const out0 = x.stock_alerts.filter(s => s.stock_status === "out" || s.stock_status === "negative");
-  if (out0.length) out.push({ level: "warn", title: `${out0.length} صنف خلص من المخزون`, text: out0.slice(0, 4).map(s => s.name).join("، "), tab: "products" });
-  if (x.cost_coverage < 90) out.push({ level: "info", title: `تكلفة ${Math.round(x.cost_coverage)}% بس من المبيعات معروفة`, text: "الربح ممكن يكون أعلى من الحقيقي: أصناف اتباعت من غير فاتورة شراء ليها في دفترة.", tab: "products" });
+  if (out0.length) out.push({ level: "warn", title: `${out0.length} صنف نفد من المخزون`, text: out0.slice(0, 4).map(s => s.name).join("، "), tab: "products" });
+  if (x.cost_coverage < 90) out.push({ level: "info", title: `تكلفة ${Math.round(x.cost_coverage)}% فقط من المبيعات معروفة`, text: "قد يظهر الربح أعلى من حقيقته: أصناف بيعت دون فاتورة شراء لها في دفترة.", tab: "products" });
   if (done.length >= 3) {
     const last3 = done.slice(-3);
     if (last3.every((m, i) => i === 0 || m.sales < last3[i - 1].sales) && last3[0].sales > 0)
-      out.push({ level: "warn", title: "المبيعات بتنزل ٣ شهور ورا بعض", text: last3.map(m => `${m.m}: ${k(m.sales)}`).join(" ← "), tab: "pnl" });
+      out.push({ level: "warn", title: "المبيعات تتراجع ٣ أشهر متتالية", text: last3.map(m => `${m.m}: ${k(m.sales)}`).join(" ← "), tab: "pnl" });
     const margins = last3.filter(m => m.sales > 0).map(m => (m.sales - m.cogs) / m.sales * 100);
     if (margins.length >= 2 && margins[margins.length - 1] < margins[0] - 5)
-      out.push({ level: "warn", title: `هامش الربح نزل من ${Math.round(margins[0])}% لـ ${Math.round(margins[margins.length - 1])}%`, text: "الفرق أكتر من ٥ نقط في آخر ٣ شهور — شيك الأسعار والتكاليف.", tab: "pnl" });
+      out.push({ level: "warn", title: `تراجع هامش الربح من ${Math.round(margins[0])}% إلى ${Math.round(margins[margins.length - 1])}%`, text: "الفرق أكثر من ٥ نقاط في آخر ٣ أشهر — راجع الأسعار والتكاليف.", tab: "pnl" });
   }
   const topAr = x.ar.parties.filter(p => p.unpaid > 0).sort((a, b) => b.unpaid - a.unpaid);
   const arTotal = topAr.reduce((s, p) => s + p.unpaid, 0);

@@ -10,11 +10,11 @@ export async function POST(req: Request) {
   const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
   const key = `login:${ip}`;
   const blocked = await query<{ b: boolean }>("SELECT blocked_until > now() AS b FROM login_attempts WHERE key=$1", [key]).then(r => !!r.rows[0]?.b).catch(() => false);
-  if (blocked) return NextResponse.json({ error: "محاولات غلط كتير — جرّب بعد ربع ساعة" }, { status: 429 });
+  if (blocked) return NextResponse.json({ error: "محاولات خاطئة كثيرة — حاول مجددًا بعد ربع ساعة" }, { status: 429 });
   const b = await req.json().catch(() => null) as { password?: unknown } | null;
   if (!(await checkPassword(String(b?.password || "")))) {
     const rl = await hitRateLimitDb(key, LIMIT, WINDOW).catch(() => ({ allowed: true, retryAfterMs: 0 }));
-    return NextResponse.json({ error: rl.allowed ? "كلمة المرور غير صحيحة" : "محاولات غلط كتير — جرّب بعد ربع ساعة" }, { status: rl.allowed ? 401 : 429 });
+    return NextResponse.json({ error: rl.allowed ? "كلمة المرور غير صحيحة" : "محاولات خاطئة كثيرة — حاول مجددًا بعد ربع ساعة" }, { status: rl.allowed ? 401 : 429 });
   }
   await query("DELETE FROM login_attempts WHERE key=$1", [key]).catch(() => {});
   // remember the last successful login (shown in settings as a simple security signal)

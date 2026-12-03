@@ -32,20 +32,20 @@ export function runAudit(inp: Input, fin: ReturnType<typeof computeFinance>, dis
 
   // 1. VAT missing
   add({ id: "vat_zero", severity: "medium", title: "فواتير بيع بدون ضريبة قيمة مضافة",
-    why: "في السعودية الضريبة 15% على أغلب المبيعات. فاتورة بدون ضريبة يا إما العميل معفي فعلاً، يا إما الضريبة اتنست — وساعتها انت مسؤول تدفعها لهيئة الزكاة من جيبك.",
-    fix: "افتح الفاتورة في دفترة: لو العميل مش معفي، صحّح الضريبة أو اعمل إشعار دائن وفاتورة جديدة." },
-    live.filter(d => d.net > 0 && Math.abs(d.tax) < 0.01).map(d => ({ key: `vat_zero:${d.id}`, title: `فاتورة ${d.no} — ${d.party}`, detail: `صافي ${r2(d.net)} ر.س بدون ضريبة. الضريبة المفروضة لو مش معفي: ${r2(d.net * VAT)} ر.س`, amount: r2(d.net * VAT), date: d.date, link: { kind: "sale", id: d.id } })));
+    why: "تُفرض في السعودية ضريبة بنسبة 15% على أغلب المبيعات. والفاتورة الخالية من الضريبة إما أن يكون عميلها معفى فعلًا، وإما أن الضريبة أُغفلت سهوًا — وحينها تتحمّل الشركة سدادها لهيئة الزكاة من مالها.",
+    fix: "افتح الفاتورة في دفترة: إن لم يكن العميل معفى، فصحّح الضريبة أو أصدر إشعارًا دائنًا وفاتورة جديدة." },
+    live.filter(d => d.net > 0 && Math.abs(d.tax) < 0.01).map(d => ({ key: `vat_zero:${d.id}`, title: `فاتورة ${d.no} — ${d.party}`, detail: `صافي ${r2(d.net)} ر.س دون ضريبة. الضريبة المستحقة إن لم يكن معفى: ${r2(d.net * VAT)} ر.س`, amount: r2(d.net * VAT), date: d.date, link: { kind: "sale", id: d.id } })));
 
   // 2. VAT rate not 15%
   add({ id: "vat_rate", severity: "medium", title: "ضريبة بنسبة غير 15%",
-    why: "نسبة ضريبة مختلفة عن 15% غالباً معناها خصم اتحسب غلط أو بند معفي اتخلط مع بند خاضع — والإقرار الضريبي هيطلع غلط.",
-    fix: "راجع بنود الفاتورة في دفترة وتأكد إن كل بند عليه النسبة الصح." },
-    live.filter(d => d.net > 0 && d.tax > 0.01 && Math.abs(d.tax / d.net - VAT) > 0.005).map(d => ({ key: `vat_rate:${d.id}`, title: `فاتورة ${d.no} — ${d.party}`, detail: `الضريبة ${r2(d.tax / d.net * 100)}% بدل 15% (الفرق ${r2(d.net * VAT - d.tax)} ر.س)`, amount: r2(Math.abs(d.net * VAT - d.tax)), date: d.date, link: { kind: "sale", id: d.id } })));
+    why: "اختلاف نسبة الضريبة عن 15% يعني غالبًا خصمًا احتُسب خطأً أو بندًا معفى اختلط ببند خاضع — فيصدر الإقرار الضريبي غير صحيح.",
+    fix: "راجع بنود الفاتورة في دفترة وتأكد من تطبيق النسبة الصحيحة على كل بند." },
+    live.filter(d => d.net > 0 && d.tax > 0.01 && Math.abs(d.tax / d.net - VAT) > 0.005).map(d => ({ key: `vat_rate:${d.id}`, title: `فاتورة ${d.no} — ${d.party}`, detail: `الضريبة ${r2(d.tax / d.net * 100)}% بدلًا من 15% (الفرق ${r2(d.net * VAT - d.tax)} ر.س)`, amount: r2(Math.abs(d.net * VAT - d.tax)), date: d.date, link: { kind: "sale", id: d.id } })));
 
   // 3. line totals don't match invoice net (reveals unallocated invoice-level discounts)
   add({ id: "total_mismatch", severity: "high", title: "مجموع أسطر الفاتورة مختلف عن الصافي",
-    why: "الفرق غالباً خصم على مستوى الفاتورة مش موزّع على الأصناف — ربح كل منتج وكل عميل هيطلع غلط.",
-    fix: "وزّع الخصم على الأصناف في دفترة، أو تأكد إن الأرقام صح." },
+    why: "الفرق غالبًا خصم على مستوى الفاتورة غير موزّع على الأصناف — فيظهر ربح كل منتج وكل عميل غير دقيق.",
+    fix: "وزّع الخصم على الأصناف في دفترة، أو تحقّق من صحة الأرقام." },
     live.filter(d => { const lineSum = d.lines.reduce((s, l) => s + l.net, 0); return d.lines.length > 0 && Math.abs(lineSum - d.net) > 1; })
       .map(d => { const lineSum = r2(d.lines.reduce((s, l) => s + l.net, 0)); return { key: `total:${d.id}`, title: `فاتورة ${d.no} — ${d.party}`, detail: `مجموع الأسطر ${lineSum} ≠ صافي الفاتورة ${d.net} (فرق ${r2(Math.abs(lineSum - d.net))})`, amount: r2(Math.abs(lineSum - d.net)), date: d.date, link: { kind: "sale", id: d.id } as Link }; }));
 
@@ -53,79 +53,79 @@ export function runAudit(inp: Input, fin: ReturnType<typeof computeFinance>, dis
   const dupMap = new Map<string, typeof live>();
   for (const d of live) { const k = `${d.party_id ?? d.party}|${d.date}|${d.total}`; (dupMap.get(k) || dupMap.set(k, []).get(k)!).push(d); }
   add({ id: "duplicate", severity: "high", title: "احتمال فواتير مكررة",
-    why: "نفس العميل ونفس اليوم ونفس المبلغ في أكتر من فاتورة. لو مكررة بالغلط، مبيعاتك ومديونية العميل متضخمة.",
-    fix: "اتأكد إنها بيعتين حقيقيتين. لو مكررة، ألغِ واحدة في دفترة." },
-    [...dupMap.values()].filter(g => g.length > 1).map(g => ({ key: `dup:${g.map(d => d.id).sort().join("-")}`, title: `${g.length} فواتير لـ ${g[0].party}`, detail: `أرقام ${g.map(d => d.no).join("، ")} — كل واحدة ${g[0].total} ر.س يوم ${g[0].date}`, amount: r2(g[0].total * (g.length - 1)), date: g[0].date, link: { kind: "sale", id: g[1].id } })));
+    why: "العميل نفسه واليوم نفسه والمبلغ نفسه في أكثر من فاتورة. وإن كانت مكررة خطأً، فالمبيعات ومديونية العميل متضخمة.",
+    fix: "تحقّق من أنها عمليات بيع حقيقية، وإن كانت مكررة فألغِ المكرر في دفترة." },
+    [...dupMap.values()].filter(g => g.length > 1).map(g => ({ key: `dup:${g.map(d => d.id).sort().join("-")}`, title: `${g.length} فواتير لـ ${g[0].party}`, detail: `أرقام ${g.map(d => d.no).join("، ")} — قيمة كل منها ${g[0].total} ر.س بتاريخ ${g[0].date}`, amount: r2(g[0].total * (g.length - 1)), date: g[0].date, link: { kind: "sale", id: g[1].id } })));
 
   // 5. overpaid
-  add({ id: "overpaid", severity: "high", title: "فواتير مدفوع فيها أكتر من قيمتها",
-    why: "المدفوع أكبر من الإجمالي معناه دفعة اتسجلت على الفاتورة الغلط أو مرتين — وعميل تاني مديونيته ظاهرة أكبر من الحقيقة.",
-    fix: "راجع مدفوعات العميل في دفترة وانقل الدفعة للفاتورة الصح." },
+  add({ id: "overpaid", severity: "high", title: "فواتير مدفوع فيها أكثر من قيمتها",
+    why: "زيادة المدفوع على الإجمالي تعني أن دفعة سُجّلت على فاتورة خاطئة أو سُجّلت مرتين — فتظهر مديونية عميل آخر أكبر من حقيقتها.",
+    fix: "راجع مدفوعات العميل في دفترة وانقل الدفعة إلى الفاتورة الصحيحة." },
     sales.filter(d => d.paid > d.total + 1).map(d => ({ key: `overpaid:${d.id}`, title: `فاتورة ${d.no} — ${d.party}`, detail: `مدفوع ${d.paid} من إجمالي ${d.total}`, amount: r2(d.paid - d.total), date: d.date, link: { kind: "sale", id: d.id } })));
 
   // 6. numbering gaps
   const gaps = numberGaps(inp.sales.map(d => d.no));
   add({ id: "gaps", severity: "low", title: "أرقام فواتير ناقصة في التسلسل",
-    why: "التسلسل لازم يكون متصل. الرقم الناقص غالباً فاتورة اتحذفت أو مسودة — وهيئة الزكاة بتسأل عن الأرقام الناقصة.",
-    fix: "اعرف إيه اللي حصل للرقم ده في دفترة (ملغية؟ مسودة؟) وسجّل السبب في الملاحظة." },
+    why: "يجب أن يكون التسلسل متصلًا. والرقم الناقص غالبًا فاتورة محذوفة أو مسودة — وهيئة الزكاة تستفسر عن الأرقام الناقصة.",
+    fix: "تحقّق في دفترة من مصير هذا الرقم (ملغاة؟ مسودة؟) وسجّل السبب في الملاحظة." },
     gaps.length ? [{ key: `gaps:${gaps.join(",")}`, title: `${gaps.length} رقم ناقص`, detail: gaps.slice(0, 20).join("، ") + (gaps.length > 20 ? " …" : ""), amount: null, date: null, link: null }] : []);
 
   // 7. big discounts
   const invById = new Map(inp.sales.map(d => [d.id, d]));
-  add({ id: "discount", severity: "medium", title: "خصومات كبيرة (أكتر من 25%)",
-    why: "الخصم الكبير بياكل الربح مباشرة. لازم يكون معروف مين وافق عليه وليه.",
-    fix: "حدد أقصى خصم للمناديب من تبويب التسعير، واعتمد أي خصم أكبر بنفسك." },
+  add({ id: "discount", severity: "medium", title: "خصومات كبيرة (أكثر من 25%)",
+    why: "الخصم الكبير يقتطع من الربح مباشرة، ولا بد من معرفة من اعتمده ولماذا.",
+    fix: "حدّد الحد الأقصى لخصم المندوبين من تبويب التسعير، واعتمد بنفسك أي خصم يتجاوزه." },
     discounts.filter(l => l.discount > 0 && l.discount / (l.net + l.discount) > 0.25 && invById.has(l.invoice_id) && inR(invById.get(l.invoice_id)!.date)).map(l => { const d = invById.get(l.invoice_id)!; const p = l.discount / (l.net + l.discount) * 100;
       return { key: `disc:${l.invoice_id}:${l.item}`, title: `${l.item} — فاتورة ${d.no}`, detail: `خصم ${r2(l.discount)} ر.س (${r2(p)}%) لـ ${d.party}`, amount: r2(l.discount), date: d.date, link: { kind: "sale", id: d.id } as Link }; }));
 
   // 8. sold below cost (from the pricing engine)
   add({ id: "below_cost", severity: "high", title: "بيع بأقل من تكلفة الشراء",
-    why: "كل وحدة اتباعت كده خسّرتك فلوس فعلاً، حتى قبل الرواتب والإيجار.",
-    fix: "اعرف مين باع وليه. حدّث أقل سعر مسموح للمناديب." },
-    fin.price_guard.lines.filter(l => l.below_cost).map(l => ({ key: `bcost:${l.id}:${l.key}`, title: `${l.item} — فاتورة ${l.no}`, detail: `اتباع بـ ${l.price} والتكلفة ${l.cost} × ${l.qty} (${l.party})`, amount: r2((l.cost - l.price) * l.qty), date: l.date, link: { kind: "sale", id: l.id } as Link })));
+    why: "كل وحدة بيعت بهذا السعر حققت خسارة فعلية، حتى قبل احتساب الرواتب والإيجار.",
+    fix: "تحقّق من البائع والسبب، وحدّث أدنى سعر مسموح به للمندوبين." },
+    fin.price_guard.lines.filter(l => l.below_cost).map(l => ({ key: `bcost:${l.id}:${l.key}`, title: `${l.item} — فاتورة ${l.no}`, detail: `بيع بسعر ${l.price} والتكلفة ${l.cost} × ${l.qty} (${l.party})`, amount: r2((l.cost - l.price) * l.qty), date: l.date, link: { kind: "sale", id: l.id } as Link })));
 
   // 9. returns
   const refunded = sales.filter(d => d.refund > 0);
   const refundTotal = refunded.reduce((s, d) => s + d.refund, 0), salesTotal = sales.reduce((s, d) => s + d.total, 0);
   add({ id: "returns", severity: salesTotal && refundTotal / salesTotal > 0.1 ? "medium" : "low", title: `مرتجعات${salesTotal ? ` (${r2(refundTotal / salesTotal * 100)}% من المبيعات)` : ""}`,
-    why: "المرتجع بيلغي البيعة. نسبة مرتجعات فوق 10% معناها مشكلة: منتج، سعر، أو بيع اتعمل قبل ما العميل يكون جاهز.",
-    fix: "اكتب سبب كل مرتجع في الملاحظة عشان تعرف النمط." },
+    why: "المرتجع يلغي عملية البيع، وتجاوز نسبة المرتجعات 10% يدل على مشكلة: في المنتج أو السعر، أو بيع تمّ قبل جاهزية العميل.",
+    fix: "سجّل سبب كل مرتجع في الملاحظة للتعرّف على النمط." },
     refunded.map(d => ({ key: `ret:${d.id}`, title: `فاتورة ${d.no} — ${d.party}`, detail: `مرتجع ${r2(d.refund)} ر.س من ${d.total}`, amount: r2(d.refund), date: d.date, link: { kind: "sale", id: d.id } as Link })));
 
   // 10. negative stock
-  add({ id: "neg_stock", severity: "medium", title: "مخزون بالسالب",
-    why: "يعني اتباع أكتر من اللي اتسجل إنه دخل المخزن. تكلفة البضاعة والربح بيطلعوا غلط، وممكن بضاعة تكون ضايعة.",
+  add({ id: "neg_stock", severity: "medium", title: "مخزون سالب",
+    why: "أي إن الكمية المبيعة تزيد على ما سُجّل دخوله إلى المخزن، فتظهر تكلفة البضاعة والربح غير صحيحين، وقد تكون هناك بضاعة مفقودة.",
     fix: "سجّل فاتورة الشراء أو تسوية الجرد الناقصة في دفترة." },
     inp.products.filter(p => p.stock < 0).map(p => ({ key: `neg:${p.id}`, title: p.name, detail: `الرصيد ${p.stock}`, amount: null, date: null, link: { kind: "tab", tab: "pricing" } as Link })));
 
   // 11. months with sales but no expenses
-  add({ id: "no_opex", severity: "medium", title: "شهور فيها مبيعات ومفيش مصروفات متسجلة",
-    why: "الرواتب والإيجار بيتصرفوا كل شهر. لو ما اتسجلوش في شهرهم، الشهر ده يبان كسبان أكتر من الحقيقة وشهر تاني يبان خسران.",
-    fix: "سجّل المصروفات في دفترة بتاريخ الشهر اللي تخصه، حتى لو اتدفعت بعدين." },
+  add({ id: "no_opex", severity: "medium", title: "أشهر فيها مبيعات دون مصروفات مسجّلة",
+    why: "تُصرف الرواتب والإيجار كل شهر، وإن لم تُسجَّل في شهرها ظهر ذلك الشهر رابحًا أكثر من الحقيقة وظهر شهر آخر خاسرًا.",
+    fix: "سجّل المصروفات في دفترة بتاريخ الشهر الذي تخصه، حتى لو دُفعت لاحقًا." },
     fin.monthly.filter(m => String(m.m) < inp.today.slice(0, 7) && Number(m.sales) > 0 && Number(m.opex) <= 0).map(m => ({ key: `noopex:${m.m}`, title: String(m.m), detail: `مبيعات ${m.sales} ر.س ومصروفات صفر`, amount: null, date: `${m.m}-01`, link: { kind: "tab", tab: "pnl" } as Link })));
 
   // 12. expenses without an account
   const entries = inp.entries.filter(e => e.kind === "expense" && inR(e.date));
-  add({ id: "no_account", severity: "low", title: "مصروفات من غير حساب",
-    why: "من غير حساب ما نقدرش نعرف المصروف ده رواتب ولا تسويق ولا إيجار.",
-    fix: "افتح المصروف في دفترة واختار الحساب الصح." },
+  add({ id: "no_account", severity: "low", title: "مصروفات دون حساب",
+    why: "دون حساب لا يمكن معرفة ما إذا كان المصروف رواتب أم تسويقًا أم إيجارًا.",
+    fix: "افتح المصروف في دفترة واختر الحساب الصحيح." },
     entries.filter(e => e.account_id === null).map(e => ({ key: `noacc:${e.id}`, title: `${e.vendor || "مصروف"} — ${e.date}`, detail: `${e.amount} ر.س ${e.note ? `· ${e.note.slice(0, 60)}` : ""}`, amount: e.amount, date: e.date, link: { kind: "tab", tab: "pnl" } as Link })));
 
   // 13. duplicate expenses
   const eMap = new Map<string, typeof entries>();
   for (const e of entries) { const k = `${e.account_id}|${e.date}|${e.amount}`; (eMap.get(k) || eMap.set(k, []).get(k)!).push(e); }
-  add({ id: "dup_expense", severity: "medium", title: "احتمال مصروف متسجل مرتين",
-    why: "نفس الحساب ونفس اليوم ونفس المبلغ. لو اتسجل مرتين، ربحك ظاهر أقل من الحقيقة.",
-    fix: "اتأكد من الإيصالات واحذف المكرر في دفترة." },
+  add({ id: "dup_expense", severity: "medium", title: "احتمال تسجيل مصروف مرتين",
+    why: "الحساب نفسه واليوم نفسه والمبلغ نفسه. وإن سُجّل مرتين فإن الربح يظهر أقل من حقيقته.",
+    fix: "تحقّق من الإيصالات واحذف المكرر في دفترة." },
     [...eMap.values()].filter(g => g.length > 1).map(g => ({ key: `dupexp:${g.map(e => e.id).sort().join("-")}`, title: `${g.length} × ${g[0].amount} ر.س يوم ${g[0].date}`, detail: g.map(e => e.note || e.vendor).filter(Boolean).join(" | ").slice(0, 140) || "—", amount: r2(g[0].amount * (g.length - 1)), date: g[0].date, link: { kind: "tab", tab: "pnl" } as Link })));
 
   // 14. unusual expenses (3× the usual for that account)
   const byAcc = new Map<number, number[]>();
   for (const e of inp.entries) if (e.kind === "expense" && e.account_id !== null) (byAcc.get(e.account_id) || byAcc.set(e.account_id, []).get(e.account_id)!).push(e.amount);
   const accName = new Map(inp.accounts.map(a => [a.id, a]));
-  add({ id: "outlier", severity: "low", title: "مصروفات أكبر بكتير من المعتاد",
-    why: "مبلغ أكبر من 3 أضعاف المعتاد لنفس البند يستاهل نظرة — يمكن صح ويمكن غلطة في رقم.",
-    fix: "اتأكد من الفاتورة/الإيصال." },
+  add({ id: "outlier", severity: "low", title: "مصروفات تفوق المعتاد بكثير",
+    why: "مبلغ يتجاوز 3 أضعاف المعتاد للبند نفسه يستحق المراجعة — فقد يكون صحيحًا وقد يكون خطأً في الرقم.",
+    fix: "تحقّق من الفاتورة/الإيصال." },
     entries.filter(e => { if (e.account_id === null || e.amount < 5000) return false; const acc = accName.get(e.account_id); if (acc && !acc.code.startsWith("5")) return false; const a = byAcc.get(e.account_id) || []; return a.length >= 4 && e.amount > 3 * median(a); })
       .map(e => ({ key: `out:${e.id}`, title: `${accName.get(e.account_id!)?.name || "مصروف"} — ${e.date}`, detail: `${e.amount} ر.س (المعتاد حوالي ${r2(median(byAcc.get(e.account_id!)!))}) ${e.note ? `· ${e.note.slice(0, 50)}` : ""}`, amount: e.amount, date: e.date, link: { kind: "tab", tab: "pnl" } as Link })));
 
@@ -135,30 +135,30 @@ export function runAudit(inp: Input, fin: ReturnType<typeof computeFinance>, dis
   for (const d of [...inp.purchases].sort((a, b) => a.date.localeCompare(b.date))) for (const l of d.lines) {
     if (!(l.quantity > 0 && l.net > 0)) continue;
     const k = l.product_id !== null ? `p${l.product_id}` : l.item.toLowerCase(), unit = l.net / l.quantity, prev = lastCost.get(k);
-    if (prev && unit > prev.unit * 1.2 && inR(d.date)) jumps.push({ key: `jump:${d.id}:${k}`, title: `${l.item} — شراء ${d.no}`, detail: `التكلفة طلعت من ${r2(prev.unit)} لـ ${r2(unit)} (+${r2((unit / prev.unit - 1) * 100)}%) من ${d.party}`, amount: r2((unit - prev.unit) * l.quantity), date: d.date, link: { kind: "purchase", id: d.id } });
+    if (prev && unit > prev.unit * 1.2 && inR(d.date)) jumps.push({ key: `jump:${d.id}:${k}`, title: `${l.item} — شراء ${d.no}`, detail: `ارتفعت التكلفة من ${r2(prev.unit)} إلى ${r2(unit)} (+${r2((unit / prev.unit - 1) * 100)}%) من ${d.party}`, amount: r2((unit - prev.unit) * l.quantity), date: d.date, link: { kind: "purchase", id: d.id } });
     lastCost.set(k, { unit, date: d.date, no: d.no });
   }
-  add({ id: "cost_jump", severity: "low", title: "زيادة في سعر الشراء أكتر من 20%",
-    why: "لو التكلفة زادت وسعر البيع زي ما هو، هامشك بيقل من غير ما تاخد بالك.",
+  add({ id: "cost_jump", severity: "low", title: "زيادة في سعر الشراء أكثر من 20%",
+    why: "إذا ارتفعت التكلفة وبقي سعر البيع كما هو، تراجع الهامش دون أن يُلاحَظ ذلك.",
     fix: "حدّث سعر البيع من تبويب التسعير أو فاوض المورد." }, jumps);
 
   // 16. very old receivables
-  add({ id: "ar_old", severity: "high", title: "فلوس عند العملاء متأخرة أكتر من 90 يوم",
-    why: "كل ما الدين يقدم، احتمال تحصيله يقل بسرعة. بعد 90 يوم بيعتبر دين معرّض للخطر.",
-    fix: "اتواصل مع العميل، اتفق على جدول سداد، وأوقف البيع الآجل له لحد ما يسدد." },
-    fin.ar.open.filter(o => o.days > 90).map(o => ({ key: `ar90:${o.id}`, title: `فاتورة ${o.no} — ${o.party}`, detail: `متأخرة ${o.days} يوم — باقي ${o.unpaid} ر.س`, amount: o.unpaid, date: o.date, link: { kind: "sale", id: o.id } as Link })));
+  add({ id: "ar_old", severity: "high", title: "مستحقات لدى العملاء متأخرة أكثر من 90 يوم",
+    why: "كلما تقادم الدين تراجع احتمال تحصيله سريعًا، وبعد 90 يومًا يُعدّ دينًا معرّضًا للخطر.",
+    fix: "تواصل مع العميل، واتفق على جدول سداد، وأوقف البيع الآجل له حتى يسدد." },
+    fin.ar.open.filter(o => o.days > 90).map(o => ({ key: `ar90:${o.id}`, title: `فاتورة ${o.no} — ${o.party}`, detail: `متأخرة ${o.days} يوم — المتبقي ${o.unpaid} ر.س`, amount: o.unpaid, date: o.date, link: { kind: "sale", id: o.id } as Link })));
 
   // 17. customer concentration in receivables
-  add({ id: "ar_conc", severity: "medium", title: "عميل واحد عليه أكتر من 30% من المديونية",
-    why: "لو العميل ده اتأخر أو ما دفعش، السيولة كلها تتأثر.",
-    fix: "حط حد ائتمان للعميل ده وما تزودش البيع الآجل له قبل ما يسدد جزء." },
-    fin.ar.total > 0 ? fin.ar.parties.filter(p => p.unpaid / fin.ar.total > 0.3).map(p => ({ key: `arconc:${p.name}`, title: p.name, detail: `عليه ${p.unpaid} ر.س = ${r2(p.unpaid / fin.ar.total * 100)}% من كل المديونية`, amount: p.unpaid, date: null, link: { kind: "tab", tab: "ar" } as Link })) : []);
+  add({ id: "ar_conc", severity: "medium", title: "عميل واحد عليه أكثر من 30% من المديونية",
+    why: "إذا تأخر هذا العميل أو تعثّر في السداد، تأثرت السيولة بأكملها.",
+    fix: "ضع حدًّا ائتمانيًا لهذا العميل، ولا تزد البيع الآجل له قبل أن يسدد جزءًا." },
+    fin.ar.total > 0 ? fin.ar.parties.filter(p => p.unpaid / fin.ar.total > 0.3).map(p => ({ key: `arconc:${p.name}`, title: p.name, detail: `عليه ${p.unpaid} ر.س = ${r2(p.unpaid / fin.ar.total * 100)}% من إجمالي المديونية`, amount: p.unpaid, date: null, link: { kind: "tab", tab: "ar" } as Link })) : []);
 
   // 18. overdue to suppliers
-  add({ id: "ap_overdue", severity: "medium", title: "مستحقات موردين فات ميعادها",
-    why: "التأخير على الموردين بيضيّع خصوماتهم وثقتهم، وممكن يوقفوا التوريد.",
-    fix: "اعمل جدول سداد حسب الأقدم ووازنه مع التحصيل في تبويب السيولة." },
-    fin.ap.open.filter(o => o.days > 0).map(o => ({ key: `ap:${o.id}`, title: `شراء ${o.no} — ${o.party}`, detail: `متأخر ${o.days} يوم — باقي ${o.unpaid} ر.س`, amount: o.unpaid, date: o.date, link: { kind: "purchase", id: o.id } as Link })));
+  add({ id: "ap_overdue", severity: "medium", title: "مستحقات موردين تجاوزت موعدها",
+    why: "التأخر في السداد للموردين يُفقد الشركة خصوماتهم وثقتهم، وقد يؤدي إلى إيقاف التوريد.",
+    fix: "ضع جدول سداد يبدأ بالأقدم، ووازنه مع التحصيل في تبويب السيولة." },
+    fin.ap.open.filter(o => o.days > 0).map(o => ({ key: `ap:${o.id}`, title: `شراء ${o.no} — ${o.party}`, detail: `متأخر ${o.days} يوم — المتبقي ${o.unpaid} ر.س`, amount: o.unpaid, date: o.date, link: { kind: "purchase", id: o.id } as Link })));
 
   return checks;
 }

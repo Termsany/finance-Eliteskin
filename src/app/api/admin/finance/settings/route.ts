@@ -20,12 +20,12 @@ export async function PUT(req: Request) {
   if (b.monthly_sales_target !== undefined || b.monthly_profit_target !== undefined) {
     const parse = (v: unknown) => { if (v === null || v === "") return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : NaN; };
     const st = parse(b.monthly_sales_target), pt = parse(b.monthly_profit_target);
-    if (Number.isNaN(st) || Number.isNaN(pt)) return NextResponse.json({ error: "اكتب أرقام صحيحة للأهداف" }, { status: 400 });
+    if (Number.isNaN(st) || Number.isNaN(pt)) return NextResponse.json({ error: "أدخل أرقامًا صحيحة للأهداف" }, { status: 400 });
     await query("UPDATE fin_settings SET monthly_sales_target=$1, monthly_profit_target=$2, updated_at=now() WHERE id=1", [st, pt]);
   }
   if (b.target_gross_margin !== undefined || b.target_net_margin !== undefined) {
     const g = Number(b.target_gross_margin), n = Number(b.target_net_margin);
-    if (!(g >= 5 && g <= 90) || !(n >= 0 && n <= 60) || n >= g) return NextResponse.json({ error: "قيم غير منطقية (صافي الربح لازم يكون أقل من مجمل الربح)" }, { status: 400 });
+    if (!(g >= 5 && g <= 90) || !(n >= 0 && n <= 60) || n >= g) return NextResponse.json({ error: "قيم غير منطقية (يجب أن يكون صافي الربح أقل من مجمل الربح)" }, { status: 400 });
     await query("UPDATE fin_settings SET target_gross_margin=$1, target_net_margin=$2, updated_at=now() WHERE id=1", [g, n]);
   }
   if (b.books_start !== undefined) {
@@ -37,8 +37,8 @@ export async function PUT(req: Request) {
   if (b.sample_pct !== undefined || b.promo_pct !== undefined) {
     const sp = b.sample_pct !== undefined ? Number(b.sample_pct) : NaN;
     const pp = b.promo_pct !== undefined ? Number(b.promo_pct) : NaN;
-    if (b.sample_pct !== undefined && (!(sp >= 0 && sp <= 100))) return NextResponse.json({ error: "نسبة العينات لازم تكون بين 0 و 100" }, { status: 400 });
-    if (b.promo_pct !== undefined && (!(pp >= 0 && pp <= 100))) return NextResponse.json({ error: "نسبة الدعاية لازم تكون بين 0 و 100" }, { status: 400 });
+    if (b.sample_pct !== undefined && (!(sp >= 0 && sp <= 100))) return NextResponse.json({ error: "يجب أن تكون نسبة العينات بين 0 و100" }, { status: 400 });
+    if (b.promo_pct !== undefined && (!(pp >= 0 && pp <= 100))) return NextResponse.json({ error: "يجب أن تكون نسبة الدعاية بين 0 و100" }, { status: 400 });
     if (b.sample_pct !== undefined) await query("UPDATE fin_settings SET sample_pct=$1, updated_at=now() WHERE id=1", [sp]);
     if (b.promo_pct !== undefined) await query("UPDATE fin_settings SET promo_pct=$1, updated_at=now() WHERE id=1", [pp]);
   }

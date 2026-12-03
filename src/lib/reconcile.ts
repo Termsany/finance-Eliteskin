@@ -24,9 +24,9 @@ export function reconcile(inv: RcInvoice[], pays: RcPayment[], others: RcOther[]
   for (const d of others) { const k = `${d.type || "?"}${d.draft ? " (مسودة)" : ""}`; const o = byType[k] || (byType[k] = { n: 0, sum: 0 }); o.n++; o.sum = r2(o.sum + d.total); }
   const received = sum(eff, p => p.amount);
   const hints: string[] = [];
-  if (skipped.length) hints.push(`${skipped.length} دفعة بإجمالي ${Math.round(sum(skipped, p => p.amount)).toLocaleString("en-US")} ر.س حالتها في دفترة مش «مكتملة» — مش محسوبة.`);
-  if (others.length) hints.push(`${others.length} مستند غير الفواتير (مرتجعات/مسودات) بإجمالي ${Math.round(sum(others, d => d.total)).toLocaleString("en-US")} ر.س — مش داخلين في الرصيد.`);
-  if (toMissing.length) hints.push(`${toMissing.length} دفعة مربوطة بمستند مش موجود في الفواتير بإجمالي ${Math.round(sum(toMissing, p => p.amount)).toLocaleString("en-US")} ر.س.`);
+  if (skipped.length) hints.push(`${skipped.length} دفعة بإجمالي ${Math.round(sum(skipped, p => p.amount)).toLocaleString("en-US")} ر.س حالتها في دفترة ليست «مكتملة» — لذا لم تُحتسب.`);
+  if (others.length) hints.push(`${others.length} مستند غير الفواتير (مرتجعات/مسودات) بإجمالي ${Math.round(sum(others, d => d.total)).toLocaleString("en-US")} ر.س — غير مُدرجة في الرصيد.`);
+  if (toMissing.length) hints.push(`${toMissing.length} دفعة مربوطة بمستند غير موجود في الفواتير بإجمالي ${Math.round(sum(toMissing, p => p.amount)).toLocaleString("en-US")} ر.س.`);
   return {
     invoices: { n: live.length, invoiced, refunds, paid_on_invoices: paidOnInvoices, unpaid: sum(live, i => i.unpaid) },
     payments: { n: eff.length, received, linked: { n: linked.length, sum: sum(linked, p => p.amount) }, unlinked: { n: unlinked.length, sum: sum(unlinked, p => p.amount) },

@@ -8,6 +8,6 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const kind = sp.get("kind") === "supplier" ? "supplier" : "client", name = (sp.get("name") || "").trim().slice(0, 300);
   const id = /^\d{1,15}$/.test(sp.get("id") || "") ? Number(sp.get("id")) : null;
-  if (!name && !id) return NextResponse.json({ error: "اختار عميل أو مورد" }, { status: 400 });
+  if (!name && !id) return NextResponse.json({ error: "اختر عميلًا أو موردًا" }, { status: 400 });
   return NextResponse.json(await loadStatement(kind, name, id));
 }

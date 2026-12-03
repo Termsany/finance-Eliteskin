@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   const duePromises = (await query<{ customer: string; promise_date: string; promise_amount: number | null }>(
     "SELECT customer, promise_date::text, promise_amount::float8 FROM collection_followups WHERE status='open' AND promise_date IS NOT NULL AND promise_date <= $1 ORDER BY promise_date", [today]).catch(() => ({ rows: [] }))).rows;
   if (duePromises.length) { const k = (n: number) => Math.round(n).toLocaleString("en-US");
-    todo.unshift({ level: "danger", title: `${duePromises.length} وعد دفع فات ميعاده`, text: duePromises.slice(0, 3).map(p => `${p.customer}${p.promise_amount ? ` ${k(p.promise_amount)} ر.س` : ""} (${p.promise_date})`).join("، "), tab: "collections", party: duePromises[0].customer, kind: "client" }); }
+    todo.unshift({ level: "danger", title: `${duePromises.length} وعد دفع تجاوز موعده`, text: duePromises.slice(0, 3).map(p => `${p.customer}${p.promise_amount ? ` ${k(p.promise_amount)} ر.س` : ""} (${p.promise_date})`).join("، "), tab: "collections", party: duePromises[0].customer, kind: "client" }); }
   // this month's collection at a glance (the full list is in the collections tab)
   const cm = today.slice(0, 7), cp = collectionPlan(fin.ar.open, cm, today);
   const collect = { ...cp.totals, month: cm, due_month: cp.totals.month, done: receivedIn(inp.payments, `${cm}-01`, today), end: monthEnd(cm) };

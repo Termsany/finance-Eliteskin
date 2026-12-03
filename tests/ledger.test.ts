@@ -78,8 +78,8 @@ describe("statements from the ledger", () => {
   });
   it("flags what breaks the statements", () => {
     const s = statements(A, [...L, ...je("2026-01-15", [99, 500, 0])], "2026-01-01", "2026-01-31");
-    expect(s.checks.some(c => c.text.includes("مش متزن"))).toBe(true);
-    expect(s.checks.some(c => c.text.includes("مش متصنّف"))).toBe(true);
+    expect(s.checks.some(c => c.text.includes("غير متزن"))).toBe(true);
+    expect(s.checks.some(c => c.text.includes("غير مصنّف"))).toBe(true);
     expect(statements(A, L, "2026-01-01", "2026-01-31").checks.filter(c => c.level === "danger")).toEqual([]);
   });
   it("owner's choice wins over the code", () => {

@@ -68,8 +68,8 @@ describe("prices and allocation", () => {
 
 describe("cleanOrder", () => {
   it("rejects missing supplier / client / items", () => {
-    expect(cleanOrder({ client: "ع", order_date: "2026-11-01", items: [] })).toEqual({ error: "اختار المورد" });
-    expect(cleanOrder({ supplier: "م", order_date: "2026-11-01" })).toEqual({ error: "اختار العميل" });
+    expect(cleanOrder({ client: "ع", order_date: "2026-11-01", items: [] })).toEqual({ error: "اختر المورد" });
+    expect(cleanOrder({ supplier: "م", order_date: "2026-11-01" })).toEqual({ error: "اختر العميل" });
     expect(cleanOrder({ supplier: "م", client: "ع", order_date: "2026-11-01", items: [{ item: "", qty: 0 }] })).toMatchObject({ error: expect.stringContaining("صنف") });
   });
   it("accepts a valid order and drops empty lines", () => {

@@ -33,7 +33,7 @@ export async function GET(req: Request) {
     const all = [...rows, ...repFollowups].sort((a, b) => String(a.promise_date).localeCompare(String(b.promise_date)));
     return NextResponse.json({ today, promises: all });
   }
-  if (!customer) return bad("اختار العميل");
+  if (!customer) return bad("اختر العميل");
   const r = await query(`SELECT ${COLS} FROM collection_followups WHERE customer=$1 ORDER BY created_at DESC`, [customer]);
   return NextResponse.json({ followups: r.rows.map(f => ({ ...f, id: Number(f.id) })) });
 }
@@ -44,11 +44,11 @@ export async function POST(req: Request) {
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   const customer = String(b?.customer || "").trim().slice(0, 200);
   const note = String(b?.note || "").trim().slice(0, 1000);
-  if (!customer) return bad("اختار العميل");
+  if (!customer) return bad("اختر العميل");
   let promise_date: string | null = null, promise_amount: number | null = null;
   if (b?.promise_date) { const d = String(b.promise_date); if (!D.test(d)) return bad("تاريخ الوعد غير صحيح"); promise_date = d;
     const a = Number(b.promise_amount); promise_amount = Number.isFinite(a) && a > 0 ? Math.round(a * 100) / 100 : null; }
-  if (!note && !promise_date) return bad("اكتب ملاحظة أو حدّد وعد بالدفع");
+  if (!note && !promise_date) return bad("اكتب ملاحظة أو حدّد وعدًا بالدفع");
   const r = await query(`INSERT INTO collection_followups(customer, note, promise_date, promise_amount, created_by) VALUES($1,$2,$3,$4,$5) RETURNING ${COLS}`,
     [customer, note, promise_date, promise_amount, u.id]);
   return NextResponse.json({ followup: { ...r.rows[0], id: Number(r.rows[0].id) } });

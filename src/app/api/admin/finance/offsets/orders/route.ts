@@ -43,13 +43,13 @@ export async function PATCH(req: Request) {
   if (!(await getCurrentUser())) return forbid();
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   const id = Number(b?.id);
-  if (!Number.isInteger(id) || id <= 0) return bad("أوردر غير صحيح");
+  if (!Number.isInteger(id) || id <= 0) return bad("طلب غير صحيح");
   const action = b?.action ? String(b.action) : "";
   const cur = (await query<{ status: OffsetStatus }>("SELECT status FROM offset_orders WHERE id=$1", [id])).rows[0];
-  if (!cur) return bad("الأوردر مش موجود");
+  if (!cur) return bad("الطلب غير موجود");
 
   if (action === "collect") {
-    const date = String(b?.date || ""); if (!D.test(date)) return bad("اختار تاريخ التحصيل");
+    const date = String(b?.date || ""); if (!D.test(date)) return bad("اختر تاريخ التحصيل");
     await query("UPDATE offset_orders SET status='collected', collected_at=$2, updated_at=now() WHERE id=$1", [id, date]);
     return NextResponse.json({ ok: true });
   }
@@ -58,8 +58,8 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ ok: true });
   }
   if (action === "settle") {
-    const date = String(b?.date || ""); if (!D.test(date)) return bad("اختار تاريخ المقاصة");
-    const amount = Number(b?.amount); if (!Number.isFinite(amount) || amount < 0 || amount > 1e9) return bad("اكتب المبلغ اللي اتخصم");
+    const date = String(b?.date || ""); if (!D.test(date)) return bad("اختر تاريخ المقاصة");
+    const amount = Number(b?.amount); if (!Number.isFinite(amount) || amount < 0 || amount > 1e9) return bad("أدخل المبلغ المخصوم");
     await query("UPDATE offset_orders SET status='settled', settled_at=$2, settled_amount=$3, collected_at=COALESCE(collected_at,$2), short_closed=false, updated_at=now() WHERE id=$1",
       [id, date, Math.round(amount * 100) / 100]);
     return NextResponse.json({ ok: true });
@@ -74,7 +74,7 @@ export async function PATCH(req: Request) {
   }
 
   // edit
-  if (cur.status === "settled") return bad("الأوردر اتعملت له مقاصة، افتحها الأول قبل التعديل");
+  if (cur.status === "settled") return bad("أُجريت مقاصة لهذا الطلب، فأعد فتحها أولًا قبل التعديل");
   const o = cleanOrder(b || {});
   if ("error" in o) return bad(o.error);
   const client = await pool.connect();
@@ -98,12 +98,12 @@ export async function PUT(req: Request) {
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   const ids = Array.isArray(b?.ids) ? b!.ids.map(Number).filter(n => Number.isInteger(n) && n > 0) : [];
   const date = String(b?.date || ""); const amount = Number(b?.amount);
-  if (!ids.length) return bad("اختار أوردر واحد على الأقل");
-  if (!D.test(date)) return bad("اختار تاريخ المقاصة");
-  if (!Number.isFinite(amount) || amount < 0 || amount > 1e9) return bad("اكتب المبلغ اللي اتخصم");
+  if (!ids.length) return bad("اختر طلبًا واحدًا على الأقل");
+  if (!D.test(date)) return bad("اختر تاريخ المقاصة");
+  if (!Number.isFinite(amount) || amount < 0 || amount > 1e9) return bad("أدخل المبلغ المخصوم");
   const all = await loadOrders();
   const picked = all.filter(o => ids.includes(o.id) && o.status !== "settled");
-  if (!picked.length) return bad("الأوردرات اللي اخترتها اتعملت لها مقاصة بالفعل");
+  if (!picked.length) return bad("أُجريت المقاصة للطلبات المختارة بالفعل");
   const parts = allocate(picked.map(o => ({ id: o.id, order_date: o.order_date, amount: orderAmount(o) })), amount);
   const client = await pool.connect();
   try {
@@ -123,7 +123,7 @@ export async function PUT(req: Request) {
 export async function DELETE(req: Request) {
   if (!(await getCurrentUser())) return forbid();
   const id = Number(new URL(req.url).searchParams.get("id"));
-  if (!Number.isInteger(id) || id <= 0) return bad("أوردر غير صحيح");
+  if (!Number.isInteger(id) || id <= 0) return bad("طلب غير صحيح");
   await query("DELETE FROM offset_orders WHERE id=$1", [id]);
   return NextResponse.json({ ok: true });
 }

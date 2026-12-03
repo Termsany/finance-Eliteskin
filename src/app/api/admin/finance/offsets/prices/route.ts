@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   const supplier = txt(b?.supplier, 160), client = txt(b?.client, 160), item = txt(b?.item, 200);
   const cp = money(b?.client_price), mp = money(b?.my_price);
   const pid = Number(b?.product_id);
-  if (!supplier) return bad("اختار المورد");
+  if (!supplier) return bad("اختر المورد");
   if (!item) return bad("اكتب اسم الصنف");
   if (Number.isNaN(cp) || Number.isNaN(mp)) return bad("اكتب سعر العميل وسعرك");
   const r = await query<{ id: string }>(

@@ -13,7 +13,7 @@ const DAY = 864e5;
 const keyOf = (d: Pick<OpenDoc, "party" | "party_id">) => d.party_id != null ? `id:${Number(d.party_id)}` : `n:${d.party}`;
 /** How late the overdue money is: 1–30, 31–60, 61–90 and over 90 days. */
 export type Age = { d30: number; d60: number; d90: number; over: number };
-export const AGES: Array<[keyof Age, string]> = [["d30", "1 – 30 يوم"], ["d60", "31 – 60 يوم"], ["d90", "61 – 90 يوم"], ["over", "أكتر من 90 يوم"]];
+export const AGES: Array<[keyof Age, string]> = [["d30", "1 – 30 يوم"], ["d60", "31 – 60 يوم"], ["d90", "61 – 90 يوم"], ["over", "أكثر من 90 يوم"]];
 export const ageOf = (days: number): keyof Age | null => days <= 0 ? null : days <= 30 ? "d30" : days <= 60 ? "d60" : days <= 90 ? "d90" : "over";
 const noAge = (): Age => ({ d30: 0, d60: 0, d90: 0, over: 0 });
 const roundAge = (a: Age): Age => ({ d30: r2(a.d30), d60: r2(a.d60), d90: r2(a.d90), over: r2(a.over) });
@@ -65,7 +65,7 @@ export const receivedIn = (payments: Array<{ date: string; amount: number }>, fr
 export function reminderText(g: Pick<Group, "party" | "total" | "overdue" | "rows">) {
   const k = (n: number) => Math.round(n).toLocaleString("en-US");
   const lines = g.rows.slice(0, 8).map(r => `• فاتورة ${r.no} بتاريخ ${r.date}: ${k(r.unpaid)} ر.س${r.status === "overdue" ? ` (متأخرة ${r.days} يوم)` : ` (تستحق ${r.due})`}`);
-  return `السلام عليكم ${g.party}،\nنحب نفكّركم بالمستحق لنا عندكم ${k(g.total)} ر.س${g.overdue ? `، منه ${k(g.overdue)} ر.س فات ميعاده` : ""}:\n${lines.join("\n")}\nياريت تأكدوا لنا ميعاد السداد. شكراً لكم.`;
+  return `السلام عليكم ${g.party}،\nنودّ تذكيركم بالمستحق لنا لديكم ${k(g.total)} ر.س${g.overdue ? `، منه ${k(g.overdue)} ر.س تجاوز موعد استحقاقه` : ""}:\n${lines.join("\n")}\nنرجو تأكيد موعد السداد. شكراً لكم.`;
 }
 
 /* ───────── month by month ───────── */
@@ -100,7 +100,7 @@ export function monthlyPlan(docs: OpenDoc[], today: string, sel: string, ahead =
   const monthOf = (r: Row) => bucketOf(r.due, today, horizon);
   const add = (rs: Row[]) => r2(rs.reduce((s, r) => s + r.unpaid, 0));
   const buckets: Bucket[] = keys.map(k => { const rs = rows.filter(r => monthOf(r) === k);
-    return { key: k, label: k === "later" ? "بعد كده" : monthLabel(k), amount: add(rs), overdue: add(rs.filter(r => r.status === "overdue")), invoices: rs.length, parties: new Set(rs.map(keyOf)).size }; });
+    return { key: k, label: k === "later" ? "لاحقًا" : monthLabel(k), amount: add(rs), overdue: add(rs.filter(r => r.status === "overdue")), invoices: rs.length, parties: new Set(rs.map(keyOf)).size }; });
   const selKey = keys.includes(sel) ? sel : cur;
   const isAfter = (r: Row) => selKey !== "later" && (monthOf(r) === "later" || monthOf(r) > selKey);
   const by = new Map<string, PartyLine>();

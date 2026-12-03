@@ -76,7 +76,7 @@ export function trialBalance(accounts: LAccount[], lines: LLine[], from: string,
   const rows = new Map<number, TbRow>();
   const row = (id: number) => {
     let r = rows.get(id);
-    if (!r) { const a = acc.get(id) || { id, code: "", name: `حساب ${id} (مش في دليل الحسابات)` };
+    if (!r) { const a = acc.get(id) || { id, code: "", name: `حساب ${id} (غير موجود في دليل الحسابات)` };
       r = { id, code: a.code, name: a.name, line: map[id] ?? defaultLine(a), mapped: id in map, opening: 0, debit: 0, credit: 0, closing: 0 }; rows.set(id, r); }
     return r;
   };
@@ -179,15 +179,15 @@ export function statements(accounts: LAccount[], lines: LLine[], from: string, t
   const checks: Check[] = [];
   const k = (n: number) => Math.round(n).toLocaleString("en-US");
   if (Math.abs(totals.debit - totals.credit) > 0.05 || Math.abs(totals.closing) > 0.05)
-    checks.push({ level: "danger", text: `ميزان المراجعة مش متزن: المدين ${k(totals.debit)} والدائن ${k(totals.credit)}. فيه قيد ناقص طرف في دفترة.` });
-  if (bs.unclassified.length) checks.push({ level: "danger", text: `${bs.unclassified.length} حساب مش متصنّف في أي قائمة (${bs.unclassified.slice(0, 3).map(a => a.name).join("، ")}). اختار له بند من ميزان المراجعة.` });
-  if (Math.abs(bs.difference) > 0.05) checks.push({ level: "danger", text: `المركز المالي مش متوازن بفرق ${k(bs.difference)} ر.س.` });
+    checks.push({ level: "danger", text: `ميزان المراجعة غير متزن: المدين ${k(totals.debit)} والدائن ${k(totals.credit)}. يوجد قيد ناقص الطرف في دفترة.` });
+  if (bs.unclassified.length) checks.push({ level: "danger", text: `${bs.unclassified.length} حساب غير مصنّف في أي قائمة (${bs.unclassified.slice(0, 3).map(a => a.name).join("، ")}). اختر له بندًا من ميزان المراجعة.` });
+  if (Math.abs(bs.difference) > 0.05) checks.push({ level: "danger", text: `المركز المالي غير متوازن بفرق ${k(bs.difference)} ر.س.` });
   if (Math.abs(cf.difference) > 0.05) checks.push({ level: "danger", text: `التدفقات النقدية مختلفة عن حركة النقدية الفعلية بـ ${k(cf.difference)} ر.س.` });
   const ob = bs.lines.opening_balances.amount;
-  if (Math.abs(ob) >= 1) checks.push({ level: "warn", text: `حساب الأرصدة الافتتاحية رصيده ${k(ob)} ر.س. المفروض يبقى صفر بعد ما الأرصدة الافتتاحية تتوزع على حساباتها (رأس المال، أرباح مرحّلة…). اتفق مع المحاسب على القيد.` });
-  for (const c of cf.cash_accounts) if (c.closing < -1) checks.push({ level: "danger", text: `${c.name} رصيده بالسالب (${k(c.closing)} ر.س) — مستحيل في خزنة أو بنك، يعني فيه قبض مش متسجل أو صرف متسجل مرتين.` });
-  if (bs.lines.inventory.amount < -1) checks.push({ level: "danger", text: `المخزون رصيده بالسالب (${k(bs.lines.inventory.amount)} ر.س) — فيه بيع من غير فاتورة شراء أو جرد مش متسجل.` });
-  if (!tb.some(r => r.line === "cogs" && r.debit > 0) && is.lines.revenue.amount > 0) checks.push({ level: "warn", text: "فيه مبيعات ومفيش تكلفة مبيعات في الفترة — مجمل الربح ظاهر أعلى من الحقيقي." });
+  if (Math.abs(ob) >= 1) checks.push({ level: "warn", text: `رصيد حساب الأرصدة الافتتاحية ${k(ob)} ر.س، والمفترض أن يكون صفرًا بعد توزيع الأرصدة الافتتاحية على حساباتها (رأس المال، الأرباح المرحّلة…). اتفق مع المحاسب على القيد.` });
+  for (const c of cf.cash_accounts) if (c.closing < -1) checks.push({ level: "danger", text: `${c.name} رصيده سالب (${k(c.closing)} ر.س) — وهذا غير ممكن في خزينة أو بنك، ما يعني وجود قبض غير مسجّل أو صرف مسجّل مرتين.` });
+  if (bs.lines.inventory.amount < -1) checks.push({ level: "danger", text: `رصيد المخزون سالب (${k(bs.lines.inventory.amount)} ر.س) — يوجد بيع دون فاتورة شراء أو جرد غير مسجّل.` });
+  if (!tb.some(r => r.line === "cogs" && r.debit > 0) && is.lines.revenue.amount > 0) checks.push({ level: "warn", text: "توجد مبيعات دون تكلفة مبيعات في الفترة — فيظهر مجمل الربح أعلى من حقيقته." });
   return { period: { from, to }, prior: { from: pf, to: pt }, trial_balance: { rows: tb, totals }, income: is, income_prior: incomeStatement(ptb),
     balance: bs, balance_open: bsOpen, cash_flow: cf, checks, lines: LINES };
 }
