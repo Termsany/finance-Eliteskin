@@ -181,7 +181,12 @@ async function syncDocs(kind: "sale" | "purchase") {
   return { count: listed.length, updated };
 }
 
-async function replaceAll(table: string, cols: string[], rows: unknown[][], where = "", keyOf: (r: unknown[]) => string = r => String(r[0])) {
+/**
+ * Replaces a synced table with what Daftra listed. With `upsert`, rows are updated in place and only ids Daftra no longer
+ * lists are removed: needed for tables the app's own rows point at (wiping daftra_products cleared reps.product_id
+ * through its ON DELETE SET NULL key on every sync).
+ */
+async function replaceAll(table: string, cols: string[], rows: unknown[][], where = "", keyOf: (r: unknown[]) => string = r => String(r[0]), upsert = false) {
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
@@ -197,10 +202,16 @@ async function replaceAll(table: string, cols: string[], rows: unknown[][], wher
       console.warn(`daftra replaceAll(${table}): API returned ${rows.length} but we have ${existingCount} (< 50%) — skipping`);
       await c.query("ROLLBACK"); return;
     }
-    await c.query(`DELETE FROM ${table} ${where}`);
     const ph = cols.map((_, i) => `$${i + 1}`).join(",");
     const unique = [...new Map(rows.map(r => [keyOf(r), r])).values()];
-    for (const r of unique) await c.query(`INSERT INTO ${table}(${cols.join(",")}) VALUES(${ph}) ON CONFLICT DO NOTHING`, r);
+    if (upsert) {
+      await c.query(`DELETE FROM ${table} WHERE NOT (${cols[0]} = ANY($1::bigint[]))`, [unique.map(r => r[0])]);
+      const set = cols.slice(1).map(k => `${k}=EXCLUDED.${k}`).join(", ");
+      for (const r of unique) await c.query(`INSERT INTO ${table}(${cols.join(",")}) VALUES(${ph}) ON CONFLICT (${cols[0]}) DO UPDATE SET ${set}`, r);
+    } else {
+      await c.query(`DELETE FROM ${table} ${where}`);
+      for (const r of unique) await c.query(`INSERT INTO ${table}(${cols.join(",")}) VALUES(${ph}) ON CONFLICT DO NOTHING`, r);
+    }
     await c.query("COMMIT");
   } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
 }
@@ -268,7 +279,7 @@ async function doSync(): Promise<SyncResult> {
     const purchases = await syncDocs("purchase");
     const products = await listAll("products", "Product");
     await replaceAll("daftra_products", ["id", "name", "code", "list_price", "buy_price", "average_cost", "min_price", "stock", "track_stock", "active"],
-      products.map(p => [num(p.id), String(p.name || "").trim(), String(p.product_code || ""), num(p.unit_price), num(p.buy_price), num(p.average_price), p.minimum_price ? num(p.minimum_price) : null, num(p.stock_balance), String(p.track_stock) === "1", String(p.deactivate) !== "1"]));
+      products.map(p => [num(p.id), String(p.name || "").trim(), String(p.product_code || ""), num(p.unit_price), num(p.buy_price), num(p.average_price), p.minimum_price ? num(p.minimum_price) : null, num(p.stock_balance), String(p.track_stock) === "1", String(p.deactivate) !== "1"]), "", undefined, true);
     const payments = await listAll("client_payments", "ClientPayment");
     await replaceAll("daftra_client_payments", ["id", "pay_date", "amount", "client_id", "invoice_id", "method", "status", "raw"],
       payments.filter(p => isoDate(p.date)).map(p => [num(p.id), isoDate(p.date), num(p.amount), p.client_id && num(p.client_id) ? num(p.client_id) : null, p.invoice_id && num(p.invoice_id) ? num(p.invoice_id) : null, String(p.payment_method || ""), String(p.status ?? ""), JSON.stringify(p)]));
