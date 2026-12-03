@@ -14,7 +14,7 @@ export type OffsetOrder = {
 };
 export type OffsetPrice = { id: number; supplier: string; client: string; item: string; product_id: number | null; client_price: number; my_price: number };
 
-export const STATUS_LABEL: Record<OffsetStatus, string> = { printed: "اتطبع", collected: "المورد حصّل", settled: "اتعملت مقاصة" };
+export const STATUS_LABEL: Record<OffsetStatus, string> = { printed: "طُبع", collected: "حصّله المورد", settled: "تمت المقاصة" };
 /** An order not settled after this many days is flagged. */
 export const LATE_DAYS = 30;
 
@@ -97,21 +97,21 @@ const money = (v: unknown) => { const n = Number(v); return Number.isFinite(n) &
 /** Validates a new / edited order from the form. */
 export function cleanOrder(b: Record<string, unknown>): { error: string } | Omit<OffsetOrder, "id" | "status" | "collected_at" | "settled_at" | "settled_amount" | "short_closed"> {
   const supplier = txt(b.supplier, 160), client = txt(b.client, 160), order_date = txt(b.order_date, 10);
-  if (!supplier) return { error: "اختار المورد" };
-  if (!client) return { error: "اختار العميل" };
-  if (!D.test(order_date)) return { error: "اختار تاريخ الطباعة" };
+  if (!supplier) return { error: "اختر المورد" };
+  if (!client) return { error: "اختر العميل" };
+  if (!D.test(order_date)) return { error: "اختر تاريخ الطباعة" };
   const raw = Array.isArray(b.items) ? b.items as Array<Record<string, unknown>> : [];
   const items: OffsetItem[] = [];
   for (const it of raw.slice(0, 100)) {
     const item = txt(it.item, 200), qty = Number(it.qty), cp = money(it.client_price), mp = money(it.my_price);
     if (!item && !(qty > 0)) continue;
     if (!item) return { error: "اكتب اسم الصنف" };
-    if (!(qty > 0) || qty > 1e7) return { error: `الكمية لازم تكون أكبر من صفر (${item})` };
+    if (!(qty > 0) || qty > 1e7) return { error: `يجب أن تكون الكمية أكبر من صفر (${item})` };
     if (Number.isNaN(cp) || Number.isNaN(mp)) return { error: `اكتب السعرين (${item})` };
     const pid = Number(it.product_id);
     items.push({ item, product_id: Number.isInteger(pid) && pid > 0 ? pid : null, qty: Math.round(qty * 1000) / 1000, client_price: cp, my_price: mp });
   }
-  if (!items.length) return { error: "ضيف صنف واحد على الأقل" };
+  if (!items.length) return { error: "أضف صنفًا واحدًا على الأقل" };
   return { supplier, client, order_date, ref: txt(b.ref, 60), note: txt(b.note, 300), items };
 }
 
@@ -120,6 +120,6 @@ export function offsetMessage(supplier: string, rows: OffsetRow[]) {
   const k = (n: number) => Math.round(n).toLocaleString("en-US");
   const open = rows.filter(r => r.supplier === supplier && r.open > 0);
   const total = open.reduce((s, r) => s + r.open, 0);
-  const lines = open.slice(0, 12).map(r => `• ${r.order_date}${r.ref ? ` (فاتورة ${r.ref})` : ""} — ${r.client}: ${k(r.open)} ر.س${r.status === "collected" ? " (اتحصّلت من العميل)" : r.status === "settled" ? " (باقي من مقاصة سابقة)" : ""}`);
-  return `السلام عليكم ${supplier}،\nبرجاء خصم فرق السعر المتفق عليه من حسابنا، الإجمالي ${k(total)} ر.س:\n${lines.join("\n")}\nشكراً لكم.`;
+  const lines = open.slice(0, 12).map(r => `• ${r.order_date}${r.ref ? ` (فاتورة ${r.ref})` : ""} — ${r.client}: ${k(r.open)} ر.س${r.status === "collected" ? " (حُصّلت من العميل)" : r.status === "settled" ? " (متبقٍ من مقاصة سابقة)" : ""}`);
+  return `السلام عليكم ${supplier}،\nيُرجى خصم فرق السعر المتفق عليه من حسابنا، الإجمالي ${k(total)} ر.س:\n${lines.join("\n")}\nشكراً لكم.`;
 }

@@ -8,7 +8,7 @@ import { reconcile } from "@/lib/reconcile";
 export async function GET(req: Request) {
   const u = await getCurrentUser(); if (!u || u.role !== "admin" || u.manager) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const name = (new URL(req.url).searchParams.get("name") || "").trim().slice(0, 300);
-  if (!name) return NextResponse.json({ error: "اختار العميل" }, { status: 400 });
+  if (!name) return NextResponse.json({ error: "اختر العميل" }, { status: 400 });
   const inv = (await query<{ id: string; no: string; date: string; total: number; refund: number; unpaid: number; status: number; client_id: string | null }>(
     "SELECT id, no, invoice_date::text date, total::float8, refund::float8, unpaid::float8, payment_status status, client_id FROM daftra_invoices WHERE client_name=$1", [name])).rows;
   const ids = [...new Set(inv.map(i => i.client_id).filter(Boolean))].map(Number);

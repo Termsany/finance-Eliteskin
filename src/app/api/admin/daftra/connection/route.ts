@@ -21,9 +21,9 @@ export async function PUT(req: Request) {
   const sub = cleanSub(String(b?.subdomain || ""));
   const domain = ["daftra.com", "daftara.com"].includes(String(b?.domain)) ? String(b?.domain) : "daftra.com";
   let key = String(b?.api_key || "").trim();
-  if (!sub) return NextResponse.json({ error: "اكتب اسم حسابك في دفترة (الساب دومين)" }, { status: 400 });
+  if (!sub) return NextResponse.json({ error: "أدخل اسم حسابك في دفترة (النطاق الفرعي)" }, { status: 400 });
   if (!key) { const cur = await daftraCfg(); if (cur) key = cur.key; }
-  if (key.length < 8 || key.length > 300) return NextResponse.json({ error: "اكتب مفتاح الـ API من دفترة" }, { status: 400 });
+  if (key.length < 8 || key.length > 300) return NextResponse.json({ error: "أدخل مفتاح API من دفترة" }, { status: 400 });
   try { await testDaftra({ sub, key, domain, source: "app" }); }
   catch (e) { return NextResponse.json({ error: `دفترة رفضت الاتصال: ${String((e as Error).message).slice(0, 160)}` }, { status: 400 }); }
   if (b?.test_only) return NextResponse.json({ ok: true, tested: true });

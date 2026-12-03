@@ -162,7 +162,7 @@ export async function PUT(req: Request) {
   // Save cash balance
   if (b?.cash_balance !== undefined) {
     const v = Number(b.cash_balance);
-    if (!Number.isFinite(v) || Math.abs(v) > 1e10) return NextResponse.json({ error: "اكتب رصيد صحيح" }, { status: 400 });
+    if (!Number.isFinite(v) || Math.abs(v) > 1e10) return NextResponse.json({ error: "أدخل رصيدًا صحيحًا" }, { status: 400 });
     await query("UPDATE fin_settings SET cash_balance=$1, cash_as_of=(now() AT TIME ZONE 'Asia/Riyadh')::date, updated_at=now() WHERE id=1", [v]);
 
     // Log this week's balance + snapshot the forecast for accuracy tracking

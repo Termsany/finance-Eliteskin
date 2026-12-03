@@ -16,28 +16,29 @@ import { StatementsTab } from "./statements";
 import { Collections } from "./collections";
 import { Offsets } from "./offsets";
 import { SamplesTab } from "./samples";
+import { DealsTab } from "./deals";
 
 export type AccData = FinData & { attention?: Attention[] };
 /** Old tab names ("ar", "ap", "pricing") still work so restored links keep opening the right place. */
-export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
+export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "deals" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
 export type Open = (kind: PartyKind, name: string, id?: number | null) => void;
 const ALIAS: Partial<Record<Tab, Tab>> = { ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
-const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["collections", "التحصيل", "time"], ["clients", "العملاء", "doctors"], ["suppliers", "الموردين", "send"], ["offsets", "مقاصة الموردين", "repeat"], ["expenses", "المصروفات", "wallet"],
-  ["pnl", "الأرباح والخسائر", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["cash", "السيولة", "time"], ["samples", "العينات والدعاية", "samples"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
+const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["collections", "التحصيل", "time"], ["clients", "العملاء", "doctors"], ["suppliers", "الموردون", "send"], ["offsets", "مقاصة الموردين", "repeat"], ["expenses", "المصروفات", "wallet"],
+  ["pnl", "الأرباح والخسائر", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["cash", "السيولة", "time"], ["samples", "العينات والدعاية", "samples"], ["deals", "اتفاقيات العيادات", "signature"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
 const EXCEL: Partial<Record<Tab, string>> = { summary: "summary", clients: "ar", suppliers: "ap", expenses: "pnl", pnl: "pnl", vat: "summary", products: "pricing" };
-const SUB: Partial<Record<Tab, string>> = { summary: "نظرة سريعة على فلوس الشركة — من دفترة", collections: "المطلوب تحصيله أو دفعه الشهر ده: المتأخر واللي في ميعاده",
-  clients: "اللي ليك عند العملاء وكشف حساب كل عميل", suppliers: "اللي عليك للموردين وكشف حساب كل مورد", offsets: "فروق الأسعار اللي الموردين بيخصموها — متابعة لكل أوردر لحد المقاصة", expenses: "مصروفات دفترة ومصروفات البرنامج",
-  pnl: "قائمة الدخل شهر بشهر", statements: "قائمة الدخل والمركز المالي والتدفقات النقدية وميزان المراجعة — من دفتر الأستاذ في دفترة", vat: "ضريبة القيمة المضافة شهر بشهر", cash: "الفلوس الداخلة والخارجة في الـ 13 أسبوع الجايين",
-  samples: "متابعة عينات المناديب ومصروفات الدعاية", products: "الأسعار والتكلفة والمخزون", audit: "فحوصات تلقائية على قيود دفترة" };
-const NO_RANGE: Partial<Record<Tab, boolean>> = { collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true };
+const SUB: Partial<Record<Tab, string>> = { summary: "نظرة سريعة على أموال الشركة — من دفترة", collections: "المطلوب تحصيله أو دفعه هذا الشهر: المتأخر وما يحين موعده",
+  clients: "مستحقاتك لدى العملاء وكشف حساب كل عميل", suppliers: "المستحق عليك للموردين وكشف حساب كل مورد", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "مصروفات دفترة ومصروفات البرنامج",
+  pnl: "قائمة الدخل شهراً بشهر", statements: "قائمة الدخل والمركز المالي والتدفقات النقدية وميزان المراجعة — من دفتر الأستاذ في دفترة", vat: "ضريبة القيمة المضافة شهراً بشهر", cash: "التدفقات النقدية الداخلة والخارجة خلال الأسابيع الـ 13 القادمة",
+  samples: "متابعة عينات المندوبين ومصروفات الدعاية", deals: "الحوافز المقدَّمة للعيادات والتزامها الشرائي شهراً بشهر من فواتيرها في دفترة", products: "الأسعار والتكلفة والمخزون", audit: "فحوصات تلقائية على قيود دفترة" };
+const NO_RANGE: Partial<Record<Tab, boolean>> = { collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true, deals: true };
 
 const tz = "Asia/Riyadh";
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
 const back = (months: number) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - months); return `${new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d).slice(0, 7)}-01`; };
 const lastDay = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
-const PRESETS: Array<[string, () => [string, string]]> = [["الشهر ده", () => [`${today().slice(0, 7)}-01`, today()]], ["الشهر اللي فات", () => [back(1), lastDay(back(1).slice(0, 7))]],
-  ["آخر 3 شهور", () => [back(2), today()]], ["السنة دي", () => [`${today().slice(0, 4)}-01-01`, today()]], ["آخر 12 شهر", () => [back(11), today()]]];
-const ago = (iso: string | null) => { if (!iso) return "—"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? "دلوقتي" : m < 60 ? `من ${m} دقيقة` : m < 1440 ? `من ${Math.round(m / 60)} ساعة` : `من ${Math.round(m / 1440)} يوم`; };
+const PRESETS: Array<[string, () => [string, string]]> = [["هذا الشهر", () => [`${today().slice(0, 7)}-01`, today()]], ["الشهر الماضي", () => [back(1), lastDay(back(1).slice(0, 7))]],
+  ["آخر 3 أشهر", () => [back(2), today()]], ["هذه السنة", () => [`${today().slice(0, 4)}-01-01`, today()]], ["آخر 12 شهراً", () => [back(11), today()]]];
+const ago = (iso: string | null) => { if (!iso) return "—"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? "الآن" : m < 60 ? `منذ ${m} دقيقة` : m < 1440 ? `منذ ${Math.round(m / 60)} ساعة` : `منذ ${Math.round(m / 1440)} يوم`; };
 
 export default function AccountsHub({ subdomain }: { subdomain: string }) {
   const toast = useToast();
@@ -75,7 +76,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     const r = await fetch("/api/admin/finance/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ books_start: v }) });
     const j = await r.json().catch(() => null);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
-    toast(v ? `الحسابات بقت من ${v}` : "الحسابات بقت من أول فاتورة", "success"); setEditStart(null); await load();
+    toast(v ? `أصبحت الحسابات تبدأ من ${v}` : "أصبحت الحسابات تبدأ من أول فاتورة", "success"); setEditStart(null); await load();
   }
   const x = (section: string) => `/api/admin/finance/export?from=${range[0]}&to=${range[1]}&section=${section}`;
 
@@ -94,7 +95,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     {d && <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl bg-[var(--sky-light)] px-4 py-2.5 text-[12px] font-semibold text-[var(--muted)]">
       <span className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${d.sync?.running ? "animate-pulse bg-amber-500" : d.sync?.ok === false ? "bg-red-500" : "bg-emerald-500"}`} />
         {d.sync?.running ? "جارٍ التحديث من دفترة…" : `آخر مزامنة ${ago(d.sync?.finished_at)}`}</span>
-      <span title="نسبة المبيعات اللي نعرف تكلفتها من فواتير الشراء — كل ما قلت، الربح المحسوب أقل دقة">تكلفة <b className={d.kpi.cost_coverage < 90 ? "text-amber-700" : "text-[var(--ink)]"}>{Math.round(d.kpi.cost_coverage)}%</b> من المبيعات معروفة</span>
+      <span title="نسبة المبيعات المعروفة تكلفتها من فواتير الشراء — كلما قلّت، قلّت دقة الربح المحسوب">تكلفة <b className={d.kpi.cost_coverage < 90 ? "text-amber-700" : "text-[var(--ink)]"}>{Math.round(d.kpi.cost_coverage)}%</b> من المبيعات معروفة</span>
       {d.docs && <span>{d.docs.total} فاتورة بيع في البرنامج</span>}
       {editStart === null
         ? <button type="button" onClick={() => setEditStart(d.books_start || "")} className="font-bold text-[var(--navy)] hover:underline">الحسابات {d.books_start ? `من ${d.books_start}` : "من أول فاتورة"} · غيّر</button>
@@ -105,9 +106,9 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
           <button type="button" onClick={() => setEditStart(null)} className="rounded-lg px-2 py-1 text-xs">إلغاء</button></span>}
     </div>}
     {d?.docs && d.docs.before_start > 0 && tab !== "clients" && tab !== "suppliers" && <div className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900 ring-1 ring-amber-200">
-      {d.docs.before_start} من {d.docs.total} فاتورة بيع تاريخها قبل بداية الحسابات ({d.books_start}) فمش داخلة في الربح والمصروفات{d.docs.in_period === 0 ? " — ومفيش ولا فاتورة في الفترة المختارة" : ""}.
+      {d.docs.before_start} من {d.docs.total} فاتورة بيع تاريخها قبل بداية الحسابات ({d.books_start}) لذا فهي غير محتسبة في الربح والمصروفات{d.docs.in_period === 0 ? " — ولا توجد أي فاتورة في الفترة المختارة" : ""}.
       <button type="button" onClick={() => setEditStart(d.books_start || "")} className="mr-1 underline">غيّر بداية الحسابات</button></div>}
-    {d?.sync?.ok === false && <div className="rounded-xl bg-red-50 p-3 text-xs text-red-800 ring-1 ring-red-200">آخر تحديث من دفترة فشل: {d.sync.message}</div>}
+    {d?.sync?.ok === false && <div className="rounded-xl bg-red-50 p-3 text-xs text-red-800 ring-1 ring-red-200">فشل آخر تحديث من دفترة: {d.sync.message}</div>}
 
     {/* period */}
     {!NO_RANGE[tab] && <div className="flex flex-wrap items-center gap-2">
@@ -128,6 +129,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
         {tab === "vat" && <Vat d={d} />}
         {tab === "cash" && <CashTab go={go} />}
         {tab === "samples" && <SamplesTab />}
+        {tab === "deals" && <DealsTab />}
         {tab === "products" && <Products d={d} reload={load} subdomain={subdomain} x={x} />}
         {tab === "statements" && <StatementsTab range={range} />}
         {tab === "audit" && <AuditTab range={range} subdomain={subdomain} go={go} />}
@@ -157,8 +159,8 @@ function Search({ open, subdomain }: { open: Open; subdomain: string }) {
     <input value={q} onChange={e => { setQ(e.target.value); setShow(true); }} onFocus={() => setShow(true)} onKeyDown={e => { if (e.key === "Escape") setShow(false); }}
       placeholder="ابحث عن عميل، مورد، أو رقم فاتورة" aria-label="بحث في الحسابات" className="w-full rounded-full border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm" />
     {show && res && <div className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-96 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-xl">
-      {empty && <div className="p-3 text-center text-xs text-[var(--muted)]">مفيش نتايج</div>}
-      {([["client", "العملاء", res.clients], ["supplier", "الموردين", res.suppliers]] as const).map(([k, l, rows]) => rows.length > 0 && <div key={k} className="mb-1">
+      {empty && <div className="p-3 text-center text-xs text-[var(--muted)]">لا توجد نتائج</div>}
+      {([["client", "العملاء", res.clients], ["supplier", "الموردون", res.suppliers]] as const).map(([k, l, rows]) => rows.length > 0 && <div key={k} className="mb-1">
         <div className="px-2 py-1 text-[11px] font-extrabold text-[var(--muted)]">{l}</div>
         {rows.map(r => <button key={r.name} type="button" onClick={() => pick(k, r.name)} className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-2 text-right text-sm hover:bg-[var(--sky-light)]">
           <span className="min-w-0 truncate font-bold">{r.name}</span><span className="shrink-0 text-[11px] text-[var(--muted)]">{r.unpaid ? <b className="text-orange-700">{sar(r.unpaid)}</b> : `${r.n} فاتورة`}</span></button>)}

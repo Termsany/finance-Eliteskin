@@ -17,7 +17,7 @@ export default function SettingsClient() {
     <Password />
     <Backup />
     <div className={`${box} flex items-center justify-between gap-3`}>
-      <div><div className="text-sm font-extrabold">المظهر</div><div className="mt-0.5 text-xs text-[var(--muted)]">الوضع الليلي أريح للعين بالليل. الاختيار بيتحفظ على الجهاز ده.</div></div>
+      <div><div className="text-sm font-extrabold">المظهر</div><div className="mt-0.5 text-xs text-[var(--muted)]">الوضع الليلي أريح للعين ليلاً. يُحفظ الاختيار على هذا الجهاز.</div></div>
       <ThemeToggle className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--navy)]" />
     </div>
   </div>;
@@ -34,19 +34,19 @@ function Daftra() {
     const r = await fetch("/api/admin/daftra/connection", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ subdomain: sub, domain, api_key: key, test_only: test }) });
     const j = await r.json().catch(() => null); setBusy(null);
     if (!r.ok) { toast(j?.error || "تعذر الاتصال", "error"); return; }
-    if (test) toast("الاتصال بدفترة شغال ✓", "success"); else { toast("اتحفظ — بدأت المزامنة، الأرقام هتظهر خلال دقيقة", "success"); setKey(""); void load(); }
+    if (test) toast("الاتصال بدفترة يعمل ✓", "success"); else { toast("تم الحفظ — بدأت المزامنة، وستظهر الأرقام خلال دقيقة", "success"); setKey(""); void load(); }
   }
   return <div className={box}>
     <div className="flex items-center justify-between gap-2"><div className="text-sm font-extrabold">ربط دفترة</div>
-      {s && <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${s.connected ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{s.connected ? `مربوط${s.source === "env" ? " من السيرفر" : ""}` : "مش مربوط"}</span>}</div>
-    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">البرنامج بيقرأ من دفترة بس ومش بيعدّل فيها. المفتاح من دفترة: الإعدادات ← مفاتيح API. بيتحفظ مشفّر على السيرفر وما بيظهرش تاني.</p>
+      {s && <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${s.connected ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{s.connected ? `مربوط${s.source === "env" ? " من الخادم" : ""}` : "غير مربوط"}</span>}</div>
+    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">يقرأ البرنامج من دفترة فقط ولا يعدّل فيها. يُستخرج المفتاح من دفترة: الإعدادات ← مفاتيح API، ويُحفظ مشفّراً على الخادم ولا يظهر مرة أخرى.</p>
     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <label className="sm:col-span-2"><span className={lbl}>اسم الحساب (الساب دومين)</span><input dir="ltr" value={sub} onChange={e => setSub(e.target.value)} placeholder="eliteskin" className={inp} /></label>
+      <label className="sm:col-span-2"><span className={lbl}>اسم الحساب (النطاق الفرعي)</span><input dir="ltr" value={sub} onChange={e => setSub(e.target.value)} placeholder="eliteskin" className={inp} /></label>
       <label><span className={lbl}>الموقع</span><select value={domain} onChange={e => setDomain(e.target.value)} className={inp}><option value="daftra.com">daftra.com</option><option value="daftara.com">daftara.com</option></select></label>
-      <label className="sm:col-span-3"><span className={lbl}>مفتاح الـ API {s?.key_hint && <>— المحفوظ {s.key_hint} (سيبه فاضي عشان تحتفظ بيه)</>}</span><input dir="ltr" type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} className={inp} /></label>
+      <label className="sm:col-span-3"><span className={lbl}>مفتاح API {s?.key_hint && <>— المحفوظ {s.key_hint} (اتركه فارغاً للاحتفاظ به)</>}</span><input dir="ltr" type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} className={inp} /></label>
     </div>
-    <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={!!busy || !sub} onClick={() => void send(true)} className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--navy)] disabled:opacity-60">{busy === "test" ? "بجرب…" : "اختبار الاتصال"}</button>
-      <button type="button" disabled={!!busy || !sub} onClick={() => void send(false)} className={btn}>{busy === "save" ? "بحفظ…" : "حفظ وابدأ المزامنة"}</button></div>
+    <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={!!busy || !sub} onClick={() => void send(true)} className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--navy)] disabled:opacity-60">{busy === "test" ? "جارٍ الاختبار…" : "اختبار الاتصال"}</button>
+      <button type="button" disabled={!!busy || !sub} onClick={() => void send(false)} className={btn}>{busy === "save" ? "جارٍ الحفظ…" : "حفظ وبدء المزامنة"}</button></div>
   </div>;
 }
 
@@ -62,11 +62,11 @@ function Books() {
   }
   return <div className={box}>
     <div className="text-sm font-extrabold">بداية الحسابات والأهداف</div>
-    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">الأرباح والمصروفات بتتحسب من التاريخ ده. سيبه فاضي عشان كل الفواتير تتحسب. المديونيات بتفضل كاملة في كل الحالات.</p>
+    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">تُحتسب الأرباح والمصروفات من هذا التاريخ. اتركه فارغاً لاحتساب جميع الفواتير. وتبقى المديونيات كاملة في جميع الحالات.</p>
     <div className="mt-3 flex flex-wrap items-end gap-2">
       <label className="flex-1"><span className={lbl}>الحسابات من</span><input type="date" value={v ?? ""} onChange={e => setV(e.target.value)} className={inp} /></label>
-      <button type="button" onClick={() => void put({ books_start: v || null }, v ? `الحسابات بقت من ${v}` : "الحسابات بقت من أول فاتورة")} className={btn}>حفظ</button>
-      <button type="button" onClick={() => { setV(""); void put({ books_start: null }, "الحسابات بقت من أول فاتورة"); }} className="rounded-full px-3 py-2 text-sm font-bold text-[var(--navy)]">من أول فاتورة</button>
+      <button type="button" onClick={() => void put({ books_start: v || null }, v ? `أصبحت الحسابات تبدأ من ${v}` : "أصبحت الحسابات تبدأ من أول فاتورة")} className={btn}>حفظ</button>
+      <button type="button" onClick={() => { setV(""); void put({ books_start: null }, "أصبحت الحسابات تبدأ من أول فاتورة"); }} className="rounded-full px-3 py-2 text-sm font-bold text-[var(--navy)]">من أول فاتورة</button>
     </div>
     <div className="mt-4 grid grid-cols-2 gap-3">
       <label><span className={lbl}>هامش مجمل الربح المستهدف %</span><input type="number" min={5} max={90} value={gm} onChange={e => setGm(Number(e.target.value))} className={inp} /></label>
@@ -75,12 +75,12 @@ function Books() {
     <button type="button" onClick={() => void put({ target_gross_margin: gm, target_net_margin: nm }, "تم حفظ الأهداف.")} className={`mt-3 ${btn}`}>حفظ الأهداف</button>
     <div className="mt-5 border-t border-[var(--border)] pt-4">
       <div className="text-sm font-extrabold">هدف الشهر</div>
-      <p className="mt-1 text-xs leading-5 text-[var(--muted)]">المبلغ اللي عايز تبيعه وتكسبه صافي في الشهر. بيظهر في الملخص «ماشي على الهدف ولا لأ» حسب اليوم في الشهر. سيبه فاضي لو مش عايز هدف.</p>
+      <p className="mt-1 text-xs leading-5 text-[var(--muted)]">المبيعات وصافي الربح المستهدفان في الشهر. يُظهر الملخص مدى التقدم نحو الهدف بحسب اليوم من الشهر. اتركه فارغاً إن لم ترغب في تحديد هدف.</p>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <label><span className={lbl}>مبيعات الشهر المستهدفة (ر.س)</span><input value={st} onChange={e => setSt(e.target.value)} inputMode="decimal" dir="ltr" placeholder="مثلاً 500000" className={inp} /></label>
         <label><span className={lbl}>صافي ربح الشهر المستهدف (ر.س)</span><input value={pt} onChange={e => setPt(e.target.value)} inputMode="decimal" dir="ltr" placeholder="مثلاً 75000" className={inp} /></label>
       </div>
-      <button type="button" onClick={() => void put({ monthly_sales_target: st === "" ? null : Number(st.replace(/,/g, "")), monthly_profit_target: pt === "" ? null : Number(pt.replace(/,/g, "")) }, "اتحفظ هدف الشهر")} className={`mt-3 ${btn}`}>حفظ هدف الشهر</button>
+      <button type="button" onClick={() => void put({ monthly_sales_target: st === "" ? null : Number(st.replace(/,/g, "")), monthly_profit_target: pt === "" ? null : Number(pt.replace(/,/g, "")) }, "تم حفظ هدف الشهر")} className={`mt-3 ${btn}`}>حفظ هدف الشهر</button>
     </div>
     <div className="mt-5 border-t border-[var(--border)] pt-4">
       <div className="text-sm font-extrabold">العينات والدعاية</div>
@@ -109,7 +109,7 @@ function Company() {
   }
   return <div className={box}>
     <div className="text-sm font-extrabold">بيانات الشركة على المطبوعات</div>
-    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">بتظهر في رأس كشف الحساب اللي بيتبعت للعميل (PDF): الاسم والرقم الضريبي والسجل، وبيانات البنك اللي يحوّل عليه، واسم الموقّع.</p>
+    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">تظهر في رأس كشف الحساب المرسَل إلى العميل (PDF): الاسم والرقم الضريبي والسجل التجاري، وبيانات البنك الذي يحوّل إليه، واسم الموقّع.</p>
     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
       {CO.map(([k, l, ph, ltr]) => <label key={k} className={k === "address" || k === "iban" ? "sm:col-span-2" : ""}><span className={lbl}>{l}</span>
         <input value={v[k] || ""} onChange={e => setV({ ...v, [k]: e.target.value })} placeholder={ph} dir={ltr ? "ltr" : undefined} maxLength={200} className={inp} /></label>)}
@@ -128,25 +128,25 @@ function Briefing() {
     fetch("/api/admin/briefing", { cache: "no-store" }).then(r => r.json()).then(j => setLines(j.lines || [])).catch(() => setLines([]));
     fetch("/api/admin/briefing?config=1", { cache: "no-store" }).then(r => r.json()).then(j => { setWebhook(j.webhook || ""); setHour(j.hour ?? 8); setLast(j.last_sent || null); setLogin(j.last_login || null); }).catch(() => {});
   }, []);
-  async function save() { setBusy("save"); const r = await fetch("/api/admin/briefing", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ webhook, hour }) }); const j = await r.json().catch(() => null); setBusy(null); if (r.ok) toast("اتحفظ", "success"); else toast(j?.error || "تعذر الحفظ", "error"); }
-  async function test() { setBusy("test"); const r = await fetch("/api/admin/briefing", { method: "POST" }); const j = await r.json().catch(() => null); setBusy(null); if (r.ok) toast("اتبعت — شوف القناة اللي ربطتها", "success"); else toast(j?.error || "تعذر الإرسال", "error"); }
+  async function save() { setBusy("save"); const r = await fetch("/api/admin/briefing", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ webhook, hour }) }); const j = await r.json().catch(() => null); setBusy(null); if (r.ok) toast("تم الحفظ", "success"); else toast(j?.error || "تعذر الحفظ", "error"); }
+  async function test() { setBusy("test"); const r = await fetch("/api/admin/briefing", { method: "POST" }); const j = await r.json().catch(() => null); setBusy(null); if (r.ok) toast("تم الإرسال — راجع القناة التي ربطتها", "success"); else toast(j?.error || "تعذر الإرسال", "error"); }
   const tone = (t?: string) => t === "good" ? "text-emerald-700" : t === "bad" ? "text-red-700" : t === "warn" ? "text-amber-700" : "text-[var(--ink)]";
   return <div className={`${box} lg:col-span-2`}>
     <div className="text-sm font-extrabold">التقرير الصباحي</div>
-    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">ملخص سريع لوضع الفلوس كل يوم. تقدر تشوفه هنا، وتخلّيه يتبعت لوحده كل يوم على واتساب أو سلاك أو أي خدمة بتستقبل Webhook.</p>
+    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">ملخص يومي سريع للوضع المالي. يمكنك الاطلاع عليه هنا، أو إرساله تلقائياً كل يوم إلى واتساب أو سلاك أو أي خدمة تستقبل Webhook.</p>
     <div className="mt-3 grid gap-4 lg:grid-cols-2">
       <div className="rounded-2xl bg-[var(--sky-light)] p-3">
-        <div className="mb-1.5 text-xs font-bold text-[var(--muted)]">ملخص النهارده</div>
+        <div className="mb-1.5 text-xs font-bold text-[var(--muted)]">ملخص اليوم</div>
         {!lines ? <div className="h-24 animate-pulse rounded-xl bg-[var(--card)]" /> : <div className="space-y-1">{lines.map((l, i) => <div key={i} className="flex justify-between gap-2 text-[13px]"><span className="text-[var(--muted)]">{l.label}</span><b className={`tabular-nums ${tone(l.tone)}`}>{l.value}</b></div>)}</div>}
       </div>
       <div className="space-y-3">
         <label className="block"><span className={lbl}>رابط الإرسال التلقائي (Webhook)</span><input dir="ltr" value={webhook} onChange={e => setWebhook(e.target.value)} placeholder="https://..." className={inp} /></label>
         <label className="block"><span className={lbl}>ساعة الإرسال (بتوقيت الرياض)</span><select value={hour} onChange={e => setHour(Number(e.target.value))} className={inp}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>)}</select></label>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy === "save"} onClick={() => void save()} className={btn}>{busy === "save" ? "بحفظ…" : "حفظ"}</button>
-          <button type="button" disabled={busy === "test" || !webhook} onClick={() => void test()} className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--navy)] disabled:opacity-60">{busy === "test" ? "ببعت…" : "ابعت تجربة دلوقتي"}</button>
+          <button type="button" disabled={busy === "save"} onClick={() => void save()} className={btn}>{busy === "save" ? "جارٍ الحفظ…" : "حفظ"}</button>
+          <button type="button" disabled={busy === "test" || !webhook} onClick={() => void test()} className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--navy)] disabled:opacity-60">{busy === "test" ? "جارٍ الإرسال…" : "إرسال تجريبي الآن"}</button>
         </div>
-        <div className="text-[11px] text-[var(--muted)]">{webhook ? `بيتبعت كل يوم الساعة ${String(hour).padStart(2, "0")}:00${last ? ` · آخر إرسال ${last}` : ""}` : "محطّش رابط — التقرير بيظهر هنا بس."}{login && ` · آخر دخول ${login}`}</div>
+        <div className="text-[11px] text-[var(--muted)]">{webhook ? `يُرسَل يومياً الساعة ${String(hour).padStart(2, "0")}:00${last ? ` · آخر إرسال ${last}` : ""}` : "لم يُحدَّد رابط — يظهر التقرير هنا فقط."}{login && ` · آخر دخول ${login}`}</div>
       </div>
     </div>
   </div>;
@@ -155,7 +155,7 @@ function Briefing() {
 function Backup() {
   return <div className={box}>
     <div className="text-sm font-extrabold">نسخة احتياطية</div>
-    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">البرنامج بياخد نسخة تلقائية كل يوم على السيرفر (آخر 14 يوم). ده بيحفظ البيانات اللي اتسجلت في البرنامج نفسه: المصروفات، المقاصة والأسعار المتفق عليها، والإعدادات — بيانات دفترة بترجع لوحدها بالمزامنة. تقدر كمان تنزّل نسخة دلوقتي وتحتفظ بيها عندك.</p>
+    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">يأخذ البرنامج نسخة تلقائية يومياً على الخادم (آخر 14 يوماً)، وتشمل البيانات المسجّلة في البرنامج نفسه: المصروفات، والمقاصة والأسعار المتفق عليها، والإعدادات — أما بيانات دفترة فتُستعاد تلقائياً بالمزامنة. ويمكنك أيضاً تنزيل نسخة الآن والاحتفاظ بها لديك.</p>
     <a href="/api/admin/backup" className={`mt-3 inline-block ${btn}`}>تنزيل نسخة احتياطية الآن</a>
   </div>;
 }
@@ -166,14 +166,14 @@ function Password() {
   const mismatch = again.length > 0 && again !== nw;
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setMsg(null);
-    if (nw.length < 8) return setMsg({ ok: false, text: "كلمة المرور الجديدة 8 أحرف على الأقل" });
-    if (nw !== again) return setMsg({ ok: false, text: "تأكيد كلمة المرور مش مطابق" });
-    if (nw === cur) return setMsg({ ok: false, text: "كلمة المرور الجديدة لازم تختلف عن الحالية" });
+    if (nw.length < 8) return setMsg({ ok: false, text: "يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف" });
+    if (nw !== again) return setMsg({ ok: false, text: "تأكيد كلمة المرور غير مطابق" });
+    if (nw === cur) return setMsg({ ok: false, text: "يجب أن تختلف كلمة المرور الجديدة عن الحالية" });
     setBusy(true);
     const r = await fetch("/api/account/password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ currentPassword: cur, newPassword: nw }) }).catch(() => null);
     const j = await r?.json().catch(() => null); setBusy(false);
     if (!r?.ok) return setMsg({ ok: false, text: j?.error || "تعذر تغيير كلمة المرور" });
-    setMsg({ ok: true, text: "اتغيرت كلمة المرور. أي جهاز تاني مسجل دخول هيطلب الباسورد الجديد." }); setCur(""); setNw(""); setAgain("");
+    setMsg({ ok: true, text: "تم تغيير كلمة المرور. ستطلب الأجهزة الأخرى المسجَّل دخولها كلمة المرور الجديدة." }); setCur(""); setNw(""); setAgain("");
   }
   const t = show ? "text" : "password";
   return <form onSubmit={submit} className={`${box} space-y-3`}>
@@ -181,7 +181,7 @@ function Password() {
     <label className="block"><span className={lbl}>كلمة المرور الحالية</span><input type={t} autoComplete="current-password" value={cur} onChange={e => setCur(e.target.value)} required className={inp} /></label>
     <label className="block"><span className={lbl}>كلمة المرور الجديدة</span><input type={t} autoComplete="new-password" value={nw} onChange={e => setNw(e.target.value)} required minLength={8} placeholder="8 أحرف على الأقل" className={inp} /></label>
     <label className="block"><span className={lbl}>تأكيد كلمة المرور الجديدة</span><input type={t} autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} required className={inp} />
-      {mismatch && <span className="mt-1 block text-xs text-red-700">مش مطابقة للجديدة</span>}</label>
+      {mismatch && <span className="mt-1 block text-xs text-red-700">غير مطابقة لكلمة المرور الجديدة</span>}</label>
     <label className="flex items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} />إظهار كلمات المرور</label>
     {msg && <div className={`rounded-xl p-3 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-900"}`}>{msg.text}</div>}
     <button type="submit" disabled={busy || mismatch} className={btn}>{busy ? "جارٍ الحفظ…" : "تغيير كلمة المرور"}</button>

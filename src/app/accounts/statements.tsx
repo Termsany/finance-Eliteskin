@@ -75,7 +75,7 @@ function Balance({ d }: { d: Data }) {
     { label: "إجمالي الالتزامات", values: B.map(b => b.liabilities), kind: "total" },
     { label: "حقوق الملكية", values: [], kind: "head" },
     line("capital"), line("partner"), line("retained"), line("opening_balances"), line("equity_other"),
-    { label: "صافي ربح السنة المالية الحالية", values: B.map(b => b.current_profit), kind: "sub", hint: "ربح الإيرادات والمصروفات من أول السنة المالية لحد تاريخ القائمة — لسه ما اترحّلش للأرباح المرحّلة." },
+    { label: "صافي ربح السنة المالية الحالية", values: B.map(b => b.current_profit), kind: "sub", hint: "صافي الإيرادات والمصروفات من بداية السنة المالية حتى تاريخ القائمة — لم يُرحَّل بعد إلى الأرباح المرحّلة." },
     { label: "إجمالي حقوق الملكية", values: B.map(b => b.equity), kind: "total" },
     { label: "إجمالي الالتزامات وحقوق الملكية", values: B.map(b => r2(b.liabilities + b.equity)), kind: "grand" },
   ];
@@ -91,7 +91,7 @@ function Cash({ d }: { d: Data }) {
     { label: "صافي الربح للفترة", values: [f.net_profit], kind: "sub" },
     ch("receivables", "(الزيادة) النقص في العملاء"), ch("inventory", "(الزيادة) النقص في المخزون"), ch("other_current_assets", "(الزيادة) النقص في العُهد والأرصدة المدينة"),
     ch("payables", "الزيادة (النقص) في الموردين"), ch("vat", "الزيادة (النقص) في ضريبة القيمة المضافة"), ch("other_current_liabilities", "الزيادة (النقص) في المستحقات والأرصدة الدائنة"),
-    ...(f.unclassified ? [{ label: "حسابات مش متصنّفة", values: [f.unclassified], kind: "sub" as const }] : []),
+    ...(f.unclassified ? [{ label: "حسابات غير مصنّفة", values: [f.unclassified], kind: "sub" as const }] : []),
     { label: "صافي النقدية من الأنشطة التشغيلية", values: [f.operating], kind: "total" },
     { label: "الأنشطة الاستثمارية", values: [], kind: "head" },
     ch("fixed_assets", "شراء (بيع) أصول ثابتة"),
@@ -119,23 +119,23 @@ function TrialBalance({ d, reload }: { d: Data; reload: () => void }) {
     setBusy(id);
     const r = await fetch("/api/admin/finance/statements", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ account_id: id, line: line || null }) });
     const j = await r.json().catch(() => null); setBusy(null);
-    if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("اتغيّر بند الحساب", "success"); reload(); }
+    if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("تم تغيير بند الحساب", "success"); reload(); }
   }
   const t = d.trial_balance.totals;
   return <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[860px] text-[12.5px]">
     <thead className="bg-[var(--bg)] text-[11px] text-[var(--muted)]"><tr>
-      <th className="p-2 text-right">الكود</th><th className="p-2 text-right">الحساب</th><th className="p-2 text-right">البند في القوائم<Hint text="كل حساب بيروح لبند واحد في القوائم حسب كوده في دليل الحسابات. لو البند مش مناسب غيّره من هنا — التغيير بيتحفظ وبيطبق على كل القوائم." /></th>
+      <th className="p-2 text-right">الكود</th><th className="p-2 text-right">الحساب</th><th className="p-2 text-right">البند في القوائم<Hint text="يُصنَّف كل حساب ضمن بند واحد في القوائم حسب رمزه في دليل الحسابات. إذا كان البند غير مناسب فغيّره من هنا — يُحفظ التغيير ويُطبَّق على جميع القوائم." /></th>
       <th className="p-2 text-left">رصيد أول المدة</th><th className="p-2 text-left">مدين</th><th className="p-2 text-left">دائن</th><th className="p-2 text-left">رصيد آخر المدة</th></tr></thead>
     <tbody className="divide-y divide-[var(--border)]">{d.trial_balance.rows.map(r => <tr key={r.id} className={!r.line ? "bg-red-50" : ""}>
       <td className="p-2 text-[var(--muted)]" dir="ltr">{r.code || "—"}</td><td className="p-2 font-semibold" dir="auto">{r.name}</td>
       <td className="p-2"><select value={r.mapped ? r.line || "" : ""} disabled={busy === r.id} onChange={e => void setLine(r.id, e.target.value)}
         className={`max-w-52 rounded-lg border px-2 py-1 text-[12px] ${r.mapped ? "border-[var(--sky-border)] bg-[var(--sky-light)] font-bold" : "border-[var(--border)]"} ${!r.line ? "border-red-300" : ""}`}>
-        <option value="">{r.mapped ? "رجّعه للتلقائي" : r.line ? `${d.lines[r.line].label} (تلقائي)` : "— اختار بند —"}</option>
+        <option value="">{r.mapped ? "إعادة إلى التلقائي" : r.line ? `${d.lines[r.line].label} (تلقائي)` : "— اختر بنداً —"}</option>
         {(["asset", "liability", "equity", "income", "expense"] as const).map(s => <optgroup key={s} label={SECTION_LABEL[s]}>{keys.filter(k => d.lines[k].section === s).map(k => <option key={k} value={k}>{d.lines[k].label}</option>)}</optgroup>)}
       </select></td>
       {[r.opening, r.debit, r.credit, r.closing].map((v, i) => <td key={i} className="p-2 text-left tabular-nums" dir="ltr">{acc(v, 2)}</td>)}
     </tr>)}</tbody>
-    <tfoot><tr className="border-t-2 border-[var(--navy)] font-extrabold"><td className="p-2" colSpan={3}>الإجمالي{Math.abs(t.debit - t.credit) < 0.05 ? <span className="mr-2 text-[11px] font-bold text-emerald-700">✓ متزن</span> : <span className="mr-2 text-[11px] font-bold text-red-700">✗ مش متزن</span>}</td>
+    <tfoot><tr className="border-t-2 border-[var(--navy)] font-extrabold"><td className="p-2" colSpan={3}>الإجمالي{Math.abs(t.debit - t.credit) < 0.05 ? <span className="mr-2 text-[11px] font-bold text-emerald-700">✓ متزن</span> : <span className="mr-2 text-[11px] font-bold text-red-700">✗ غير متزن</span>}</td>
       {[t.opening, t.debit, t.credit, t.closing].map((v, i) => <td key={i} className="p-2 text-left tabular-nums" dir="ltr">{acc(v, 2)}</td>)}</tr></tfoot>
   </table>
   <p className="mt-2 text-[11px] text-[var(--muted)]">الأرصدة بالموجب مدينة وبين قوسين دائنة.</p></div>;
@@ -154,25 +154,25 @@ export function StatementsTab({ range }: { range: [string, string] }) {
   useEffect(() => { void load(); }, [load]);
   async function setFy(m: number) {
     const r = await fetch("/api/admin/finance/statements", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ fiscal_year_start: m }) });
-    if (!r.ok) toast("تعذر الحفظ", "error"); else { toast("اتحفظت بداية السنة المالية", "success"); void load(); }
+    if (!r.ok) toast("تعذر الحفظ", "error"); else { toast("تم حفظ بداية السنة المالية", "success"); void load(); }
   }
   if (!d) return <div className="h-64 animate-pulse rounded-2xl bg-[var(--card)]" />;
-  if (!d.journal_lines) return <Card><p className="text-sm text-[var(--muted)]">مفيش قيود يومية من دفترة لسه. اضغط «حدّث من دفترة» واستنى المزامنة تخلص.</p></Card>;
+  if (!d.journal_lines) return <Card><p className="text-sm text-[var(--muted)]">لا توجد قيود يومية من دفترة بعد. اضغط «حدّث من دفترة» وانتظر اكتمال المزامنة.</p></Card>;
   const title = VIEWS.find(v => v[0] === view)![1];
   return <div className={`space-y-3 transition-opacity ${loading ? "opacity-50" : ""}`}>
     <div className="flex flex-wrap items-center gap-2 print:hidden">
       <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--sky-light)] p-1">{VIEWS.map(([v, l]) => <button key={v} type="button" onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${view === v ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`}>{l}</button>)}</div>
       <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">السنة المالية تبدأ
         <select value={d.fiscal_year_start} onChange={e => void setFy(Number(e.target.value))} className="rounded-lg border border-[var(--border)] px-2 py-1 text-xs">{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
-      <button type="button" onClick={() => window.print()} className="mr-auto inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg)] px-3 py-1.5 text-xs font-bold text-[var(--navy)] ring-1 ring-[var(--border)]"><Icon name="file" size={14} />اطبع</button>
+      <button type="button" onClick={() => window.print()} className="mr-auto inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg)] px-3 py-1.5 text-xs font-bold text-[var(--navy)] ring-1 ring-[var(--border)]"><Icon name="file" size={14} />طباعة</button>
     </div>
     {d.checks.length > 0 && <div className="space-y-1.5 print:hidden">{d.checks.map((c, i) => <div key={i} className={`rounded-xl p-3 text-xs font-bold ring-1 ${c.level === "danger" ? "bg-red-50 text-red-800 ring-red-200" : c.level === "warn" ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-sky-50 text-sky-900 ring-sky-200"}`}>{c.text}</div>)}</div>}
-    <Card title={title} hint="من قيود اليومية في دفترة (دفتر الأستاذ) — نفس الأرقام اللي المحاسب بيطلعها من دفترة. اضغط على أي بند يفتح الحسابات اللي فيه." right={<span className="text-[11px] text-[var(--muted)]">{d.journal_lines.toLocaleString("en-US")} سطر قيد · ر.س</span>}>
+    <Card title={title} hint="من قيود اليومية في دفترة (دفتر الأستاذ) — وهي الأرقام نفسها التي يستخرجها المحاسب من دفترة. اضغط على أي بند لعرض الحسابات المندرجة تحته." right={<span className="text-[11px] text-[var(--muted)]">{d.journal_lines.toLocaleString("en-US")} سطر قيد · ر.س</span>}>
       {view === "income" && <Income d={d} />}
       {view === "balance" && <Balance d={d} />}
       {view === "cash" && <Cash d={d} />}
       {view === "tb" && <TrialBalance d={d} reload={() => void load()} />}
     </Card>
-    <p className="text-[11px] leading-5 text-[var(--muted)]">قوائم إدارية من دفاتر دفترة. القوائم المعتمدة رسمياً (للبنك أو هيئة الزكاة) لازم يراجعها ويوقّعها محاسب قانوني مرخّص.</p>
+    <p className="text-[11px] leading-5 text-[var(--muted)]">قوائم إدارية من دفاتر دفترة. القوائم المعتمدة رسمياً (للبنك أو هيئة الزكاة) يجب أن يراجعها ويوقّعها محاسب قانوني مرخّص.</p>
   </div>;
 }

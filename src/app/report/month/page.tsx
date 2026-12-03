@@ -37,7 +37,7 @@ export default async function MonthReport({ searchParams }: { searchParams: Prom
   const purCount = inp.purchases.filter(d => d.date >= `${m}-01` && d.date <= end).length;
   const checks: Array<[boolean, string, string]> = [
     [K.invoices > 0, "مبيعات الشهر", `${K.invoices} فاتورة بيع`],
-    [K.opex > 0, "مصروفات الشهر متسجلة", K.opex > 0 ? `${k(K.opex)} ر.س` : "مفيش مصروفات — الرواتب والإيجار اتسجلوا؟"],
+    [K.opex > 0, "مصروفات الشهر مسجلة", K.opex > 0 ? `${k(K.opex)} ر.س` : "لا توجد مصروفات — هل سُجّلت الرواتب والإيجار؟"],
     [purCount > 0, "فواتير الشراء", `${purCount} فاتورة شراء`],
     [K.cost_coverage >= 90, "تكلفة المبيعات معروفة", `${Math.round(K.cost_coverage)}% من المبيعات`],
   ];
@@ -65,9 +65,9 @@ export default async function MonthReport({ searchParams }: { searchParams: Prom
         <div>
           <div style={{ fontSize: "10pt", fontWeight: 600, color: C.navy }}>Elite Skin · المتابعة المالية</div>
           <h1 style={{ fontSize: "20pt", fontWeight: 800, margin: "4px 0" }}>التقرير الشهري — {mLabel(m)}</h1>
-          <div style={{ fontSize: "10pt", color: C.muted }}>مقارنة بـ {mLabel(pm)}{end !== monthEnd(m) ? ` · لحد ${end} (الشهر لسه ما خلصش)` : ""}</div>
+          <div style={{ fontSize: "10pt", color: C.muted }}>مقارنة بـ {mLabel(pm)}{end !== monthEnd(m) ? ` · حتى ${end} (الشهر لم ينتهِ بعد)` : ""}</div>
         </div>
-        <div style={{ fontSize: "9pt", color: C.muted, textAlign: "left" }}>اتطبع {fmt(new Date(), { dateStyle: "medium", timeStyle: "short" })}</div>
+        <div style={{ fontSize: "9pt", color: C.muted, textAlign: "left" }}>طُبع في {fmt(new Date(), { dateStyle: "medium", timeStyle: "short" })}</div>
       </div>
       <div style={{ height: 2, background: C.navy, margin: "12px 0 14px" }} />
 
@@ -76,7 +76,7 @@ export default async function MonthReport({ searchParams }: { searchParams: Prom
           return <div key={l} style={{ background: C.soft, border: `1px solid ${C.border}`, borderRadius: 10, padding: "9px 12px" }}>
             <div style={{ fontSize: "9pt", fontWeight: 600, color: C.muted }}>{l}</div>
             <div className="n" style={{ fontSize: "15pt", fontWeight: 800, color: c, textAlign: "right" }}>{k(v)}</div>
-            {dd !== null && <div style={{ fontSize: "8.5pt", color: C.muted, textAlign: "right" }}>{dd >= 0 ? "▲" : "▼"} {Math.abs(dd)}% عن الشهر اللي فات</div>}</div>; })}
+            {dd !== null && <div style={{ fontSize: "8.5pt", color: C.muted, textAlign: "right" }}>{dd >= 0 ? "▲" : "▼"} {Math.abs(dd)}% عن الشهر السابق</div>}</div>; })}
       </div>
 
       <b style={{ fontSize: "12.5pt" }}>قائمة الدخل</b>
@@ -89,11 +89,11 @@ export default async function MonthReport({ searchParams }: { searchParams: Prom
       </table>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>
-        <div><b style={{ fontSize: "11.5pt" }}>اللي ليك وعليك (لحد تاريخه)</b>
+        <div><b style={{ fontSize: "11.5pt" }}>ما لك وما عليك (حتى تاريخه)</b>
           <table style={{ marginTop: 6 }}><tbody>
-            <tr><td>ليك عند العملاء</td><td className="n" style={{ fontWeight: 700 }}>{k(K.ar)}</td></tr>
+            <tr><td>مستحقاتك لدى العملاء</td><td className="n" style={{ fontWeight: 700 }}>{k(K.ar)}</td></tr>
             <tr><td>منها متأخر</td><td className="n" style={{ color: C.red }}>{k(K.ar_overdue)}</td></tr>
-            <tr><td>عليك للموردين</td><td className="n" style={{ fontWeight: 700 }}>{k(K.ap)}</td></tr>
+            <tr><td>مستحقات الموردين عليك</td><td className="n" style={{ fontWeight: 700 }}>{k(K.ap)}</td></tr>
             <tr><td>المحصّل في الشهر</td><td className="n" style={{ color: C.green }}>{k(K.collected)}</td></tr>
           </tbody></table></div>
         <div><b style={{ fontSize: "11.5pt" }}>الضريبة</b>
@@ -105,14 +105,14 @@ export default async function MonthReport({ searchParams }: { searchParams: Prom
       </div>
 
       <div style={{ breakInside: "avoid", border: `1px solid ${ready ? C.green : C.amber}`, borderRadius: 10, padding: "12px 14px", background: ready ? "#f0faf5" : "#fffaf0" }}>
-        <b style={{ fontSize: "11.5pt", color: ready ? C.green : C.amber }}>{ready ? "✓ الشهر جاهز للإقفال" : "قبل ما تقفل الشهر — راجع ده"}</b>
+        <b style={{ fontSize: "11.5pt", color: ready ? C.green : C.amber }}>{ready ? "✓ الشهر جاهز للإقفال" : "قبل إقفال الشهر — راجع ما يلي"}</b>
         <table style={{ marginTop: 6 }}><tbody>{checks.map(([ok, label, note]) => <tr key={label}>
           <td style={{ width: 24, color: ok ? C.green : C.amber, fontWeight: 800 }}>{ok ? "✓" : "⚠"}</td>
           <td style={{ fontWeight: 600 }}>{label}</td><td style={{ color: C.muted }}>{note}</td></tr>)}</tbody></table>
       </div>
 
       <div style={{ marginTop: 16, paddingTop: 8, borderTop: `1px solid ${C.border}`, fontSize: "8.5pt", color: C.muted }}>
-        الأرقام من دفترة{sync ? ` (آخر مزامنة ${fmt(sync, { dateStyle: "short", timeStyle: "short" })})` : ""}. صافي الربح والمصروفات من بداية الحسابات المحددة. الضريبة تقديرية. المديونيات لحد تاريخ الطباعة.
+        الأرقام من دفترة{sync ? ` (آخر مزامنة ${fmt(sync, { dateStyle: "short", timeStyle: "short" })})` : ""}. صافي الربح والمصروفات من بداية الحسابات المحددة. الضريبة تقديرية. المديونيات حتى تاريخ الطباعة.
       </div>
     </div>
   </div>;

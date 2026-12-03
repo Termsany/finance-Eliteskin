@@ -56,7 +56,7 @@ export async function PUT(req: Request) {
   const b = await req.json().catch(() => null) as { webhook?: unknown; hour?: unknown } | null;
   if (b && "webhook" in b) {
     const w = String(b.webhook || "").trim();
-    if (w && !/^https:\/\/.+/.test(w)) return NextResponse.json({ error: "الرابط لازم يبدأ بـ https://" }, { status: 400 });
+    if (w && !/^https:\/\/.+/.test(w)) return NextResponse.json({ error: "يجب أن يبدأ الرابط بـ https://" }, { status: 400 });
     await setSetting("briefing_webhook", w || null);
     if (!w) await setSetting("briefing_last_sent", null);
   }
@@ -69,7 +69,7 @@ export async function POST() {
   if (!(await getCurrentUser())) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const { getSetting } = await import("@/lib/settings");
   const url = (await getSetting("briefing_webhook"))?.trim();
-  if (!url) return NextResponse.json({ error: "محطّش رابط للتقرير الصباحي" }, { status: 400 });
+  if (!url) return NextResponse.json({ error: "لم يُحدَّد رابط للتقرير الصباحي" }, { status: 400 });
   const b = await buildTodayBriefing();
   try {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: b.text, content: b.text, title: b.title }), signal: AbortSignal.timeout(15000) });

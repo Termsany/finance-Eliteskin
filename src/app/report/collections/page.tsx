@@ -8,7 +8,7 @@ import PrintBar from "./PrintBar";
 export const dynamic = "force-dynamic";
 const k = (n: number) => Math.round(n).toLocaleString("en-US");
 const C = { ink: "#16232b", muted: "#5f7177", navy: "#10484f", red: "#b42318", amber: "#b7791f", green: "#1e7a5a", border: "#e3ecec", soft: "#f3faf9" };
-const stLabel = (r: Row) => r.status === "overdue" ? `متأخرة ${r.days} يوم` : r.days === 0 ? "تستحق النهارده" : `بعد ${-r.days} يوم`;
+const stLabel = (r: Row) => r.status === "overdue" ? `متأخرة ${r.days} يوماً` : r.days === 0 ? "تستحق اليوم" : `بعد ${-r.days} يوماً`;
 
 /** Printable report (A4) built around each customer's amounts; invoices are optional. "Save as PDF" makes the PDF. */
 export default async function CollectionsReport({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -23,11 +23,11 @@ export default async function CollectionsReport({ searchParams }: { searchParams
   const sync = (await query<{ finished_at: string | null }>("SELECT finished_at::text FROM daftra_sync WHERE id=1").catch(() => ({ rows: [] }))).rows[0]?.finished_at;
   const fmt = (x: Date | string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("ar-EG-u-nu-latn", { timeZone: "Asia/Riyadh", ...o }).format(new Date(x));
   const isCur = d.sel === d.current, mon = d.label.split(" ")[0];
-  const selName = d.sel === "later" ? "بعد 6 شهور" : d.label;
-  const colSel = `مطلوب في ${d.sel === "later" ? "بعد كده" : mon}`;
+  const selName = d.sel === "later" ? "بعد 6 أشهر" : d.label;
+  const colSel = `مطلوب في ${d.sel === "later" ? "ما بعد ذلك" : mon}`;
   const tiles: Array<[string, number, string]> = [[`${isC ? "مطلوب تحصيله" : "مطلوب دفعه"} — ${selName}`, d.totals.selected, C.navy],
-    [isCur ? "منه متأخر (فات ميعاده)" : `متأخر (محسوب على ${d.buckets[0].label.split(" ")[0]})`, d.totals.overdue, C.red],
-    ...(isCur ? [[`ميعاده في ${mon}`, d.totals.selected_due, C.amber] as [string, number, string]] : d.sel !== "later" ? [[`لحد آخر ${mon}`, d.totals.by_end, C.amber] as [string, number, string]] : []),
+    [isCur ? "منه متأخر (تجاوز موعده)" : `متأخر (محسوب على ${d.buckets[0].label.split(" ")[0]})`, d.totals.overdue, C.red],
+    ...(isCur ? [[`موعده في ${mon}`, d.totals.selected_due, C.amber] as [string, number, string]] : d.sel !== "later" ? [[`حتى نهاية ${mon}`, d.totals.by_end, C.amber] as [string, number, string]] : []),
     [`إجمالي المفتوح على ${isC ? "العملاء" : "الموردين"}`, d.totals.open, C.ink]];
   const months = d.buckets.filter(b => b.amount > 0);
 
@@ -52,9 +52,9 @@ export default async function CollectionsReport({ searchParams }: { searchParams
         <div>
           <div style={{ fontSize: "10pt", fontWeight: 600, color: C.navy }}>Elite Skin · المتابعة المالية</div>
           <h1 style={{ fontSize: "19pt", fontWeight: 800, margin: "4px 0" }}>{isC ? "تقرير التحصيل" : "تقرير المدفوعات للموردين"} — {selName}</h1>
-          <div style={{ fontSize: "10pt", color: C.muted }}>{isC ? "المبلغ المطلوب من كل عميل" : "المبلغ المطلوب لكل مورد"}{all ? ` (كل ${isC ? "العملاء" : "الموردين"} اللي عليهم فلوس)` : ""}</div>
+          <div style={{ fontSize: "10pt", color: C.muted }}>{isC ? "المبلغ المطلوب من كل عميل" : "المبلغ المطلوب لكل مورد"}{all ? ` (جميع ${isC ? "العملاء" : "الموردين"} الذين عليهم مبالغ مستحقة)` : ""}</div>
         </div>
-        <div style={{ fontSize: "9pt", color: C.muted, textAlign: "left" }}>اتطبع {fmt(new Date(), { dateStyle: "medium", timeStyle: "short" })}</div>
+        <div style={{ fontSize: "9pt", color: C.muted, textAlign: "left" }}>طُبع في {fmt(new Date(), { dateStyle: "medium", timeStyle: "short" })}</div>
       </div>
       <div style={{ height: 2, background: C.navy, margin: "12px 0 14px" }} />
 
@@ -65,11 +65,11 @@ export default async function CollectionsReport({ searchParams }: { searchParams
       </div>
 
       <b style={{ fontSize: "12.5pt" }}>المبلغ على كل {who}</b>
-      {!list.length ? <p style={{ textAlign: "center", color: C.muted, padding: 24 }}>مفيش مبالغ في {selName}.</p> :
-        <table style={{ marginTop: 6 }}><thead><tr><th style={{ width: 26 }}>#</th><th>{who}</th><th className="n">{colSel}</th><th className="n">{isCur ? "منه متأخر" : "متأخر"}</th><th className="n">بعد كده</th><th className="n">إجمالي اللي عليه</th></tr></thead>
+      {!list.length ? <p style={{ textAlign: "center", color: C.muted, padding: 24 }}>لا توجد مبالغ في {selName}.</p> :
+        <table style={{ marginTop: 6 }}><thead><tr><th style={{ width: 26 }}>#</th><th>{who}</th><th className="n">{colSel}</th><th className="n">{isCur ? "منه متأخر" : "متأخر"}</th><th className="n">ما بعد ذلك</th><th className="n">إجمالي المستحق</th></tr></thead>
           <tbody>{list.map((p, i) => <tr key={p.key}>
             <td style={{ color: C.muted }}>{i + 1}</td>
-            <td><b>{p.party}</b>{p.dup && p.party_id ? <span dir="ltr" style={{ color: C.muted, fontSize: "8.5pt" }}> #{p.party_id}</span> : null}<div style={{ fontSize: "8.5pt", color: C.muted }}>{p.overdue ? `أقدم تأخير ${p.oldest} يوم` : p.next_due ? `أول استحقاق ${p.next_due}` : ""} · {p.rows.length} فاتورة</div></td>
+            <td><b>{p.party}</b>{p.dup && p.party_id ? <span dir="ltr" style={{ color: C.muted, fontSize: "8.5pt" }}> #{p.party_id}</span> : null}<div style={{ fontSize: "8.5pt", color: C.muted }}>{p.overdue ? `أقدم تأخير ${p.oldest} يوماً` : p.next_due ? `أول استحقاق ${p.next_due}` : ""} · {p.rows.length} فاتورة</div></td>
             <td className="n" style={{ fontWeight: 800, color: C.navy, fontSize: "11.5pt" }}>{p.selected ? k(p.selected) : "—"}</td>
             <td className="n" style={{ color: p.overdue ? C.red : C.muted, fontWeight: p.overdue ? 700 : 400 }}>{p.overdue ? k(p.overdue) : "—"}</td>
             <td className="n" style={{ color: C.muted }}>{p.after ? k(p.after) : "—"}</td>
@@ -86,7 +86,7 @@ export default async function CollectionsReport({ searchParams }: { searchParams
       </div>}
 
       {months.length > 0 && <div style={{ marginTop: 16, breakInside: "avoid" }}>
-        <b style={{ fontSize: "11.5pt" }}>شهر بشهر</b>
+        <b style={{ fontSize: "11.5pt" }}>شهراً بشهر</b>
         <table style={{ marginTop: 6 }}><thead><tr>{months.map(b => <th key={b.key} className="n">{b.label}</th>)}</tr></thead>
           <tbody><tr>{months.map(b => <td key={b.key} className="n" style={{ fontWeight: b.key === d.sel ? 800 : 600, color: b.key === d.sel ? C.navy : C.ink, background: b.key === d.sel ? "#eaf6f4" : undefined }}>{k(b.amount)}
             {b.overdue > 0 && <div style={{ fontSize: "8pt", color: C.red, fontWeight: 700 }}>منه {k(b.overdue)} متأخر</div>}</td>)}</tr></tbody></table>
@@ -103,7 +103,7 @@ export default async function CollectionsReport({ searchParams }: { searchParams
       </div>}
 
       <div style={{ marginTop: 18, paddingTop: 8, borderTop: `1px solid ${C.border}`, fontSize: "8.5pt", color: C.muted }}>
-        الأرقام من دفترة{sync ? ` (آخر مزامنة ${fmt(sync, { dateStyle: "short", timeStyle: "short" })})` : ""} وشاملة الضريبة. الاستحقاق = تاريخ الفاتورة + مدة السداد في دفترة. المتأخر محسوب على الشهر الحالي. الشهور الجاية من الفواتير المتسجلة بس.
+        الأرقام من دفترة{sync ? ` (آخر مزامنة ${fmt(sync, { dateStyle: "short", timeStyle: "short" })})` : ""} وشاملة الضريبة. الاستحقاق = تاريخ الفاتورة + مدة السداد في دفترة. المتأخر محسوب على الشهر الحالي. الأشهر القادمة مبنية على الفواتير المسجلة فقط.
       </div>
     </div>
   </div>;

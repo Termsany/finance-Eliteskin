@@ -25,25 +25,25 @@ export function PriceCalc({ d, needed, opexRatio }: { d: FinData; needed: number
   const be = priceFor(landed, c), cover = priceFor(landed, opexRatio + c), tgt = priceFor(landed, needed + c);
   const rec = tgt === null ? null : ceil5(tgt / Math.max(0.05, 1 - disc / 100));
   const unit = (price: number) => price * (1 - c) - landed - price * opexRatio;
-  return <Card title="حاسبة تسعير منتج" hint="اختار منتج موجود أو اكتب تكلفة منتج جديد. الحاسبة بتضيف نصيب المنتج من مصاريف الشركة، وعمولة المندوب، وهامش للخصم — وتقولك سعر القائمة الصح وأقصى خصم مسموح.">
+  return <Card title="حاسبة تسعير منتج" hint="اختر منتجاً موجوداً أو أدخل تكلفة منتج جديد. تضيف الحاسبة نصيب المنتج من مصاريف الشركة، وعمولة المندوب، وهامشاً للخصم — وتعرض لك سعر القائمة الصحيح وأقصى خصم مسموح.">
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-      <label className="col-span-2 block"><span className="text-[11.5px] font-bold">المنتج</span><select value={pid} onChange={e => pick(e.target.value)} className="mt-1 w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm"><option value="">منتج جديد (اكتب التكلفة)</option>{opts.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</select></label>
-      <F label="تكلفة الشراء للوحدة" value={cost} set={setCost} suffix="ر.س" hint="قبل الضريبة. لو اخترت منتج، بتتملى بمتوسط سعر الشراء من دفترة." />
-      <F label="شحن وجمارك وتخزين" value={extra} set={setExtra} suffix="%" hint="أي تكلفة بتتضاف على سعر الشراء لحد ما المنتج يوصل المخزن." />
+      <label className="col-span-2 block"><span className="text-[11.5px] font-bold">المنتج</span><select value={pid} onChange={e => pick(e.target.value)} className="mt-1 w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm"><option value="">منتج جديد (أدخل التكلفة)</option>{opts.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</select></label>
+      <F label="تكلفة الشراء للوحدة" value={cost} set={setCost} suffix="ر.س" hint="قبل الضريبة. عند اختيار منتج، تُعبّأ تلقائياً بمتوسط سعر الشراء من دفترة." />
+      <F label="شحن وجمارك وتخزين" value={extra} set={setExtra} suffix="%" hint="أي تكلفة تُضاف إلى سعر الشراء حتى وصول المنتج إلى المستودع." />
       <F label="عمولة المندوب" value={comm} set={setComm} suffix="%" />
-      <F label="أقصى خصم للعميل" value={disc} set={setDisc} suffix="%" hint="الخصم اللي ممكن المندوب يديه. السعر المقترح بيتحسب بحيث حتى بعد الخصم ده تفضل كسبان بالهامش المستهدف." />
+      <F label="أقصى خصم للعميل" value={disc} set={setDisc} suffix="%" hint="الخصم الذي يمكن أن يمنحه المندوب. يُحسب السعر المقترح بحيث تظل محققاً للهامش المستهدف حتى بعد هذا الخصم." />
     </div>
     {cost > 0 ? <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <div className="rounded-2xl bg-red-50 p-3 ring-1 ring-red-100"><span className="text-[11px] text-red-800">أقل سعر ممكن</span><b className="block text-lg text-red-700">{sar(be, 2)}</b><span className="text-[10.5px] text-red-800/80">تحته خسارة فعلية في كل حبة</span></div>
+      <div className="rounded-2xl bg-red-50 p-3 ring-1 ring-red-100"><span className="text-[11px] text-red-800">أقل سعر ممكن</span><b className="block text-lg text-red-700">{sar(be, 2)}</b><span className="text-[10.5px] text-red-800/80">ما دونه خسارة فعلية في كل وحدة</span></div>
       <div className="rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-100"><span className="text-[11px] text-amber-900">أقل سعر يحقق هدفك</span><b className="block text-lg text-amber-800">{sar(tgt, 2)}</b><span className="text-[10.5px] text-amber-900/80">هامش {Math.round(needed * 100)}% بعد الخصم{cover !== null && opexRatio + c < 0.9 ? ` · يغطي المصاريف من ${sar(cover)}` : ""}</span></div>
       <div className="rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-200"><span className="text-[11px] text-emerald-900">سعر القائمة المقترح</span><b className="block text-xl text-emerald-700">{sar(rec)}</b><span className="text-[10.5px] text-emerald-900/80">شامل الضريبة {sar(rec === null ? null : rec * 1.15, 2)}</span></div>
-      <div className="rounded-2xl bg-[var(--sky-light)] p-3"><span className="text-[11px] text-[var(--muted)]">ربحك في الحبة بعد نصيبها من المصاريف</span><b className="block text-lg text-[var(--navy)]">{sar(rec === null ? null : unit(rec), 2)}</b><span className="text-[10.5px] text-[var(--muted)]">بعد خصم {disc}%: {sar(rec === null ? null : unit(rec * (1 - disc / 100)), 2)}</span></div>
+      <div className="rounded-2xl bg-[var(--sky-light)] p-3"><span className="text-[11px] text-[var(--muted)]">ربحك في الوحدة بعد حصتها من المصاريف</span><b className="block text-lg text-[var(--navy)]">{sar(rec === null ? null : unit(rec), 2)}</b><span className="text-[10.5px] text-[var(--muted)]">بعد خصم {disc}%: {sar(rec === null ? null : unit(rec * (1 - disc / 100)), 2)}</span></div>
     </div> : null}
     {cost > 0 && <div className="mt-3 flex flex-wrap items-end gap-3 rounded-2xl bg-[var(--bg)] p-3 text-[12px] leading-6">
       <div className="w-40"><F label="سعر القائمة الحالي" value={list} set={setList} suffix="ر.س" /></div>
-      {list > 0 && <div className="min-w-0 flex-1">بسعر {sar(list)}: الهامش {pct(list > 0 ? (1 - landed / list) * 100 : null)}.
-        أقصى خصم المندوب يقدر يديه وانت لسه بتحقق هدفك: <b className="text-emerald-700">{pct(maxDiscount(list, tgt))}</b> — وأقصى خصم قبل ما تخسر: <b className="text-red-700">{pct(maxDiscount(list, be))}</b>.
-        {rec !== null && list < rec && <span className="block text-amber-800">سعرك الحالي أقل من المقترح بـ {sar(rec - list)} — لو العميل بياخد خصم {disc}%، هامشك هيقل عن الهدف.</span>}</div>}
+      {list > 0 && <div className="min-w-0 flex-1">عند سعر {sar(list)}: الهامش {pct(list > 0 ? (1 - landed / list) * 100 : null)}.
+        أقصى خصم يمكن أن يمنحه المندوب مع استمرار تحقيق هدفك: <b className="text-emerald-700">{pct(maxDiscount(list, tgt))}</b> — وأقصى خصم قبل الوقوع في خسارة: <b className="text-red-700">{pct(maxDiscount(list, be))}</b>.
+        {rec !== null && list < rec && <span className="block text-amber-800">سعرك الحالي أقل من المقترح بـ {sar(rec - list)} — إذا حصل العميل على خصم {disc}%، فسينخفض هامشك عن الهدف.</span>}</div>}
     </div>}
   </Card>;
 }

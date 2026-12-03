@@ -8,7 +8,7 @@ import { sar, Card, Hint, Pill } from "./kit";
 
 type Data = { checks: Check[]; score: number; open: number; open_high: number };
 const SEV: Record<string, [string, string]> = { high: ["مهم جداً", "bg-red-50 text-red-700 ring-red-200"], medium: ["متوسط", "bg-amber-50 text-amber-800 ring-amber-200"], low: ["بسيط", "bg-slate-100 text-slate-600 ring-slate-200"] };
-const REV: Record<string, [string, string]> = { ok: ["راجعتها — سليمة", "bg-emerald-50 text-emerald-700 ring-emerald-200"], fixed: ["اتصلحت في دفترة", "bg-sky-50 text-sky-700 ring-sky-200"], ignored: ["متجاهلة", "bg-slate-100 text-slate-600 ring-slate-200"] };
+const REV: Record<string, [string, string]> = { ok: ["تمت المراجعة — سليمة", "bg-emerald-50 text-emerald-700 ring-emerald-200"], fixed: ["صُحِّحت في دفترة", "bg-sky-50 text-sky-700 ring-sky-200"], ignored: ["متجاهلة", "bg-slate-100 text-slate-600 ring-slate-200"] };
 const daftraUrl = (sub: string, kind: "sale" | "purchase", id: number) => `https://${sub}/owner/${kind === "sale" ? "invoices" : "purchase_invoices"}/view/${id}`;
 
 function Ring({ v }: { v: number }) {
@@ -24,11 +24,11 @@ function FindingRow({ f, subdomain, go, onDone }: { f: Finding; subdomain: strin
   const toast = useToast();
   const [note, setNote] = useState(""); const [ign, setIgn] = useState(false); const [busy, setBusy] = useState(false);
   async function mark(status: string) {
-    if (status === "ignored" && note.trim().length < 3) { setIgn(true); toast("اكتب سبب التجاهل الأول", "error"); return; }
+    if (status === "ignored" && note.trim().length < 3) { setIgn(true); toast("اكتب سبب التجاهل أولاً", "error"); return; }
     setBusy(true);
     const r = await fetch("/api/admin/finance/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: f.key, status, note }) });
     const j = await r.json().catch(() => null); setBusy(false);
-    if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("اتسجلت المراجعة", "success"); onDone(); }
+    if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("تم تسجيل المراجعة", "success"); onDone(); }
   }
   async function undo() { setBusy(true); await fetch(`/api/admin/finance/audit?key=${encodeURIComponent(f.key)}`, { method: "DELETE" }); setBusy(false); onDone(); }
   const link = f.link;
@@ -42,9 +42,9 @@ function FindingRow({ f, subdomain, go, onDone }: { f: Finding; subdomain: strin
     </div>
     {f.review ? <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]"><Pill text={REV[f.review.status]?.[0] || f.review.status} cls={REV[f.review.status]?.[1] || ""} />{f.review.note && <span className="text-[var(--muted)]">“{f.review.note}”</span>}<button type="button" disabled={busy} onClick={() => void undo()} className="mr-auto font-bold text-[var(--muted)] hover:text-red-700">تراجع</button></div>
       : <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <button type="button" disabled={busy} onClick={() => void mark("ok")} className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">✓ راجعتها وسليمة</button>
-        <button type="button" disabled={busy} onClick={() => void mark("fixed")} className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 ring-1 ring-sky-200">صلّحتها في دفترة</button>
-        {ign ? <span className="flex min-w-0 flex-1 items-center gap-1.5"><input autoFocus value={note} onChange={e => setNote(e.target.value)} placeholder="ليه هتتجاهلها؟ (مثلاً: العميل معفي من الضريبة)" className="min-w-0 flex-1 rounded-lg border border-[var(--border)] px-2 py-1.5 text-[11px]" /><button type="button" disabled={busy} onClick={() => void mark("ignored")} className="rounded-lg bg-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-white">احفظ</button></span>
+        <button type="button" disabled={busy} onClick={() => void mark("ok")} className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">✓ تمت المراجعة وهي سليمة</button>
+        <button type="button" disabled={busy} onClick={() => void mark("fixed")} className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 ring-1 ring-sky-200">صُحِّحت في دفترة</button>
+        {ign ? <span className="flex min-w-0 flex-1 items-center gap-1.5"><input autoFocus value={note} onChange={e => setNote(e.target.value)} placeholder="سبب التجاهل (مثلاً: العميل معفى من الضريبة)" className="min-w-0 flex-1 rounded-lg border border-[var(--border)] px-2 py-1.5 text-[11px]" /><button type="button" disabled={busy} onClick={() => void mark("ignored")} className="rounded-lg bg-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-white">حفظ</button></span>
           : <button type="button" onClick={() => setIgn(true)} className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-[var(--muted)] ring-1 ring-[var(--border)]">تجاهل…</button>}
       </div>}
   </li>;
@@ -60,15 +60,15 @@ function CheckCard({ c, subdomain, go, reload, open: open0 }: { c: Check; subdom
       <span className={pending.length ? (c.severity === "high" ? "text-red-600" : "text-amber-600") : "text-emerald-600"}><Icon name={pending.length ? "warn" : "check"} size={18} /></span>
       <b className="min-w-0 flex-1 text-sm">{c.title}</b>
       <Pill text={SEV[c.severity][0]} cls={SEV[c.severity][1]} />
-      <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[11px] font-bold">{pending.length ? `${pending.length} محتاجة مراجعة` : "سليم ✓"}{done ? ` · ${done} اتراجعت` : ""}</span>
+      <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[11px] font-bold">{pending.length ? `${pending.length} بحاجة إلى مراجعة` : "سليم ✓"}{done ? ` · ${done} تمت مراجعتها` : ""}</span>
       {total > 0 && <span className="text-[11px] font-bold text-[var(--navy)]">{sar(total)}</span>}
       <span className={`text-[var(--muted)] transition ${open ? "rotate-180" : ""}`}>▾</span>
     </button>
     {open && <div className="space-y-3 border-t border-[var(--border)] p-4">
-      <div className="grid gap-2 sm:grid-cols-2"><div className="rounded-xl bg-[var(--sky-light)] p-3 text-[12px] leading-6"><b className="block text-[var(--navy)]">ليه ده مهم؟</b>{c.why}</div><div className="rounded-xl bg-emerald-50 p-3 text-[12px] leading-6 text-emerald-950"><b className="block">تعمل إيه؟</b>{c.fix}</div></div>
+      <div className="grid gap-2 sm:grid-cols-2"><div className="rounded-xl bg-[var(--sky-light)] p-3 text-[12px] leading-6"><b className="block text-[var(--navy)]">لماذا هذا مهم؟</b>{c.why}</div><div className="rounded-xl bg-emerald-50 p-3 text-[12px] leading-6 text-emerald-950"><b className="block">ما الإجراء المطلوب؟</b>{c.fix}</div></div>
       {c.findings.length ? <><ul className="space-y-2">{list.slice(0, all ? 200 : 15).map(f => <FindingRow key={f.key} f={f} subdomain={subdomain} go={go} onDone={reload} />)}</ul>
-        {(list.length > 15 || (done > 0 && pending.length > 0)) && <button type="button" onClick={() => setAll(!all)} className="w-full rounded-xl bg-[var(--bg)] py-2 text-xs font-bold text-[var(--navy)]">{all ? "اعرض اللي محتاج مراجعة بس" : `اعرض الكل (${c.findings.length})`}</button>}</>
-        : <p className="text-[12px] text-emerald-700">مفيش أي ملاحظة في الفترة دي.</p>}
+        {(list.length > 15 || (done > 0 && pending.length > 0)) && <button type="button" onClick={() => setAll(!all)} className="w-full rounded-xl bg-[var(--bg)] py-2 text-xs font-bold text-[var(--navy)]">{all ? "عرض ما يحتاج إلى مراجعة فقط" : `عرض الكل (${c.findings.length})`}</button>}</>
+        : <p className="text-[12px] text-emerald-700">لا توجد أي ملاحظات في هذه الفترة.</p>}
     </div>}
   </section>;
 }
@@ -89,8 +89,8 @@ export function AuditTab({ range, subdomain, go }: { range: [string, string]; su
       <div className="flex flex-wrap items-center gap-4">
         <Ring v={d.score} />
         <div className="min-w-0 flex-1">
-          <h3 className="font-extrabold text-[var(--navy)]">درجة سلامة الحسابات<Hint text="بشغّل 18 فحص زي ما المراجع الخارجي بيعمل: الضريبة، التكرار، الأرقام الناقصة، الخصومات، البيع بخسارة، المصروفات غير المصنفة، المديونيات… كل فحص سليم بيزوّد الدرجة، والفحوص المهمة وزنها أكبر." /></h3>
-          <p className="mt-1 text-[12.5px] leading-6 text-[var(--ink-soft)]">{d.open ? <>فيه <b>{d.open}</b> ملاحظة محتاجة مراجعة{d.open_high ? <> — منها <b className="text-red-700">{d.open_high} مهمة جداً</b></> : null}</> : "كل الفحوص سليمة في الفترة دي. ممتاز."}</p>
+          <h3 className="font-extrabold text-[var(--navy)]">درجة سلامة الحسابات<Hint text="يُجري البرنامج 18 فحصاً على غرار المراجع الخارجي: الضريبة، والتكرار، والأرقام الناقصة، والخصومات، والبيع بخسارة، والمصروفات غير المصنفة، والمديونيات… كل فحص سليم يرفع الدرجة، وللفحوص المهمة وزن أكبر." /></h3>
+          <p className="mt-1 text-[12.5px] leading-6 text-[var(--ink-soft)]">{d.open ? <>توجد <b>{d.open}</b> ملاحظة بحاجة إلى مراجعة{d.open_high ? <> — منها <b className="text-red-700">{d.open_high} مهمة جداً</b></> : null}</> : "جميع الفحوص سليمة في هذه الفترة. ممتاز."}</p>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center text-[11px]">{(["high", "medium", "low"] as const).map(s => { const n = d.checks.filter(c => c.severity === s).reduce((t, c) => t + c.findings.filter(f => !f.review).length, 0); return <div key={s} className="rounded-xl bg-[var(--bg)] px-3 py-2"><b className={`block text-lg ${n ? (s === "high" ? "text-red-700" : "text-[var(--navy)]") : "text-emerald-700"}`}>{n}</b>{SEV[s][0]}</div>; })}</div>
       </div>

@@ -46,24 +46,24 @@ export default async function OffsetsReport({ searchParams }: { searchParams: Pr
         <div>
           <div style={{ fontSize: "10pt", fontWeight: 600, color: C.navy }}>Elite Skin · المتابعة المالية</div>
           <h1 style={{ fontSize: "19pt", fontWeight: 800, margin: "4px 0" }}>مقاصة الموردين — فروق الأسعار المطلوبة{supFilter ? ` · ${supFilter}` : ""}</h1>
-          <div style={{ fontSize: "10pt", color: C.muted }}>المبلغ اللي كل مورد المفروض يخصمه من حسابنا ولسه ما اتخصمش</div>
+          <div style={{ fontSize: "10pt", color: C.muted }}>المبلغ الذي يُفترض أن يخصمه كل مورد من حسابنا ولم يُخصم بعد</div>
         </div>
-        <div style={{ fontSize: "9pt", color: C.muted, textAlign: "left" }}>اتطبع {fmt(new Date(), { dateStyle: "medium", timeStyle: "short" })}</div>
+        <div style={{ fontSize: "9pt", color: C.muted, textAlign: "left" }}>طُبع في {fmt(new Date(), { dateStyle: "medium", timeStyle: "short" })}</div>
       </div>
       <div style={{ height: 2, background: C.navy, margin: "12px 0 14px" }} />
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 14 }}>
-        {([["إجمالي مطلوب للمقاصة", openTotal, C.navy], ["منه المورد حصّله وينفع نطالبه", totals.collected, C.amber], ["متأخر أكتر من 30 يوم", totals.late_amount, C.red]] as Array<[string, number, string]>).map(([l, v, c]) =>
+        {([["إجمالي مطلوب للمقاصة", openTotal, C.navy], ["منه ما حصّله المورد ويمكن المطالبة به", totals.collected, C.amber], ["متأخر أكثر من 30 يوماً", totals.late_amount, C.red]] as Array<[string, number, string]>).map(([l, v, c]) =>
           <div key={l} style={{ background: C.soft, border: `1px solid ${C.border}`, borderRadius: 10, padding: "9px 12px" }}>
             <div style={{ fontSize: "9pt", fontWeight: 600, color: C.muted }}>{l}</div>
             <div className="n" style={{ fontSize: "14pt", fontWeight: 800, color: c, textAlign: "right" }}>{k(v)} ر.س</div></div>)}
       </div>
 
       <b style={{ fontSize: "12.5pt" }}>المطلوب على كل مورد</b>
-      {!sup.length ? <p style={{ textAlign: "center", color: C.muted, padding: 24 }}>مفيش مبالغ مفتوحة.</p> :
-        <table style={{ marginTop: 6 }}><thead><tr><th style={{ width: 26 }}>#</th><th>المورد</th><th className="n">أوردرات</th><th className="n">حصّل وينتظر</th><th className="n">متأخر</th><th className="n">إجمالي مطلوب</th></tr></thead>
+      {!sup.length ? <p style={{ textAlign: "center", color: C.muted, padding: 24 }}>لا توجد مبالغ مفتوحة.</p> :
+        <table style={{ marginTop: 6 }}><thead><tr><th style={{ width: 26 }}>#</th><th>المورد</th><th className="n">الطلبات</th><th className="n">محصّل بانتظار الخصم</th><th className="n">متأخر</th><th className="n">إجمالي مطلوب</th></tr></thead>
           <tbody>{sup.map((s, i) => <tr key={s.supplier}>
-            <td style={{ color: C.muted }}>{i + 1}</td><td><b>{s.supplier}</b>{s.oldest > 0 ? <div style={{ fontSize: "8.5pt", color: C.muted }}>أقدم أوردر {s.oldest} يوم</div> : null}</td>
+            <td style={{ color: C.muted }}>{i + 1}</td><td><b>{s.supplier}</b>{s.oldest > 0 ? <div style={{ fontSize: "8.5pt", color: C.muted }}>أقدم طلب منذ {s.oldest} يوماً</div> : null}</td>
             <td className="n" style={{ color: C.muted }}>{s.orders}</td>
             <td className="n" style={{ color: s.collected ? C.amber : C.muted, fontWeight: s.collected ? 700 : 400 }}>{s.collected ? k(s.collected) : "—"}</td>
             <td className="n" style={{ color: s.late ? C.red : C.muted, fontWeight: s.late ? 700 : 400 }}>{s.late || "—"}</td>
@@ -72,12 +72,12 @@ export default async function OffsetsReport({ searchParams }: { searchParams: Pr
         </table>}
 
       <div style={{ marginTop: 18 }}>
-        <b style={{ fontSize: "12pt" }}>الأوردرات المفتوحة</b>
-        {!open.length ? <p style={{ color: C.muted, padding: 12 }}>مفيش.</p> :
+        <b style={{ fontSize: "12pt" }}>الطلبات المفتوحة</b>
+        {!open.length ? <p style={{ color: C.muted, padding: 12 }}>لا يوجد.</p> :
           <table style={{ marginTop: 6 }}><thead><tr><th>المورد ← العميل</th><th>التاريخ</th><th>فاتورة</th><th>الحالة</th><th className="n">المطلوب</th></tr></thead>
             <tbody>{open.map(r => [<tr key={r.id}>
               <td><b>{r.supplier}</b> ← {r.client}</td><td>{r.order_date}{r.late ? <span style={{ color: C.red }}> · {r.age}ي</span> : ""}</td><td dir="ltr" style={{ textAlign: "right" }}>{r.ref || "—"}</td>
-              <td style={{ color: r.status === "collected" ? C.amber : r.status === "settled" ? C.green : C.muted }}>{STATUS_LABEL[r.status]}{r.short > 0 ? " (باقي)" : ""}</td>
+              <td style={{ color: r.status === "collected" ? C.amber : r.status === "settled" ? C.green : C.muted }}>{STATUS_LABEL[r.status]}{r.short > 0 ? " (متبقٍّ)" : ""}</td>
               <td className="n" style={{ fontWeight: 700, color: C.navy }}>{k(r.open)}</td></tr>,
               withItems ? <tr key={`${r.id}i`}><td colSpan={5} style={{ padding: "2px 8px 8px", borderBottom: `1px solid ${C.border}` }}>
                 <table style={{ width: "100%" }}><tbody>{r.items.map((it, j) => <tr key={j}><td style={{ border: 0, padding: "2px 8px", fontSize: "9pt", color: C.muted }}>{it.item}</td>
@@ -87,7 +87,7 @@ export default async function OffsetsReport({ searchParams }: { searchParams: Pr
       </div>
 
       <div style={{ marginTop: 18, paddingTop: 8, borderTop: `1px solid ${C.border}`, fontSize: "8.5pt", color: C.muted }}>
-        المقاصة بتتسجل في دفترة؛ المبالغ هنا هي اللي لسه ما اتخصمتش من حساب المورد. أرصدة الموردين{sync ? ` (آخر مزامنة ${fmt(sync, { dateStyle: "short", timeStyle: "short" })})` : ""} في تبويب الموردين بتكون اتخصم منها المقاصات اللي تمت.
+        تُسجَّل المقاصة في دفترة؛ والمبالغ هنا هي التي لم تُخصم بعد من حساب المورد. أرصدة الموردين{sync ? ` (آخر مزامنة ${fmt(sync, { dateStyle: "short", timeStyle: "short" })})` : ""} في تبويب الموردين تكون مخصوماً منها المقاصات المنفّذة.
       </div>
     </div>
   </div>;

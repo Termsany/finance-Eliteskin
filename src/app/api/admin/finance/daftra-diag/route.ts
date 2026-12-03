@@ -40,12 +40,12 @@ export async function GET() {
       last_sync: lastSync, last_sync_ok: sync?.ok ?? null, last_sync_message: sync?.message ?? "",
       unbalanced_journal_entries: unbalanced,
       verdict: hasBalance > 0
-        ? "حقل balance موجود — الأرصدة من دفترة شغّالة"
+        ? "حقل balance موجود — أرصدة دفترة متاحة"
         : hasDebitTotal > 0
-        ? "حقل balance فاضي لكن debit_total/credit_total موجودين — الأرصدة محسوبة منهم"
+        ? "حقل balance فارغ لكن debit_total/credit_total موجودان — الأرصدة محسوبة منهما"
         : totalJournalEntries > 0
-        ? "الحقلين فاضيين لكن القيود موجودة — الأرصدة محسوبة من القيود"
-        : "مفيش بيانات أرصدة من دفترة — البرنامج بيستخدم الإدخال اليدوي",
+        ? "الحقلان فارغان لكن القيود موجودة — الأرصدة محسوبة من القيود"
+        : "لا توجد بيانات أرصدة من دفترة — يعتمد البرنامج على الإدخال اليدوي",
     },
     bank_treasury: {
       from_balance_field: bankTreasury.filter(a => a.balance !== null).map(a => ({ code: a.code, name: a.name, balance: a.balance })),
