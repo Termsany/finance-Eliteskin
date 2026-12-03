@@ -13,6 +13,7 @@ export default function SettingsClient() {
   return <div className="mt-4 grid max-w-5xl grid-cols-1 gap-4 lg:grid-cols-2">
     <Daftra />
     <Books />
+    <Company />
     <div className={box}><div className="mb-3 text-sm font-extrabold">المستشار المالي (الذكاء الاصطناعي)</div><AiPanel /></div>
     <Briefing />
     <Password />
@@ -92,6 +93,30 @@ function Books() {
       </div>
       <button type="button" onClick={() => void put({ sample_pct: Number(sp), promo_pct: Number(pp) }, "اتحفظت نسب العينات والدعاية")} className={`mt-3 ${btn}`}>حفظ</button>
     </div>
+  </div>;
+}
+
+const CO: Array<[string, string, string, boolean?]> = [["name", "اسم الشركة (عربي)", "مؤسسة / شركة …"], ["name_en", "اسم الشركة (إنجليزي)", "Elite Skin …", true], ["vat", "الرقم الضريبي (15 رقم)", "3xxxxxxxxxxxxx3", true], ["cr", "السجل التجاري", "", true],
+  ["address", "العنوان", "المدينة، الحي، الشارع"], ["phone", "الجوال / الهاتف", "+966…", true], ["email", "البريد الإلكتروني", "", true], ["bank", "البنك", "مصرف الراجحي"], ["account_name", "اسم صاحب الحساب", ""], ["iban", "رقم الآيبان", "SA…", true], ["signer", "اسم الموقّع على الكشف", "المدير المالي / المحاسب"]];
+/** What gets printed on documents handed to customers (the account statement's letterhead, bank details and signature). */
+function Company() {
+  const toast = useToast();
+  const [v, setV] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false);
+  useEffect(() => { fetch("/api/admin/finance/company", { cache: "no-store" }).then(r => r.json()).then(j => setV(j || {})).catch(() => {}); }, []);
+  async function save() {
+    setBusy(true);
+    const r = await fetch("/api/admin/finance/company", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(v) });
+    const j = await r.json().catch(() => null); setBusy(false);
+    if (r.ok) toast("اتحفظت بيانات الشركة", "success"); else toast(j?.error || "تعذر الحفظ", "error");
+  }
+  return <div className={box}>
+    <div className="text-sm font-extrabold">بيانات الشركة على المطبوعات</div>
+    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">بتظهر في رأس كشف الحساب اللي بيتبعت للعميل (PDF): الاسم والرقم الضريبي والسجل، وبيانات البنك اللي يحوّل عليه، واسم الموقّع.</p>
+    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {CO.map(([k, l, ph, ltr]) => <label key={k} className={k === "address" || k === "iban" ? "sm:col-span-2" : ""}><span className={lbl}>{l}</span>
+        <input value={v[k] || ""} onChange={e => setV({ ...v, [k]: e.target.value })} placeholder={ph} dir={ltr ? "ltr" : undefined} maxLength={200} className={inp} /></label>)}
+    </div>
+    <button type="button" disabled={busy} onClick={() => void save()} className={`mt-3 ${btn}`}>حفظ بيانات الشركة</button>
   </div>;
 }
 

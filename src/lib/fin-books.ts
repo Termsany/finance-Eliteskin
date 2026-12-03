@@ -125,3 +125,22 @@ export function attention(x: { ar: Book; ap: Book; monthly: Mon[]; price_guard: 
   const rank = { danger: 0, warn: 1, info: 2 } as const;
   return out.sort((a, b) => rank[a.level] - rank[b.level]).slice(0, max);
 }
+
+/** A statement cut to a period: the balance brought forward, the movement inside it and where it ends. Empty from/to = open-ended. */
+export function statementPeriod(lines: StLine[], from: string, to: string) {
+  const real = lines.filter(l => l.kind !== "offset");   // offsets are internal notes, never part of the balance
+  const inside = real.filter(l => (!from || l.date >= from) && (!to || l.date <= to));
+  const opening = from ? real.filter(l => l.date < from).at(-1)?.balance ?? 0 : 0;
+  const sum = (k: StLine["kind"], f: "debit" | "credit") => r2(inside.filter(l => l.kind === k).reduce((s, l) => s + l[f], 0));
+  return { opening, lines: inside, closing: inside.at(-1)?.balance ?? opening,
+    debit: r2(inside.reduce((s, l) => s + l.debit, 0)), credit: r2(inside.reduce((s, l) => s + l.credit, 0)),
+    invoiced: r2(sum("invoice", "debit") + sum("invoice", "credit")), refunds: r2(sum("refund", "debit") + sum("refund", "credit")),
+    paid: r2(sum("payment", "debit") + sum("payment", "credit")) };
+}
+
+/** Open documents by how late they are: not due yet, 1–30, 31–60, 61–90 and over 90 days. */
+export function aging(open: Array<{ unpaid: number; days_late: number }>) {
+  const b = { current: 0, d30: 0, d60: 0, d90: 0, over: 0 };
+  for (const o of open) b[o.days_late <= 0 ? "current" : o.days_late <= 30 ? "d30" : o.days_late <= 60 ? "d60" : o.days_late <= 90 ? "d90" : "over"] += o.unpaid;
+  return { current: r2(b.current), d30: r2(b.d30), d60: r2(b.d60), d90: r2(b.d90), over: r2(b.over) };
+}

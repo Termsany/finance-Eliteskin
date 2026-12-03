@@ -110,7 +110,8 @@ export function StatementDrawer({ kind, name, subdomain, onClose }: { kind: Part
           {(s.totals.credit_applied || 0) >= 1 && <div className="rounded-xl bg-emerald-50 p-2.5 text-[12px] text-emerald-900">اتخصم {sar(s.totals.credit_applied)} دفعات مسجّلة على العميل مش مربوطة بفواتير معيّنة في دفترة — الرصيد والمتأخر فوق بعد الخصم.</div>}
           {Math.abs(s.totals.unallocated) >= 1 && <div className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-900">فيه {sar(Math.abs(s.totals.unallocated))} فرق بين الحركة والفواتير المفتوحة — غالباً دفعة {s.totals.unallocated < 0 ? "مقدمة أو " : ""}مش مربوطة بفاتورة في دفترة.</div>}
           <div className="flex flex-wrap gap-2">
-            {isC && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">انسخ رسالة تذكير</button>}
+            <a href={`/report/statement?kind=${kind}&name=${encodeURIComponent(name)}`} target="_blank" rel="noreferrer" className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">كشف حساب PDF {isC ? "للعميل" : "للمورد"}</a>
+            {isC && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">انسخ رسالة تذكير</button>}
           </div>
           {s.open.length > 0 && <div><div className="mb-1.5 text-sm font-extrabold">الفواتير المفتوحة ({s.open.length})</div>
             <div className="space-y-1.5">{s.open.map(o => <a key={o.id} href={url(o.id)} target="_blank" rel="noreferrer" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-xs hover:bg-[var(--sky-light)]">

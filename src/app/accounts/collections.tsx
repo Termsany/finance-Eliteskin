@@ -123,6 +123,7 @@ export function Collections({ subdomain, open, ask }: { today: string; subdomain
               {on && <div className="bg-[var(--bg)] px-4 pb-3 pt-1 sm:px-5">
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   <button type="button" onClick={() => open(kind, p.party)} className="rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">كشف حساب</button>
+                  <a href={`/report/statement?kind=${kind}&name=${encodeURIComponent(p.party)}`} target="_blank" rel="noreferrer" className="rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">كشف PDF</a>
                   {isC && <button type="button" onClick={() => void copy(p)} className="rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">رسالة واتساب</button>}
                 </div>
                 <div className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)]">{p.rows.map(r => <div key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-[12.5px]">
