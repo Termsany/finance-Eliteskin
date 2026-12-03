@@ -1,6 +1,5 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { tabLabel } from "@/lib/nav";
 import { Icon } from "@/components/Icon";
@@ -14,7 +13,6 @@ import { Expenses, Pnl, Vat, Products } from "./books";
 import { CashTab } from "./cash";
 import { AuditTab } from "./audit";
 import { StatementsTab } from "./statements";
-import { AiAdvisor } from "./ai";
 import { Collections } from "./collections";
 import { Offsets } from "./offsets";
 import { SamplesTab } from "./samples";
@@ -27,7 +25,6 @@ const ALIAS: Partial<Record<Tab, Tab>> = { ar: "clients", ap: "suppliers", prici
 const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["collections", "التحصيل", "time"], ["clients", "العملاء", "doctors"], ["suppliers", "الموردين", "send"], ["offsets", "مقاصة الموردين", "repeat"], ["expenses", "المصروفات", "wallet"],
   ["pnl", "الأرباح والخسائر", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["cash", "السيولة", "time"], ["samples", "العينات والدعاية", "samples"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
 const EXCEL: Partial<Record<Tab, string>> = { summary: "summary", clients: "ar", suppliers: "ap", expenses: "pnl", pnl: "pnl", vat: "summary", products: "pricing" };
-const CHIPS = ["لخّص لي وضع الفلوس في 5 سطور: الربح، المصروفات، اللي ليا وعليا، وأهم 3 حاجات أعملها", "مين العملاء اللي أحصّل منهم الأسبوع ده وأقول لكل واحد إيه؟", "أنهي مصروفات زادت وأوفّر فيها إزاي؟", "أنهي منتجات بتكسبني أكتر وأنهي بتخسرني؟"];
 const SUB: Partial<Record<Tab, string>> = { summary: "نظرة سريعة على فلوس الشركة — من دفترة", collections: "المطلوب تحصيله أو دفعه الشهر ده: المتأخر واللي في ميعاده",
   clients: "اللي ليك عند العملاء وكشف حساب كل عميل", suppliers: "اللي عليك للموردين وكشف حساب كل مورد", offsets: "فروق الأسعار اللي الموردين بيخصموها — متابعة لكل أوردر لحد المقاصة", expenses: "مصروفات دفترة ومصروفات البرنامج",
   pnl: "قائمة الدخل شهر بشهر", statements: "قائمة الدخل والمركز المالي والتدفقات النقدية وميزان المراجعة — من دفتر الأستاذ في دفترة", vat: "ضريبة القيمة المضافة شهر بشهر", cash: "الفلوس الداخلة والخارجة في الـ 13 أسبوع الجايين",
@@ -54,10 +51,6 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
   const [syncing, setSyncing] = useState(false);
   const [party, setParty] = useState<{ kind: PartyKind; name: string; id?: number | null } | null>(null);
   const [editStart, setEditStart] = useState<string | null>(null);
-  const [aiOpen, setAiOpen] = useState(false); const [asked, setAsked] = useState<{ q: string; n: number } | null>(null);
-  const askAi = (q: string) => { setAiOpen(true); setAsked(a => ({ q, n: (a?.n || 0) + 1 })); };
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -125,8 +118,8 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
 
     {!d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
       : <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
-        {tab === "summary" && <Summary d={d} go={go} open={open} pickMonth={pickMonth} askAi={askAi} />}
-        {tab === "collections" && <Collections today={d.today} subdomain={subdomain} open={open} ask={askAi} />}
+        {tab === "summary" && <Summary d={d} go={go} open={open} pickMonth={pickMonth} />}
+        {tab === "collections" && <Collections today={d.today} subdomain={subdomain} open={open} />}
         {tab === "clients" && <Parties d={d} kind="client" open={open} x={x} />}
         {tab === "suppliers" && <Parties d={d} kind="supplier" open={open} x={x} />}
         {tab === "offsets" && <Offsets open={open} />}
@@ -140,15 +133,6 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
         {tab === "audit" && <AuditTab range={range} subdomain={subdomain} go={go} />}
       </div>}
 
-    {mounted && d && createPortal(<div dir="rtl">
-      {!aiOpen && <button type="button" onClick={() => setAiOpen(true)} aria-label="المستشار المالي" className="fixed bottom-24 left-4 z-[60] flex items-center gap-2 rounded-full bg-[var(--navy)] p-3.5 lg:bottom-6 text-sm font-extrabold text-white shadow-2xl transition hover:-translate-y-0.5 sm:px-5"><Icon name="sparkle" size={18} /><span className="hidden sm:inline">المستشار المالي</span></button>}
-      {aiOpen && <button type="button" aria-label="إغلاق" onClick={() => setAiOpen(false)} className="fixed inset-0 z-[75] bg-[#0b1d20]/35 lg:hidden" />}
-      <aside aria-hidden={!aiOpen} className={`fixed inset-y-0 left-0 z-[80] flex w-[min(460px,100vw)] flex-col bg-[var(--card)] shadow-2xl transition-transform duration-200 ${aiOpen ? "translate-x-0" : "invisible -translate-x-full"}`}>
-        <div className="flex items-center justify-between gap-2 bg-[var(--navy)] px-4 py-3 text-white"><span className="flex items-center gap-2 font-extrabold"><Icon name="sparkle" size={18} />المستشار المالي</span>
-          <button type="button" onClick={() => setAiOpen(false)} aria-label="إغلاق" className="grid h-9 w-9 place-items-center rounded-full text-lg hover:bg-white/15">✕</button></div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-3"><AiAdvisor d={d} range={range} reload={load} chips={CHIPS} ask={asked} /></div>
-      </aside>
-    </div>, document.body)}
     {party && <StatementDrawer kind={party.kind} name={party.name} id={party.id} subdomain={subdomain} onClose={() => setParty(null)} />}
   </div>;
 }

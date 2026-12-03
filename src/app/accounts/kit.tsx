@@ -54,7 +54,7 @@ export function MonthChart({ data, series, onPick, height = 190 }: { data: Array
   const vals = data.flatMap(d => series.map(s => Number(d[s.key]) || 0));
   const max = Math.max(1, ...vals), min = Math.min(0, ...vals), span = max - min || 1, zero = max / span * 100;
   return <div>
-    <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><div className="h-5 text-xs text-[var(--muted)]">{h !== null ? <span><b className="text-[var(--navy)]">{mLabel(String(data[h].m), true)}</b>{series.map(s => <span key={s.key}> · {s.label} <b style={{ color: s.color }}>{sar(Number(data[h][s.key]))}</b></span>)}</span> : onPick ? "مرّر على أي شهر — واضغط عشان تشوف تفاصيله" : "مرّر على أي شهر"}</div>
+    <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><div className="h-5 text-xs text-[var(--muted)]">{h !== null ? <span><b className="text-[var(--navy)]">{mLabel(String(data[h].m), true)}</b>{series.map(s => <span key={s.key}> · {s.label} <b style={{ color: s.color }}>{sar(Number(data[h][s.key]))}</b></span>)}</span> : onPick ? "مرّر المؤشر على أي شهر، واضغط لعرض تفاصيله" : "مرّر المؤشر على أي شهر"}</div>
       <div className="flex gap-3 text-[11px] text-[var(--muted)]">{series.map(s => <span key={s.key} className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} />{s.label}</span>)}</div></div>
     <div className="relative flex items-stretch gap-1 sm:gap-2" style={{ height }}>
       <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[var(--border-strong)]" style={{ top: `${zero}%` }} />
@@ -88,4 +88,4 @@ export function Table<T extends Record<string, unknown>>({ rows, cols, search, i
 
 export const STATUS_PAY: Record<number, [string, string]> = { 0: ["غير مدفوعة", "bg-red-50 text-red-700 ring-red-200"], 1: ["جزئي", "bg-amber-50 text-amber-800 ring-amber-200"], 2: ["مدفوعة", "bg-emerald-50 text-emerald-700 ring-emerald-200"], 3: ["مرتجعة", "bg-slate-100 text-slate-600 ring-slate-200"] };
 export function Pill({ text, cls }: { text: string; cls: string }) { return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${cls}`}>{text}</span>; }
-export const AGE: Array<[string, string, string]> = [["current", "لسه ما استحقتش", C.blue], ["1-30", "متأخر 1–30 يوم", C.amber], ["31-60", "31–60 يوم", C.orange], ["61-90", "61–90 يوم", C.red], ["90+", "أكتر من 90 يوم", "#7f151c"]];
+export const AGE: Array<[string, string, string]> = [["current", "غير مستحقة بعد", C.blue], ["1-30", "متأخرة 1–30 يوماً", C.amber], ["31-60", "31–60 يوماً", C.orange], ["61-90", "61–90 يوماً", C.red], ["90+", "أكثر من 90 يوماً", "#7f151c"]];

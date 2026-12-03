@@ -19,7 +19,7 @@ export const Delta = ({ v, inverse = false }: { v: number | null; inverse?: bool
 
 const LV: Record<string, [string, string]> = { danger: ["bg-red-50", "bg-red-600"], warn: ["bg-amber-50", "bg-amber-500"], info: ["bg-[var(--sky-light)]", "bg-[var(--navy)]"] };
 
-export function Summary({ d, go, open, pickMonth, askAi }: { d: AccData; go: (t: Tab) => void; open: Open; pickMonth: (m: string) => void; askAi?: (q: string) => void }) {
+export function Summary({ d, go, open, pickMonth }: { d: AccData; go: (t: Tab) => void; open: Open; pickMonth: (m: string) => void }) {
   const k = d.kpi, p = d.prev;
   const week = addDays(d.today, 7);
   const apWeek = d.ap.open.filter(o => o.due <= week).reduce((s, o) => s + o.unpaid, 0);
@@ -58,7 +58,6 @@ export function Summary({ d, go, open, pickMonth, askAi }: { d: AccData; go: (t:
           <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} />
           <div className="min-w-0 flex-1"><div className="text-[14px] font-bold text-[var(--ink)]">{a.title}</div><div className="text-[12px] text-[var(--muted)]">{a.text}</div></div>
           <div className="flex shrink-0 gap-1.5">
-            {askAi && <button type="button" onClick={() => askAi(a.title)} className="rounded-full border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--muted)] hover:text-[var(--navy)]">اسأل ‹</button>}
             <button type="button" onClick={() => a.party && a.kind ? open(a.kind, a.party) : go(a.tab as Tab)} className="rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">افتح ‹</button>
           </div>
         </div>; })}</div>
@@ -124,7 +123,7 @@ function Recommendations({ advice, go }: { advice: Advice[]; go: (t: Tab) => voi
   const order = { danger: 0, warn: 1, info: 2, good: 3 } as const;
   const list = [...advice].sort((a, b) => order[a.level] - order[b.level]).slice(0, 4);
   if (!list.length) return null;
-  return <Card title="توصيات المستشار المالي" hint="نصائح على مستوى الشركة بتتحدّث مع كل مزامنة — مش مشاكل اليوم العاجلة، لكن اللي يخلّي أرباحك أحسن على المدى.">
+  return <Card title="توصيات" hint="نصائح على مستوى الشركة بتتحدّث مع كل مزامنة — مش مشاكل اليوم العاجلة، لكن اللي يخلّي أرباحك أحسن على المدى.">
     <div className="grid gap-2.5 sm:grid-cols-2">{list.map((a, i) => <div key={i} className="flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-3.5 py-3">
       <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${ADOT[a.level] || ADOT.info}`} />
       <div className="min-w-0 flex-1"><div className="text-[13.5px] font-bold text-[var(--ink)]">{a.title}</div><div className="mt-0.5 text-[12px] leading-5 text-[var(--muted)]">{a.text}</div>

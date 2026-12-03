@@ -35,7 +35,7 @@ export default async function StatementReport({ searchParams }: { searchParams: 
   const showOpen = !to && s.open.length > 0, ag = aging(s.open);
   const refNo = `ES-${isC ? "C" : "S"}${s.party_ids[0] ?? 0}-${today.replace(/-/g, "")}`;
   const coName = co.name || "Elite Skin";
-  const closing = p.closing, owes = closing > 0.005, inCredit = closing < -0.005;
+  const closing = p.closing, owes = closing > 0.005;
   // a customer's balance is a debit (they owe), a supplier's a credit (owed to them); formal wording only
   const side = (b: number) => Math.abs(b) < 0.005 ? "" : (isC ? b > 0 : b < 0) ? "مدين" : "دائن";
   const bal = (b: number) => `${m2(Math.abs(b))}${side(b) ? ` ${side(b)}` : ""}`;

@@ -4,7 +4,6 @@ import { query } from "@/lib/db";
 import { syncIfStale, syncRunning } from "@/lib/daftra";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 import { prevKpi, prevRange } from "@/lib/fin-ai";
-import { aiStatus } from "@/lib/ai-provider";
 import { attention } from "@/lib/fin-books";
 import { collectionPlan, monthEnd, receivedIn } from "@/lib/collections";
 import { openBySupplier } from "@/lib/offsets";
@@ -50,7 +49,7 @@ export async function GET(req: Request) {
   const offOrders = await loadOrders().catch(() => []);
   const offMap = openBySupplier(offOrders);
   const offsets = { open: Math.round(Object.values(offMap).reduce((s, v) => s + v, 0) * 100) / 100, bySupplier: offMap };
-  return NextResponse.json({ ...fin, docs, attention: todo, collect, offsets, budget, prev, link: null, ai: (await aiStatus()).configured, sync: { ...sync.rows[0], running: syncRunning() }, today });
+  return NextResponse.json({ ...fin, docs, attention: todo, collect, offsets, budget, prev, link: null, sync: { ...sync.rows[0], running: syncRunning() }, today });
   } catch (e) {
     console.error("finance GET error:", e);
     return NextResponse.json({ error: "تعذر تحميل البيانات المالية" }, { status: 500 });
