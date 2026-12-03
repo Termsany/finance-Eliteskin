@@ -92,3 +92,10 @@ describe("periods", () => {
   it("financial year start", () => { expect(fyStartOf("2026-03-15", 1)).toBe("2026-01-01"); expect(fyStartOf("2026-03-15", 7)).toBe("2025-07-01"); });
   it("prior period of the same length", () => { expect(priorPeriod("2026-02-01", "2026-02-28")).toEqual(["2026-01-04", "2026-01-31"]); });
 });
+
+describe("defaultLine — purchase freight", () => {
+  it("keeps the cost of bringing goods in with the cost of sales, and delivery to customers with selling", () => {
+    expect(defaultLine({ id: 1, code: "512", name: "شحن مشتريات" })).toBe("cogs");
+    expect(defaultLine({ id: 2, code: "5205", name: "مصاريف شحن وتوصيل" })).toBe("selling");
+  });
+});

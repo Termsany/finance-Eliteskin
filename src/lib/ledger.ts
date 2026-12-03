@@ -61,6 +61,7 @@ export function defaultLine(a: LAccount): LineKey | null {
   if (c.startsWith("4")) return "other_income";
   if (/زكا/.test(n)) return "zakat";
   if (/فوائد|تمويل/.test(n)) return "finance_cost";
+  if (c.startsWith("51") && /مشتريات/.test(n)) return "cogs";   // freight and other costs of buying the goods belong to their cost
   if (SELLING.test(n)) return "selling";
   if (c.startsWith("51")) return "cogs";
   if (c.startsWith("54")) return "other_expense";

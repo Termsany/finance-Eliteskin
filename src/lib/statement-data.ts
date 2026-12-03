@@ -1,0 +1,55 @@
+import { query } from "@/lib/db";
+import { getSetting, setSetting } from "@/lib/settings";
+import { statement } from "@/lib/fin-books";
+import { rateCustomer } from "@/lib/fin-rating";
+import { riyadhToday } from "@/lib/finance";
+
+type Pay = { id: string; date: string; amount: number; invoice_id: string | null; method: string };
+const none = () => ({ rows: [] as never[] });
+
+/** One Daftra customer's or supplier's statement (all time): documents, payments, running balance, open documents. */
+export async function loadStatement(kind: "client" | "supplier", name: string) {
+  const t = kind === "client" ? { table: "daftra_invoices", id: "client_id", name: "client_name" } : { table: "daftra_purchases", id: "supplier_id", name: "supplier_name" };
+  const docs = (await query<{ id: string; no: string; date: string; due_days: number; party_id: string | null; status: number; total: number; paid: number; unpaid: number; refund: number }>(
+    `SELECT id, no, invoice_date::text date, due_days, ${t.id} party_id, payment_status status, total::float8, paid::float8, unpaid::float8, refund::float8 FROM ${t.table} WHERE ${t.name}=$1 ORDER BY invoice_date, id`, [name])).rows;
+  const ids = [...new Set(docs.map(d => d.party_id).filter(Boolean))] as string[];
+  let pays: Pay[] = [];
+  if (kind === "client" && ids.length) {
+    pays = (await query<Pay>("SELECT id, pay_date::text date, amount::float8, invoice_id, method FROM daftra_payments_all WHERE client_id = ANY($1::bigint[]) ORDER BY pay_date, id", [ids])).rows;
+    // sales returns not tied to an invoice in the books: deducted from what the customer owes (not cash)
+    for (const r of (await query<{ date: string; amount: number }>("SELECT pay_date::text date, amount::float8 FROM daftra_standalone_returns WHERE client_id = ANY($1::bigint[])", [ids]).catch(none)).rows)
+      pays.push({ id: "0", date: r.date, amount: r.amount, invoice_id: null, method: "return" });
+  } else if (kind === "supplier") {
+    if (ids.length) {
+      pays = (await query<Pay>("SELECT id, pay_date::text date, amount::float8, purchase_id invoice_id, method FROM daftra_purchase_payments WHERE supplier_id = ANY($1::bigint[]) ORDER BY pay_date, id", [ids]).catch(none)).rows;
+      for (const r of (await query<{ date: string; amount: number }>("SELECT pay_date::text date, amount::float8 FROM daftra_supplier_standalone_returns WHERE supplier_id = ANY($1::bigint[])", [ids]).catch(none)).rows)
+        pays.push({ id: "0", date: r.date, amount: r.amount, invoice_id: null, method: "return" });
+    }
+    // Settled offset orders shown as informational lines (don't affect balance — Daftra's credit note does that).
+    // Only "settled" status: "collected" means the rep collected the difference but the supplier hasn't agreed yet.
+    const offRows = (await query<{ id: string; date: string; amount: number }>(
+      `SELECT o.id, coalesce(o.settled_at, o.order_date)::text date,
+              round(coalesce(o.settled_amount, (SELECT sum(i.qty * (i.client_price - i.my_price)) FROM offset_order_items i WHERE i.order_id = o.id)), 2)::float8 amount
+       FROM offset_orders o WHERE o.supplier = $1 AND o.status = 'settled'`, [name]).catch(none)).rows;
+    for (const r of offRows) if (r.amount > 0) pays.push({ id: r.id, date: r.date, amount: r.amount, invoice_id: null, method: "offset" });
+  }
+  const rating = kind === "client"
+    ? rateCustomer(docs.map(d => ({ id: Number(d.id), date: d.date, total: d.total })), pays.map(p => ({ date: p.date, amount: p.amount, invoice_id: p.invoice_id ? Number(p.invoice_id) : null })))
+    : null;
+  return { kind, name, party_ids: ids.map(Number), rating,
+    ...statement(kind, docs.map(d => ({ ...d, id: Number(d.id) })), pays.map(p => ({ ...p, id: Number(p.id), invoice_id: p.invoice_id ? Number(p.invoice_id) : null })), riyadhToday()) };
+}
+
+/** The company's own details printed on documents handed to customers (statement header, bank details, signature). */
+export const COMPANY_FIELDS = ["name", "name_en", "vat", "cr", "address", "phone", "email", "bank", "iban", "account_name", "signer"] as const;
+export type Company = Record<(typeof COMPANY_FIELDS)[number], string>;
+export async function getCompany(): Promise<Company> {
+  let saved: Partial<Company> = {};
+  try { saved = JSON.parse((await getSetting("company_profile")) || "{}"); } catch { /* fall back to empty */ }
+  return Object.fromEntries(COMPANY_FIELDS.map(f => [f, String(saved[f] ?? "").slice(0, 200)])) as Company;
+}
+export async function saveCompany(b: Record<string, unknown>) {
+  const c = Object.fromEntries(COMPANY_FIELDS.map(f => [f, String(b[f] ?? "").trim().slice(0, 200)])) as Company;
+  await setSetting("company_profile", JSON.stringify(c));
+  return c;
+}

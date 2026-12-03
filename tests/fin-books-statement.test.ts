@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { statement, attention } from "@/lib/fin-books";
+import { aging, statementPeriod, statement, attention } from "@/lib/fin-books";
 
 const d = (o: Partial<Parameters<typeof statement>[1][number]>) => ({ id: 1, no: "1", date: "2026-10-01", due_days: 30, status: 0, total: 0, paid: 0, unpaid: 0, refund: 0, ...o });
 
@@ -42,5 +42,27 @@ describe("statement with a sales return not tied to an invoice", () => {
     expect(s.totals.refunds).toBe(1000);
     expect(s.lines.at(-1)).toMatchObject({ kind: "refund", credit: 1000, balance: 4000 });
     expect(s.last_payment).toBeNull();
+  });
+});
+
+describe("statementPeriod / aging", () => {
+  const s = statement("client", [d({ id: 1, no: "A1", date: "2026-08-01", total: 1000, unpaid: 0, status: 2 }), d({ id: 2, no: "A2", date: "2026-10-05", total: 500, unpaid: 500, status: 0 })],
+    [{ id: 9, date: "2026-08-20", amount: 600, invoice_id: 1, method: "cash" }, { id: 10, date: "2026-10-08", amount: 400, invoice_id: 1, method: "bank" }], "2026-11-30");
+  it("brings the earlier balance forward and ends on the same closing balance as the full statement", () => {
+    const p = statementPeriod(s.lines, "2026-10-01", "");
+    expect(p.opening).toBe(400);
+    expect(p.lines).toHaveLength(2);
+    expect([p.invoiced, p.paid, p.closing]).toEqual([500, 400, 500]);
+    expect(p.opening + p.debit - p.credit).toBe(p.closing);
+    expect(statementPeriod(s.lines, "", "").closing).toBe(s.totals.balance);
+  });
+  it("stops at the end date, and an empty period keeps the opening balance", () => {
+    expect(statementPeriod(s.lines, "", "2026-08-31").closing).toBe(400);
+    const e = statementPeriod(s.lines, "2026-09-01", "2026-09-30");
+    expect([e.opening, e.lines.length, e.closing]).toEqual([400, 0, 400]);
+  });
+  it("buckets open invoices by days late", () => {
+    expect(aging([{ unpaid: 100, days_late: 0 }, { unpaid: 50, days_late: 30 }, { unpaid: 20, days_late: 31 }, { unpaid: 10, days_late: 90 }, { unpaid: 5, days_late: 200 }]))
+      .toEqual({ current: 100, d30: 50, d60: 20, d90: 10, over: 5 });
   });
 });
