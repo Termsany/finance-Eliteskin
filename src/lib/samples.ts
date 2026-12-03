@@ -1,5 +1,6 @@
-import { r2, r3, prevMonth } from "@/lib/fmt";
+import { r2 } from "@/lib/fmt";
 import { query } from "@/lib/db";
+import { productBudget } from "@/lib/budgets";
 
 /* ───────────── Types ───────────── */
 export type Rep = { id: number; name: string; product_id: number | null; product_name: string | null; active: boolean; sample_pct: number | null; promo_pct: number | null };
@@ -30,41 +31,16 @@ export async function productUnitsSold(productId: number, month: string): Promis
   return { units: Number(r.rows[0]?.units || 0), sales: r2(Number(r.rows[0]?.sales || 0)) };
 }
 
-/** Create or return the frozen budget for a rep in a given month. */
+/**
+ * A rep's budget for a month: the monthly budget of the product assigned to the rep (see lib/budgets — computed per
+ * product from the previous month's sales, editable by the owner). A rep without a product has no budget.
+ */
 export async function ensureBudget(repId: number, month: string): Promise<RepBudget> {
-  const existing = await query<RepBudget>(`SELECT id, rep_id, month, prev_units::float8 as prev_units, sample_budget::float8 as sample_budget,
-    promo_budget::float8 as promo_budget, sample_pct::float8 as sample_pct, promo_pct::float8 as promo_pct,
-    unit_cost::float8 as unit_cost, prev_sales::float8 as prev_sales
-    FROM rep_budgets WHERE rep_id=$1 AND month=$2`, [repId, month]);
-  if (existing.rows[0]) return existing.rows[0];
-
-  const rep = (await query<Rep>(`SELECT id, name, product_id, sample_pct::float8 as sample_pct, promo_pct::float8 as promo_pct FROM reps WHERE id=$1`, [repId])).rows[0];
+  const rep = (await query<{ id: number; product_id: string | null }>("SELECT id, product_id FROM reps WHERE id=$1", [repId])).rows[0];
   if (!rep) throw new Error("مندوب غير موجود");
-
-  const globals = (await query<{ sample_pct: number; promo_pct: number }>("SELECT sample_pct::float8 as sample_pct, promo_pct::float8 as promo_pct FROM fin_settings WHERE id=1")).rows[0];
-  const sPct = rep.sample_pct ?? globals?.sample_pct ?? 3;
-  const pPct = rep.promo_pct ?? globals?.promo_pct ?? 5;
-
-  let prevUnits = 0, prevSales = 0, unitCost = 0;
-  if (rep.product_id) {
-    const prev = await productUnitsSold(rep.product_id, prevMonth(month));
-    prevUnits = prev.units;
-    prevSales = prev.sales;
-    const prod = (await query<{ average_cost: string }>("SELECT average_cost FROM daftra_products WHERE id=$1", [rep.product_id])).rows[0];
-    unitCost = Number(prod?.average_cost || 0);
-  }
-
-  const sampleBudget = r3(prevUnits * sPct / 100);
-  const promoBudget = r2(prevSales * pPct / 100);
-
-  const ins = await query<RepBudget>(`INSERT INTO rep_budgets(rep_id, month, prev_units, sample_budget, promo_budget, sample_pct, promo_pct, unit_cost, prev_sales)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
-    ON CONFLICT(rep_id, month) DO UPDATE SET rep_id=rep_budgets.rep_id
-    RETURNING id, rep_id, month, prev_units::float8 as prev_units, sample_budget::float8 as sample_budget,
-    promo_budget::float8 as promo_budget, sample_pct::float8 as sample_pct, promo_pct::float8 as promo_pct,
-    unit_cost::float8 as unit_cost, prev_sales::float8 as prev_sales`,
-    [repId, month, prevUnits, sampleBudget, promoBudget, sPct, pPct, unitCost, prevSales]);
-  return ins.rows[0];
+  const b = rep.product_id ? await productBudget(Number(rep.product_id), month) : null;
+  return { id: 0, rep_id: repId, month, prev_units: b?.prev_units ?? 0, sample_budget: b?.sample_budget ?? 0, promo_budget: b?.promo_budget ?? 0,
+    sample_pct: b?.sample_pct ?? 0, promo_pct: b?.promo_pct ?? 0, unit_cost: b?.unit_cost ?? 0, prev_sales: b?.prev_sales ?? 0 };
 }
 
 /** Summary for a rep in a month: budget, used, remaining. */

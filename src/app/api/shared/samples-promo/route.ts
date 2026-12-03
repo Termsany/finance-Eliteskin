@@ -73,8 +73,8 @@ export async function GET(req: Request) {
     return {
       rep_name: r.name,
       product_name: r.product_name,
-      sample_pct: Number(r.sample_pct || budget?.sample_pct || 0),
-      promo_pct: Number(r.promo_pct || budget?.promo_pct || 0),
+      sample_pct: Number(budget?.sample_pct || 0),
+      promo_pct: Number(budget?.promo_pct || 0),
       samples: {
         budget_units: budget?.sample_budget || 0,
         used_units: usedUnits,

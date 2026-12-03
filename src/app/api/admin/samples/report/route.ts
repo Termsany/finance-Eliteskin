@@ -15,8 +15,10 @@ export async function GET(req: Request) {
     `SELECT r.id, r.name, p.name as product_name FROM reps r LEFT JOIN daftra_products p ON p.id = r.product_id WHERE r.active ORDER BY r.name`
   )).rows;
 
+  // the budget shown next to a rep is the monthly budget of the rep's product (shared by every rep on that product)
   const budgets = (await query<{ rep_id: number; month: string; sample_budget: string; promo_budget: string }>(
-    `SELECT rep_id, month, sample_budget::text, promo_budget::text FROM rep_budgets WHERE month >= $1 AND month <= $2`, [from, to]
+    `SELECT r.id rep_id, b.month, COALESCE(b.sample_override, b.sample_units)::text sample_budget, COALESCE(b.promo_override, b.promo_amount)::text promo_budget
+     FROM reps r JOIN product_budgets b ON b.product_id = r.product_id WHERE r.active AND b.month >= $1 AND b.month <= $2`, [from, to]
   )).rows;
 
   const samples = (await query<{ rep_id: number; month: string; total_units: string; total_cost: string; over_budget: boolean }>(

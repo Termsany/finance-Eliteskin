@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
-import { ensureBudget, repMonthSummary } from "@/lib/samples";
+import { repMonthSummary } from "@/lib/samples";
+import { productBudget, loadBudgets } from "@/lib/budgets";
 import { riyadhToday } from "@/lib/riyadh-day";
 
 const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
      FROM sample_records s LEFT JOIN daftra_products p ON p.id = s.product_id WHERE s.month=$1 ORDER BY s.dispensed_at DESC`, [month])).rows
     .map(r => ({ ...r, total_units: Number(r.total_units), total_cost: Number(r.total_cost) }));
 
-  return NextResponse.json({ month, reps: summaries, records });
+  return NextResponse.json({ month, reps: summaries, records, budgets: await loadBudgets(month) });
 }
 
 /** Hand samples over to a rep: { rep_id, units, product_id? (defaults to the rep's product), notes?, override_reason? } */
@@ -37,24 +38,21 @@ export async function POST(req: Request) {
   const repId = Number(b.rep_id), units = Number(b.units);
 
   const month = riyadhToday().slice(0, 7);
-  const budget = await ensureBudget(repId, month);
-  const used = (await query<{ total: string }>("SELECT COALESCE(SUM(total_units), 0) as total FROM sample_records WHERE rep_id=$1 AND month=$2", [repId, month])).rows[0];
-  const usedUnits = Number(used?.total || 0);
-  const remaining = budget.sample_budget - usedUnits;
-  const overBudget = units > remaining;
-
-  if (overBudget && !b.override_reason?.trim()) {
-    return NextResponse.json({ error: "الكمية تتجاوز الحد المسموح، يُرجى كتابة سبب التجاوز.", over_budget: true, budget: budget.sample_budget, used: usedUnits, requested: units }, { status: 400 });
-  }
-
   const rep = (await query<{ product_id: string | null }>("SELECT product_id FROM reps WHERE id=$1", [repId])).rows[0];
-  const productId = b.product_id ? Number(b.product_id) : rep?.product_id ? Number(rep.product_id) : null;
-  let unitCost = budget.unit_cost;
-  if (productId && productId !== Number(rep?.product_id)) {
-    const p = (await query<{ average_cost: string }>("SELECT average_cost FROM daftra_products WHERE id=$1", [productId])).rows[0];
-    if (!p) return NextResponse.json({ error: "الصنف غير موجود" }, { status: 400 });
-    unitCost = Number(p.average_cost) || 0;
+  if (!rep) return NextResponse.json({ error: "المندوب غير موجود" }, { status: 400 });
+  const productId = b.product_id ? Number(b.product_id) : rep.product_id ? Number(rep.product_id) : null;
+  if (!productId) return NextResponse.json({ error: "يُرجى تحديد الصنف، فالمندوب غير مربوط بصنف." }, { status: 400 });
+  const p = (await query<{ average_cost: string }>("SELECT average_cost FROM daftra_products WHERE id=$1", [productId])).rows[0];
+  if (!p) return NextResponse.json({ error: "الصنف غير موجود" }, { status: 400 });
+  const unitCost = Number(p.average_cost) || 0;
+  // the month's budget is the product's (all reps on it together)
+  const budget = await productBudget(productId, month);
+  const limit = budget?.sample_budget ?? 0, usedUnits = budget?.sample_used ?? 0;
+  const overBudget = units > limit - usedUnits;
+  if (overBudget && !b.override_reason?.trim()) {
+    return NextResponse.json({ error: "الكمية تتجاوز ميزانية العينات للصنف، يُرجى كتابة سبب التجاوز.", over_budget: true, budget: limit, used: usedUnits, requested: units }, { status: 400 });
   }
+
   const totalCost = Math.round(units * unitCost * 100) / 100;
   const r = await query<{ id: number }>(
     `INSERT INTO sample_records(rep_id, month, total_units, total_cost, over_budget, override_reason, notes, product_id)
