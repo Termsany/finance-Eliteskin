@@ -22,34 +22,34 @@ export function Parties({ d, kind, open, x }: { d: AccData; kind: PartyKind; ope
   const off = !isC && d.offsets && d.offsets.open > 0 ? d.offsets : null;
   return <div className="space-y-4">
     {off && <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-emerald-50 px-4 py-3 text-[13px] ring-1 ring-emerald-200">
-      <span className="font-bold text-emerald-900">فروق أسعار ليك عند الموردين (مقاصة): <b className="tabular-nums">{sar(off.open)}</b></span>
-      <span className="text-emerald-800">الصافي اللي هتدفعه فعلاً: <b className="tabular-nums">{sar(b.total - off.open)}</b></span>
-      <span className="mr-auto text-[11.5px] text-emerald-700">تتابعها في تبويب «مقاصة الموردين»</span></div>}
+      <span className="font-bold text-emerald-900">فروق أسعار مستحقة لك لدى الموردين (مقاصة): <b className="tabular-nums">{sar(off.open)}</b></span>
+      <span className="text-emerald-800">الصافي الذي ستدفعه فعلياً: <b className="tabular-nums">{sar(b.total - off.open)}</b></span>
+      <span className="mr-auto text-[11.5px] text-emerald-700">تُتابَع في تبويب «مقاصة الموردين»</span></div>}
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Tile label={isC ? "إجمالي ليك عند العملاء" : "إجمالي عليك للموردين"} value={sar(b.total)} sub={`${b.parties.length} ${isC ? "عميل" : "مورد"} · ${b.open.length} فاتورة مفتوحة`} />
-      <Tile label="فات ميعاده" value={sar(b.overdue)} tone={b.overdue > 0 ? "bad" : undefined} sub={b.total ? `${Math.round(b.overdue / b.total * 100)}% من الإجمالي` : "—"} />
-      <Tile label={isC ? "أقدم من 60 يوم" : "مستحق خلال 7 أيام"} value={sar(isC ? old : dueWeek)} tone={isC && old > 0 ? "bad" : !isC && dueWeek > 0 ? "warn" : undefined} sub={isC ? "أصعب ديون في التحصيل" : `لحد ${week}`} />
+      <Tile label={isC ? "إجمالي المستحق لك لدى العملاء" : "إجمالي المستحق عليك للموردين"} value={sar(b.total)} sub={`${b.parties.length} ${isC ? "عميل" : "مورد"} · ${b.open.length} فاتورة مفتوحة`} />
+      <Tile label="تجاوز موعد الاستحقاق" value={sar(b.overdue)} tone={b.overdue > 0 ? "bad" : undefined} sub={b.total ? `${Math.round(b.overdue / b.total * 100)}% من الإجمالي` : "—"} />
+      <Tile label={isC ? "أقدم من 60 يوماً" : "مستحق خلال 7 أيام"} value={sar(isC ? old : dueWeek)} tone={isC && old > 0 ? "bad" : !isC && dueWeek > 0 ? "warn" : undefined} sub={isC ? "أصعب الديون تحصيلاً" : `حتى ${week}`} />
       {isC ? <Tile label="المحصّل في الفترة" value={sar(d.kpi.collected)} sub="دفعات العملاء المسجلة في دفترة" />
         : <Tile label="المشتريات في الفترة" value={sar(d.kpi.purchases)} sub={`${d.kpi.purchase_invoices} فاتورة شراء (قبل الضريبة)`} />}
     </div>
 
-    <Card title="أعمار الأرصدة" hint="الفلوس مقسومة حسب عدد الأيام بعد ميعاد الاستحقاق. اضغط على أي فترة عشان تفلتر." right={<ExcelBtn href={x(isC ? "ar" : "ap")} />}>
+    <Card title="أعمار الأرصدة" hint="المبالغ مقسّمة حسب عدد الأيام بعد تاريخ الاستحقاق. اضغط على أي فترة للتصفية." right={<ExcelBtn href={x(isC ? "ar" : "ap")} />}>
       <div className="mb-3 flex h-4 overflow-hidden rounded-full bg-[var(--bg)]">{AGE.map(([k, , c]) => b.buckets[k] ? <button type="button" key={k} aria-label={k} onClick={() => setBk(bk === k ? null : k)} title={sar(b.buckets[k])} style={{ width: `${b.buckets[k] / (b.total || 1) * 100}%`, background: c, opacity: bk && bk !== k ? 0.3 : 1 }} /> : null)}</div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">{AGE.map(([k, l, c]) => <button type="button" key={k} onClick={() => setBk(bk === k ? null : k)} className={`rounded-xl border p-2.5 text-right transition ${bk === k ? "border-[var(--navy)] bg-[var(--sky-light)]" : "border-[var(--border)] hover:bg-[var(--bg)]"}`}>
         <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--muted)]"><i className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</div><div className="mt-0.5 text-sm font-extrabold tabular-nums">{sar(b.buckets[k] || 0)}</div></button>)}</div>
     </Card>
 
-    <Card title={`${isC ? "العملاء" : "الموردين"}${bk ? ` — ${AGE.find(a => a[0] === bk)?.[1]}` : ""} · اضغط على أي اسم يفتح كشف الحساب`} right={bk && <button type="button" onClick={() => setBk(null)} className="text-xs font-bold text-[var(--navy)]">إلغاء الفلتر</button>}>
-      <Table rows={rows} rowKey={r => r.id != null ? `id:${r.id}` : r.name} search={r => r.name} initialSort={["unpaid", -1]} empty={isC ? "مفيش مستحقات عند العملاء 🎉" : "مفيش مستحقات للموردين"} cols={[
+    <Card title={`${isC ? "العملاء" : "الموردين"}${bk ? ` — ${AGE.find(a => a[0] === bk)?.[1]}` : ""} · اضغط على أي اسم لفتح كشف الحساب`} right={bk && <button type="button" onClick={() => setBk(null)} className="text-xs font-bold text-[var(--navy)]">إلغاء التصفية</button>}>
+      <Table rows={rows} rowKey={r => r.id != null ? `id:${r.id}` : r.name} search={r => r.name} initialSort={["unpaid", -1]} empty={isC ? "لا توجد مستحقات لدى العملاء 🎉" : "لا توجد مستحقات للموردين"} cols={[
         { key: "name", label: isC ? "العميل" : "المورد", className: "max-w-72 truncate text-right font-bold", render: r => <button type="button" onClick={e => { e.stopPropagation(); open(kind, r.name, r.id); }} className="max-w-72 truncate text-right font-bold text-[var(--navy)] hover:underline">{r.name}</button> },
         { key: "unpaid", label: "الرصيد", render: r => <b className="tabular-nums">{sar(r.unpaid)}</b> },
         { key: "overdue", label: "متأخر", render: r => r.overdue ? <span className="font-bold text-red-700">{sar(r.overdue)}</span> : "—" },
-        { key: "oldestDue", label: "أقدم تأخير", render: r => r.oldestDue > 0 ? <span className={r.oldestDue > 60 ? "font-bold text-red-700" : "text-amber-700"}>{r.oldestDue} يوم</span> : <span className="text-emerald-700">في الميعاد</span> },
+        { key: "oldestDue", label: "أقدم تأخير", render: r => r.oldestDue > 0 ? <span className={r.oldestDue > 60 ? "font-bold text-red-700" : "text-amber-700"}>{r.oldestDue} يوم</span> : <span className="text-emerald-700">في الموعد</span> },
         { key: "n", label: "فواتير" },
       ]} />
     </Card>
 
-    {isC ? <Card title={byProfit ? "أكثر العملاء ربحية في الفترة" : "أكبر العملاء في الفترة (مبيعات)"} hint="الربح = مبيعات العميل ناقص تكلفة شراء اللي اشتراه. بيبان لما تكون تكلفة الأصناف معروفة من فواتير الشراء."
+    {isC ? <Card title={byProfit ? "أكثر العملاء ربحية في الفترة" : "أكبر العملاء في الفترة (مبيعات)"} hint="الربح = مبيعات العميل مطروحاً منها تكلفة شراء ما اشتراه، ويظهر عندما تكون تكلفة الأصناف معروفة من فواتير الشراء."
       right={<div className="flex gap-1 rounded-xl bg-[var(--sky-light)] p-1">
         <button type="button" onClick={() => setByProfit(false)} className={`rounded-lg px-3 py-1 text-xs font-bold ${!byProfit ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)]"}`}>بالمبيعات</button>
         <button type="button" onClick={() => setByProfit(true)} className={`rounded-lg px-3 py-1 text-xs font-bold ${byProfit ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)]"}`}>بالربح</button></div>}>
@@ -58,7 +58,7 @@ export function Parties({ d, kind, open, x }: { d: AccData; kind: PartyKind; ope
         sub: byProfit ? `ربح ${sar(c.gross)}${c.margin !== null ? ` · هامش ${c.margin}%` : " · تكلفة غير معروفة"} · مبيعات ${sar(c.net)}` : `${c.share}% من مبيعاتك · ${c.n} فاتورة · آخر فاتورة ${c.last}` }))}
         color={byProfit ? C.mint : C.blue} onPick={n => open("client", n)} />
     </Card> : <Card title="المشتريات حسب المورد في الفترة">
-      <Bars rows={d.purchasesBySupplier.slice(0, 10).map(s => ({ label: s.name, value: s.net, sub: `${s.n} فاتورة · ${s.unpaid ? `عليك ${sar(s.unpaid)}` : "مسدد"}` }))} color={C.teal} onPick={n => open("supplier", n)} />
+      <Bars rows={d.purchasesBySupplier.slice(0, 10).map(s => ({ label: s.name, value: s.net, sub: `${s.n} فاتورة · ${s.unpaid ? `مستحق عليك ${sar(s.unpaid)}` : "مسدد"}` }))} color={C.teal} onPick={n => open("supplier", n)} />
     </Card>}
   </div>;
 }
@@ -81,8 +81,8 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; document.addEventListener("keydown", h); return () => document.removeEventListener("keydown", h); }, [onClose]);
   const url = (id: number) => `https://${subdomain}/owner/${kind === "client" ? "invoices" : "purchase_invoices"}/view/${id}`;
   const isC = kind === "client";
-  const reminder = s ? `السلام عليكم ${name}،\nنحب نفكّركم إن الرصيد المستحق لنا عندكم ${Math.round(s.totals.open).toLocaleString("en-US")} ر.س${s.totals.overdue ? `، منه ${Math.round(s.totals.overdue).toLocaleString("en-US")} ر.س فات ميعاده` : ""}.\n${s.open.slice(0, 6).map(o => `• فاتورة ${o.no} بتاريخ ${o.date}: ${Math.round(o.unpaid).toLocaleString("en-US")} ر.س${o.days_late ? ` (متأخرة ${o.days_late} يوم)` : ""}`).join("\n")}\nياريت تأكدوا لنا ميعاد السداد. شكراً لكم.` : "";
-  const copy = async () => { try { await navigator.clipboard.writeText(reminder); toast("اتنسخت رسالة التذكير — الصقها في واتساب", "success"); } catch { toast("تعذر النسخ", "error"); } };
+  const reminder = s ? `السلام عليكم ${name}،\nنودّ تذكيركم بأن الرصيد المستحق لنا لديكم ${Math.round(s.totals.open).toLocaleString("en-US")} ر.س${s.totals.overdue ? `، منه ${Math.round(s.totals.overdue).toLocaleString("en-US")} ر.س تجاوز موعد استحقاقه` : ""}.\n${s.open.slice(0, 6).map(o => `• فاتورة ${o.no} بتاريخ ${o.date}: ${Math.round(o.unpaid).toLocaleString("en-US")} ر.س${o.days_late ? ` (متأخرة ${o.days_late} يوم)` : ""}`).join("\n")}\nنرجو تأكيد موعد السداد. شكراً لكم.` : "";
+  const copy = async () => { try { await navigator.clipboard.writeText(reminder); toast("تم نسخ رسالة التذكير — الصقها في واتساب", "success"); } catch { toast("تعذر النسخ", "error"); } };
   const lines = s ? (all ? s.lines : s.lines.slice(-25)) : [];
   if (typeof document === "undefined") return null;
   return createPortal(<div dir="rtl" className="fixed inset-0 z-[90]">
@@ -104,12 +104,12 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
           <div className="text-[12px] text-[var(--muted)]">إجمالي الفواتير {sar(s.totals.invoiced)}{s.totals.refunds ? ` · مرتجعات ${sar(s.totals.refunds)}` : ""}{!isC && (s.totals.offsets || 0) > 0 ? ` · مقاصة ${sar(s.totals.offsets)}` : ""} · آخر فاتورة {s.last_invoice || "—"}{isC ? ` · آخر دفعة ${s.last_payment || "—"}` : ""}</div>
           {isC && s.rating && <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] px-3 py-2.5 text-[12px]">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${RATE_CLS[s.rating.label] || RATE_CLS["جديد"]}`}>عميل {s.rating.label}</span>
-            {s.rating.avg_days !== null ? <span className="text-[var(--muted)]">بيسدّد في <b className="text-[var(--ink)]">{s.rating.avg_days} يوم</b> في المتوسط · {s.rating.paid_invoices} فاتورة اتسددت</span> : <span className="text-[var(--muted)]">لسه ما سددش فواتير</span>}
+            {s.rating.avg_days !== null ? <span className="text-[var(--muted)]">يسدّد خلال <b className="text-[var(--ink)]">{s.rating.avg_days} يوم</b> في المتوسط · {s.rating.paid_invoices} فاتورة مسدَّدة</span> : <span className="text-[var(--muted)]">لم يسدّد أي فاتورة بعد</span>}
             {s.rating.suggested_credit !== null && <span className="text-[var(--muted)]">· حد ائتمان مقترح <b className="text-[var(--ink)]">{sar(s.rating.suggested_credit)}</b></span>}
           </div>}
           {isC && <FollowupPanel customer={name} />}
-          {(s.totals.credit_applied || 0) >= 1 && <div className="rounded-xl bg-emerald-50 p-2.5 text-[12px] text-emerald-900">اتخصم {sar(s.totals.credit_applied)} دفعات مسجّلة على العميل مش مربوطة بفواتير معيّنة في دفترة — الرصيد والمتأخر فوق بعد الخصم.</div>}
-          {Math.abs(s.totals.unallocated) >= 1 && <div className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-900">فيه {sar(Math.abs(s.totals.unallocated))} فرق بين الحركة والفواتير المفتوحة — غالباً دفعة {s.totals.unallocated < 0 ? "مقدمة أو " : ""}مش مربوطة بفاتورة في دفترة.</div>}
+          {(s.totals.credit_applied || 0) >= 1 && <div className="rounded-xl bg-emerald-50 p-2.5 text-[12px] text-emerald-900">خُصم {sar(s.totals.credit_applied)} من دفعات مسجّلة على العميل غير مرتبطة بفواتير محددة في دفترة — الرصيد والمتأخر أعلاه بعد الخصم.</div>}
+          {Math.abs(s.totals.unallocated) >= 1 && <div className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-900">يوجد فرق قدره {sar(Math.abs(s.totals.unallocated))} بين الحركة والفواتير المفتوحة — غالباً بسبب دفعة {s.totals.unallocated < 0 ? "مقدمة أو " : ""}غير مرتبطة بفاتورة في دفترة.</div>}
           <div className="flex flex-wrap gap-2">
             <a href={pdf} target="_blank" rel="noreferrer" className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">كشف حساب PDF {isC ? "للعميل" : "للمورد"}</a>
             {isC && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">انسخ رسالة تذكير</button>}
@@ -117,9 +117,9 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
           {s.open.length > 0 && <div><div className="mb-1.5 text-sm font-extrabold">الفواتير المفتوحة ({s.open.length})</div>
             <div className="space-y-1.5">{s.open.map(o => <a key={o.id} href={url(o.id)} target="_blank" rel="noreferrer" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-xs hover:bg-[var(--sky-light)]">
               <b dir="ltr" className="text-[var(--navy)]">{o.no}</b><span>فاتورة {o.date}</span><span>استحقاق {o.due}</span>
-              <span className={o.days_late ? "font-bold text-red-700" : "text-emerald-700"}>{o.days_late ? `متأخرة ${o.days_late} يوم` : "في الميعاد"}</span><b className="tabular-nums">{sar(o.unpaid)}</b></a>)}</div></div>}
+              <span className={o.days_late ? "font-bold text-red-700" : "text-emerald-700"}>{o.days_late ? `متأخرة ${o.days_late} يوم` : "في الموعد"}</span><b className="tabular-nums">{sar(o.unpaid)}</b></a>)}</div></div>}
           <div>
-            <div className="mb-1.5 flex items-center justify-between"><span className="text-sm font-extrabold">الحركة</span>{s.lines.length > 25 && <button type="button" onClick={() => setAll(!all)} className="text-xs font-bold text-[var(--navy)]">{all ? "آخر 25 بس" : `كل الحركة (${s.lines.length})`}</button>}</div>
+            <div className="mb-1.5 flex items-center justify-between"><span className="text-sm font-extrabold">الحركة</span>{s.lines.length > 25 && <button type="button" onClick={() => setAll(!all)} className="text-xs font-bold text-[var(--navy)]">{all ? "آخر 25 فقط" : `كل الحركة (${s.lines.length})`}</button>}</div>
             <div className="overflow-x-auto"><table className="w-full min-w-[440px] text-[12.5px]">
               <thead className="bg-[var(--sky-light)] text-[11px] text-[var(--muted)]"><tr><th className="p-2 text-right">التاريخ</th><th className="p-2 text-right">البيان</th><th className="p-2">مدين</th><th className="p-2">دائن</th><th className="p-2">الرصيد</th></tr></thead>
               <tbody className="divide-y divide-[var(--border)]">{lines.map((l, i) => { const up = l.debit, down = l.credit; return <tr key={i}>
@@ -128,9 +128,9 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
                 <td className="p-2 text-center tabular-nums">{up ? num(up, 2) : ""}</td>
                 <td className="p-2 text-center tabular-nums">{down ? num(down, 2) : ""}</td>
                 <td className="p-2 text-center font-extrabold tabular-nums">{num(l.balance, 2)}</td></tr>; })}
-                {!lines.length && <tr><td colSpan={5} className="p-4 text-center text-[var(--muted)]">مفيش حركة</td></tr>}</tbody></table></div>
+                {!lines.length && <tr><td colSpan={5} className="p-4 text-center text-[var(--muted)]">لا توجد حركة</td></tr>}</tbody></table></div>
             {isC && <ReconcilePanel customer={name} appBalance={s.totals.open} />}
-            {!isC && <div className="mt-1.5 text-[11px] text-[var(--muted)]">المدفوعات من دفترة. المقاصة المسوّاة تظهر للعلم فقط ولا تأثر على الرصيد — الخصم الفعلي يتم من إشعار دفترة.</div>}
+            {!isC && <div className="mt-1.5 text-[11px] text-[var(--muted)]">المدفوعات من دفترة. المقاصة المسوّاة تظهر للعلم فقط ولا تؤثر في الرصيد — ويتم الخصم الفعلي عبر إشعار دفترة.</div>}
           </div>
         </>}
       </div>
@@ -164,21 +164,21 @@ function ReconcilePanel({ customer, appBalance }: { customer: string; appBalance
           {row(`الفواتير (${r.invoices.n})`, sar(r.invoices.invoiced))}
           {row("مرتجعات على الفواتير", `− ${sar(r.invoices.refunds)}`)}
           {row(`الدفعات المستلمة (${r.payments.n})`, `− ${sar(r.payments.received)}`, "text-emerald-700")}
-          {row(`  منها مربوطة بفواتير (${r.payments.linked.n})`, sar(r.payments.linked.sum))}
-          {row(`  منها مش مربوطة (${r.payments.unlinked.n})`, sar(r.payments.unlinked.sum))}
-          {row("الرصيد حسب الحركة اللي وصلت", sar(r.balance), "text-[var(--navy)]")}
+          {row(`  منها مرتبطة بفواتير (${r.payments.linked.n})`, sar(r.payments.linked.sum))}
+          {row(`  منها غير مرتبطة (${r.payments.unlinked.n})`, sar(r.payments.unlinked.sum))}
+          {row("الرصيد حسب الحركة المستلمة", sar(r.balance), "text-[var(--navy)]")}
           {row("الرصيد المعروض في البرنامج", sar(appBalance))}
         </div>
         <label className="flex flex-wrap items-center gap-2"><span className="text-[var(--muted)]">رصيد نهاية المدة في كشف دفترة:</span>
           <input value={dft} onChange={e => setDft(e.target.value)} inputMode="decimal" dir="ltr" placeholder="مثلاً 57641.25" className="w-32 rounded-lg border border-[var(--border)] px-2 py-1.5" /></label>
         {diff !== null && (Math.abs(diff) < 1
           ? <div className="rounded-xl bg-emerald-50 p-2 text-emerald-900">✓ مطابق لدفترة.</div>
-          : <div className="rounded-xl bg-amber-50 p-2 text-amber-900">الفرق {sar(Math.abs(diff))} — البرنامج {diff > 0 ? "أعلى" : "أقل"} من دفترة. {diff > 0 ? "غالباً مرتجع/إشعار دائن أو دفعة ما وصلتش." : "غالباً فاتورة ما وصلتش أو دفعة محسوبة زيادة."}</div>)}
+          : <div className="rounded-xl bg-amber-50 p-2 text-amber-900">الفرق {sar(Math.abs(diff))} — البرنامج {diff > 0 ? "أعلى" : "أقل"} من دفترة. {diff > 0 ? "غالباً بسبب مرتجع/إشعار دائن أو دفعة لم تصل." : "غالباً بسبب فاتورة لم تصل أو دفعة محسوبة بالزيادة."}</div>)}
         {r.hints.map((h, i) => <div key={i} className="rounded-xl bg-amber-50 p-2 text-amber-900">{h}</div>)}
-        {r.other_docs.length > 0 && <div><div className="mb-1 font-bold">مستندات تانية من دفترة للعميل</div>
+        {r.other_docs.length > 0 && <div><div className="mb-1 font-bold">مستندات أخرى للعميل من دفترة</div>
           {r.other_docs.map(o => <div key={o.id} className="flex justify-between gap-2 py-0.5"><span dir="ltr">{o.no || o.id}</span><span>{o.date || "—"}</span><span>نوع {o.type}{o.draft ? " · مسودة" : ""}</span><b className="tabular-nums">{sar(o.total)}</b></div>)}</div>}
-        {r.sync?.payments && <div className="text-[11px] text-[var(--muted)]">آخر مزامنة {r.sync.at?.slice(0, 16).replace("T", " ")}: {r.sync.payments.total} دفعة في دفترة كلها ({r.sync.payments.unlinked.n} مش مربوطة بفواتير) · الحالات: {Object.entries(r.sync.payments.by_status).map(([k, v]) => `${k}: ${v.n}`).join("، ")}</div>}
-        <a href={`/api/admin/daftra/debug?name=${encodeURIComponent(customer)}`} className="inline-block rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">نزّل بيانات العميل الخام من دفترة</a>
+        {r.sync?.payments && <div className="text-[11px] text-[var(--muted)]">آخر مزامنة {r.sync.at?.slice(0, 16).replace("T", " ")}: {r.sync.payments.total} دفعة في دفترة إجمالاً ({r.sync.payments.unlinked.n} غير مرتبطة بفواتير) · الحالات: {Object.entries(r.sync.payments.by_status).map(([k, v]) => `${k}: ${v.n}`).join("، ")}</div>}
+        <a href={`/api/admin/daftra/debug?name=${encodeURIComponent(customer)}`} className="inline-block rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">تنزيل بيانات العميل الخام من دفترة</a>
       </>}
     </div>}
   </div>;
@@ -192,7 +192,7 @@ function FollowupPanel({ customer }: { customer: string }) {
   const load = useCallback(() => fetch(`/api/admin/finance/followups?customer=${encodeURIComponent(customer)}`, { cache: "no-store" }).then(r => r.json()).then(j => setList(j.followups || [])).catch(() => setList([])), [customer]);
   useEffect(() => { void load(); }, [load]);
   async function add() {
-    if (!note.trim() && !pdate) { toast("اكتب ملاحظة أو حدّد وعد بالدفع", "error"); return; }
+    if (!note.trim() && !pdate) { toast("اكتب ملاحظة أو حدّد موعداً للدفع", "error"); return; }
     setBusy(true);
     const r = await fetch("/api/admin/finance/followups", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ customer, note, promise_date: pdate || null, promise_amount: pamt || null }) });
     setBusy(false);
@@ -204,9 +204,9 @@ function FollowupPanel({ customer }: { customer: string }) {
   return <div className="rounded-2xl border border-[var(--border)] p-3">
     <div className="mb-2 text-sm font-extrabold">متابعة التحصيل</div>
     <div className="space-y-2">
-      <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="كلمته وقال إيه؟ (اختياري)" className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-[13px]" />
+      <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="نتيجة التواصل مع العميل (اختياري)" className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-[13px]" />
       <div className="flex flex-wrap items-center gap-2 text-[12px]">
-        <span className="text-[var(--muted)]">وعد يدفع:</span>
+        <span className="text-[var(--muted)]">وعد بالدفع:</span>
         <input type="date" value={pdate} onChange={e => setPdate(e.target.value)} className="rounded-lg border border-[var(--border)] px-2 py-1.5" />
         <input value={pamt} onChange={e => setPamt(e.target.value)} inputMode="decimal" dir="ltr" placeholder="المبلغ (اختياري)" className="w-28 rounded-lg border border-[var(--border)] px-2 py-1.5" />
         <button type="button" disabled={busy} onClick={() => void add()} className="mr-auto rounded-full bg-[var(--navy)] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-60">إضافة</button>
@@ -216,15 +216,15 @@ function FollowupPanel({ customer }: { customer: string }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           {f.promise_date && <div className={`font-bold ${f.status === "open" && f.promise_date < today ? "text-red-700" : f.status === "kept" ? "text-emerald-700" : f.status === "broken" ? "text-red-700" : "text-[var(--navy)]"}`}>
-            وعد يدفع {f.promise_amount ? `${sar(f.promise_amount)} ` : ""}يوم {f.promise_date}{f.status === "kept" ? " ✓ التزم" : f.status === "broken" ? " ✗ ما دفعش" : f.promise_date < today ? " — فات الميعاد" : ""}</div>}
+            وعد بالدفع {f.promise_amount ? `${sar(f.promise_amount)} ` : ""}في {f.promise_date}{f.status === "kept" ? " ✓ التزم" : f.status === "broken" ? " ✗ لم يدفع" : f.promise_date < today ? " — فات الموعد" : ""}</div>}
           {f.note && <div className="text-[var(--ink)]">{f.note}</div>}
           <div className="text-[11px] text-[var(--muted)]">{f.created_at.slice(0, 10)}</div>
         </div>
-        <button type="button" onClick={() => void del(f.id)} aria-label="مسح" className="shrink-0 text-[var(--muted)] hover:text-red-600">✕</button>
+        <button type="button" onClick={() => void del(f.id)} aria-label="حذف" className="shrink-0 text-[var(--muted)] hover:text-red-600">✕</button>
       </div>
       {f.promise_date && f.status === "open" && <div className="mt-1.5 flex gap-1.5">
         <button type="button" onClick={() => void mark(f.id, "kept")} className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">دفع ✓</button>
-        <button type="button" onClick={() => void mark(f.id, "broken")} className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700">ما دفعش ✗</button>
+        <button type="button" onClick={() => void mark(f.id, "broken")} className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700">لم يدفع ✗</button>
       </div>}
     </div>)}</div>}
   </div>;

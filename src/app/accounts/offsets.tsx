@@ -38,9 +38,9 @@ export function Offsets({ open }: { open: (kind: "supplier", name: string) => vo
     toast(ok, "success"); await load(); return true;
   }
   async function del(id: number) {
-    if (!confirm("تمسح الأوردر ده؟")) return;
+    if (!confirm("هل تريد حذف هذا الطلب؟")) return;
     const r = await fetch(`/api/admin/finance/offsets/orders?id=${id}`, { method: "DELETE" });
-    if (r.ok) { toast("اتمسح", "success"); await load(); } else toast("تعذر المسح", "error");
+    if (r.ok) { toast("تم الحذف", "success"); await load(); } else toast("تعذر الحذف", "error");
   }
 
   if (!d) return <div className="h-64 animate-pulse rounded-[22px] bg-[var(--card)]" />;
@@ -48,38 +48,38 @@ export function Offsets({ open }: { open: (kind: "supplier", name: string) => vo
   return <div className={`space-y-4 transition-opacity ${busy ? "opacity-60" : ""}`}>
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex gap-1 rounded-xl bg-[var(--sky-light)] p-1">
-        <button type="button" onClick={() => setTab("orders")} className={seg(tab === "orders")}>الأوردرات والمتابعة</button>
+        <button type="button" onClick={() => setTab("orders")} className={seg(tab === "orders")}>الطلبات والمتابعة</button>
         <button type="button" onClick={() => setTab("prices")} className={seg(tab === "prices")}>الأسعار المتفق عليها</button>
       </div>
       <span className="mr-auto flex items-center gap-2">
         {tab === "orders" && <a href="/report/offsets" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]"><Icon name="file" size={14} />تقرير PDF</a>}
-        <button type="button" onClick={() => setForm("new")} className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="pen" size={14} />أوردر جديد</button>
+        <button type="button" onClick={() => setForm("new")} className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="pen" size={14} />طلب جديد</button>
       </span>
     </div>
 
     {tab === "prices" ? <Prices d={d} reload={load} toast={toast} />
       : <>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Tile label="مطلوب لنا من الموردين" value={sar(d.totals.open)} sub="فروق أسعار لسه ما اتخصمتش" tone={d.totals.open > 0 ? undefined : undefined} />
-          <Tile label="لسه ما حصّلوش من العميل" value={sar(d.totals.printed)} sub="أوردرات اتطبعت بس" />
-          <Tile label="حصّلوا — في انتظار المقاصة" value={sar(d.totals.collected)} tone={d.totals.collected > 0 ? "warn" : undefined} sub="المورد قبض وينفع نطالبه" />
-          <Tile label="اتخصم الشهر ده" value={sar(d.totals.settled_month)} tone="good" sub={d.totals.short > 0 ? <span className="text-red-700">فيه {sar(d.totals.short)} خصم ناقص</span> : "مقاصات تمت"} />
+          <Tile label="مستحق لنا لدى الموردين" value={sar(d.totals.open)} sub="فروق أسعار لم تُخصم بعد" tone={d.totals.open > 0 ? undefined : undefined} />
+          <Tile label="لم تُحصَّل من العميل بعد" value={sar(d.totals.printed)} sub="طلبات طُبعت فقط" />
+          <Tile label="حُصِّلت — في انتظار المقاصة" value={sar(d.totals.collected)} tone={d.totals.collected > 0 ? "warn" : undefined} sub="قبض المورد ويمكن مطالبته" />
+          <Tile label="خُصم هذا الشهر" value={sar(d.totals.settled_month)} tone="good" sub={d.totals.short > 0 ? <span className="text-red-700">خصم ناقص بقيمة {sar(d.totals.short)}</span> : "مقاصات تمت"} />
         </div>
 
         {d.totals.late > 0 && <div className="rounded-2xl bg-amber-50 px-4 py-3 text-[13px] font-bold text-amber-900 ring-1 ring-amber-200">
-          ⏰ {d.totals.late} أوردر عدّى عليه أكتر من 30 يوم من غير مقاصة بإجمالي {sar(d.totals.late_amount)} — طالب الموردين بيها.</div>}
+          ⏰ {d.totals.late} طلب مضى عليه أكثر من 30 يوماً دون مقاصة بإجمالي {sar(d.totals.late_amount)} — طالِب الموردين بها.</div>}
 
         {/* a card per supplier with its full amount — tap it to see the amount per customer */}
-        {!d.suppliers.length ? <div className="rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--muted)]">مفيش مبالغ مفتوحة على الموردين دلوقتي. اضغط «أوردر جديد» عشان تسجّل.</div>
+        {!d.suppliers.length ? <div className="rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--muted)]">لا توجد مبالغ مفتوحة على الموردين حالياً. اضغط «طلب جديد» للتسجيل.</div>
           : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{d.suppliers.map(s => <button key={s.supplier} type="button" onClick={() => setDrill({ supplier: s.supplier, client: null })}
             className="rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-4 text-right transition hover:-translate-y-0.5 hover:border-[var(--sky-border)] hover:shadow-lg">
             <div className="flex items-start justify-between gap-2"><b className="min-w-0 truncate text-[15px] text-[var(--ink)]">{s.supplier}</b>
               {s.late > 0 && <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-800">⏰ {s.late} متأخر</span>}</div>
             <div className="mt-1.5 text-[24px] font-extrabold tabular-nums text-[var(--navy)]">{sar(s.open)}</div>
-            <div className="mt-0.5 text-[11.5px] text-[var(--muted)]">مطلوب مقاصته · {s.orders} أوردر{s.collected > 0 ? ` · ${sar(s.collected)} حصّلها وينتظر` : ""}</div>
+            <div className="mt-0.5 text-[11.5px] text-[var(--muted)]">مطلوب مقاصته · {s.orders} طلب{s.collected > 0 ? ` · ${sar(s.collected)} حصّلها المورد بانتظار المقاصة` : ""}</div>
             <div className="mt-2 text-[11.5px] font-bold text-[var(--navy)]">المبلغ على كل عميل ‹</div>
           </button>)}</div>}
-        <div className="text-[11px] text-[var(--muted)]">المقاصة بتتسجل في دفترة، فرصيد المورد في «الموردين» بيكون اتخصم منه الفرق لوحده. البرنامج هنا بيتابع الأوردرات لحد ما المقاصة تتم بس.</div>
+        <div className="text-[11px] text-[var(--muted)]">تُسجَّل المقاصة في دفترة، فيُخصم الفرق تلقائياً من رصيد المورد في «الموردين». ويقتصر دور البرنامج هنا على متابعة الطلبات حتى إتمام المقاصة.</div>
       </>}
 
     {form && <OrderForm order={form} d={d} onClose={() => setForm(null)} reload={load} toast={toast} />}
@@ -120,15 +120,15 @@ function Drill({ d, supplier, client, onPick, onBack, onClose, move, del, edit, 
         {!client ? <>
           {/* the amount per customer — tap a customer to see its invoices */}
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[12px] text-[var(--muted)]">المبلغ على كل عميل — اضغط العميل تشوف فواتيره</span>
-            <button type="button" onClick={() => { navigator.clipboard?.writeText(offsetMessage(supplier, d.rows)).then(() => toast("اتنسخت رسالة واتساب", "success")).catch(() => toast("تعذر النسخ", "error")); }} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[11px] font-bold text-[var(--navy)]">رسالة واتساب للمورد</button>
+            <span className="text-[12px] text-[var(--muted)]">المبلغ على كل عميل — اضغط على العميل لعرض فواتيره</span>
+            <button type="button" onClick={() => { navigator.clipboard?.writeText(offsetMessage(supplier, d.rows)).then(() => toast("تم نسخ رسالة واتساب", "success")).catch(() => toast("تعذر النسخ", "error")); }} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[11px] font-bold text-[var(--navy)]">رسالة واتساب للمورد</button>
           </div>
           <div className="space-y-2">{clients.map(c => <button key={c.client} type="button" onClick={() => onPick(c.client)}
             className="flex w-full items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-right transition hover:bg-[var(--sky-light)]">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${c.late > 0 ? "bg-amber-500" : c.open > 0 ? "bg-[var(--sky)]" : "bg-emerald-500"}`} />
             <span className="min-w-0 flex-1"><b className="block truncate text-[14px] text-[var(--ink)]">{c.client}</b>
-              <span className="text-[11.5px] text-[var(--muted)]">{c.orders} أوردر{c.late > 0 ? ` · ⏰ ${c.late} متأخر` : ""}</span></span>
-            <b className="shrink-0 tabular-nums text-[16px] text-[var(--navy)]">{c.open ? sar(c.open) : <span className="text-emerald-700 text-[13px]">اتعملت مقاصة</span>}</b>
+              <span className="text-[11.5px] text-[var(--muted)]">{c.orders} طلب{c.late > 0 ? ` · ⏰ ${c.late} متأخر` : ""}</span></span>
+            <b className="shrink-0 tabular-nums text-[16px] text-[var(--navy)]">{c.open ? sar(c.open) : <span className="text-emerald-700 text-[13px]">تمت المقاصة</span>}</b>
             <span className="shrink-0 text-[var(--muted)]">‹</span>
           </button>)}</div>
         </> : <>
@@ -136,7 +136,7 @@ function Drill({ d, supplier, client, onPick, onBack, onClose, move, del, edit, 
           <div className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)]">{orders.map(r => <OrderRow key={r.id} r={r} today={d.today}
             on={openRow === r.id} toggle={() => setOpenRow(openRow === r.id ? null : r.id)}
             move={move} del={del} edit={() => edit(r as unknown as OffsetOrder)} openSup={openSup}
-            msg={() => { navigator.clipboard?.writeText(offsetMessage(supplier, d.rows)).then(() => toast("اتنسخت رسالة واتساب", "success")).catch(() => toast("تعذر النسخ", "error")); }} />)}</div>
+            msg={() => { navigator.clipboard?.writeText(offsetMessage(supplier, d.rows)).then(() => toast("تم نسخ رسالة واتساب", "success")).catch(() => toast("تعذر النسخ", "error")); }} />)}</div>
         </>}
       </div>
     </div>
@@ -168,18 +168,18 @@ function OrderRow({ r, today, on, toggle, move, del, edit, openSup, msg }: {
           <span className="text-left tabular-nums text-[var(--muted)]">{k(it.client_price)}</span><span className="text-left tabular-nums text-[var(--muted)]">{k(it.my_price)}</span>
           <b className="text-left tabular-nums">{k(lineAmount(it))}</b></div>)}
       </div>
-      {r.status === "settled" && <div className="mt-2 text-[12px] text-[var(--muted)]">اتخصم {sar(r.settled_amount)} بتاريخ {r.settled_at}{r.short > 0 ? <span className="font-bold text-red-700"> · باقي {sar(r.short)} ما اتخصمش</span> : ""}</div>}
+      {r.status === "settled" && <div className="mt-2 text-[12px] text-[var(--muted)]">خُصم {sar(r.settled_amount)} بتاريخ {r.settled_at}{r.short > 0 ? <span className="font-bold text-red-700"> · متبقٍّ {sar(r.short)} لم يُخصم</span> : ""}</div>}
       {r.note && <div className="mt-1 text-[12px] text-[var(--muted)]">📝 {r.note}</div>}
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {r.status === "printed" && <Act onClick={() => { const date = prompt("تاريخ تحصيل المورد من العميل (YYYY-MM-DD):", today); if (date) void move(r.id, { action: "collect", date }, "اتسجل إن المورد حصّل"); }}>المورد حصّل</Act>}
-        {r.status === "collected" && <Act onClick={() => void move(r.id, { action: "uncollect" }, "رجع لاتطبع")}>تراجع</Act>}
-        {r.status !== "settled" && <Act primary onClick={() => { const date = prompt("تاريخ المقاصة (YYYY-MM-DD):", today); if (!date) return; const amount = prompt(`المبلغ اللي اتخصم فعلاً (المحسوب ${k(r.amount)}):`, String(Math.round(r.amount))); if (amount !== null) void move(r.id, { action: "settle", date, amount }, "اتسجلت المقاصة"); }}>سجّل المقاصة</Act>}
-        {r.status === "settled" && <Act onClick={() => void move(r.id, { action: "unsettle" }, "اتفتحت المقاصة")}>افتح المقاصة</Act>}
-        {r.short > 0 && <Act onClick={() => void move(r.id, { action: "close_short" }, "اتقفل الفرق")}>اقفل الفرق الناقص</Act>}
+        {r.status === "printed" && <Act onClick={() => { const date = prompt("تاريخ تحصيل المورد من العميل (YYYY-MM-DD):", today); if (date) void move(r.id, { action: "collect", date }, "تم تسجيل تحصيل المورد"); }}>المورد حصّل</Act>}
+        {r.status === "collected" && <Act onClick={() => void move(r.id, { action: "uncollect" }, "أُعيد إلى حالة «طُبع»")}>تراجع</Act>}
+        {r.status !== "settled" && <Act primary onClick={() => { const date = prompt("تاريخ المقاصة (YYYY-MM-DD):", today); if (!date) return; const amount = prompt(`المبلغ المخصوم فعلياً (المحسوب ${k(r.amount)}):`, String(Math.round(r.amount))); if (amount !== null) void move(r.id, { action: "settle", date, amount }, "تم تسجيل المقاصة"); }}>سجّل المقاصة</Act>}
+        {r.status === "settled" && <Act onClick={() => void move(r.id, { action: "unsettle" }, "أُعيد فتح المقاصة")}>إعادة فتح المقاصة</Act>}
+        {r.short > 0 && <Act onClick={() => void move(r.id, { action: "close_short" }, "تم إقفال الفرق")}>إقفال الفرق الناقص</Act>}
         <Act onClick={msg}>رسالة واتساب</Act>
         <Act onClick={openSup}>كشف حساب المورد</Act>
         {r.status !== "settled" && <Act onClick={edit}>تعديل</Act>}
-        <Act danger onClick={() => del(r.id)}>مسح</Act>
+        <Act danger onClick={() => del(r.id)}>حذف</Act>
       </div>
     </div>}
   </div>;
@@ -216,19 +216,19 @@ function OrderForm({ order, d, onClose, reload, toast }: { order: OffsetOrder | 
     const r = await fetch("/api/admin/finance/offsets/orders", { method: isNew ? "POST" : "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(isNew ? body : { id: o!.id, ...body }) });
     const j = await r.json().catch(() => null); setSaving(false);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
-    toast(isNew ? "اتسجل الأوردر" : "اتعدّل", "success"); await reload(); onClose();
+    toast(isNew ? "تم تسجيل الطلب" : "تم التعديل", "success"); await reload(); onClose();
   }
 
   return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-[#0b1d20]/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
     <div dir="rtl" onClick={e => e.stopPropagation()} className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-[var(--card)] sm:rounded-3xl">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
-        <b className="text-[15px]">{isNew ? "أوردر مقاصة جديد" : "تعديل الأوردر"}</b>
+        <b className="text-[15px]">{isNew ? "طلب مقاصة جديد" : "تعديل الطلب"}</b>
         <button type="button" onClick={onClose} aria-label="إغلاق" className="grid h-8 w-8 place-items-center rounded-full text-lg hover:bg-[var(--sky-light)]">✕</button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="المورد"><input list="off-sup" value={supplier} onChange={e => setSupplier(e.target.value)} className={inp} placeholder="اسم المورد" /></Field>
-          <Field label="العميل"><input list="off-cli" value={client} onChange={e => setClient(e.target.value)} className={inp} placeholder="اكتب أي اسم — مش لازم يكون في دفترة" /></Field>
+          <Field label="العميل"><input list="off-cli" value={client} onChange={e => setClient(e.target.value)} className={inp} placeholder="أي اسم — لا يُشترط وجوده في دفترة" /></Field>
           <Field label="تاريخ الطباعة"><input type="date" value={date} onChange={e => setDate(e.target.value)} className={inp} /></Field>
           <Field label="رقم فاتورة المورد (اختياري)"><input value={ref} onChange={e => setRef(e.target.value)} className={inp} placeholder="للرجوع إليها" /></Field>
         </div>
@@ -247,7 +247,7 @@ function OrderForm({ order, d, onClose, reload, toast }: { order: OffsetOrder | 
             <input type="number" step="any" min="0" value={it.client_price || ""} onChange={e => setIt(i, { client_price: Number(e.target.value) })} className={inp} />
             <input type="number" step="any" min="0" value={it.my_price || ""} onChange={e => setIt(i, { my_price: Number(e.target.value) })} className={inp} />
             <b className="tabular-nums text-[13px] text-[var(--navy)]">{k(lineAmount(it))}</b>
-            <button type="button" onClick={() => setItems(xs => xs.length > 1 ? xs.filter((_, j) => j !== i) : xs)} aria-label="شيل" className="text-[var(--muted)] hover:text-red-600">✕</button>
+            <button type="button" onClick={() => setItems(xs => xs.length > 1 ? xs.filter((_, j) => j !== i) : xs)} aria-label="إزالة" className="text-[var(--muted)] hover:text-red-600">✕</button>
           </div>)}
         </div>
         <button type="button" onClick={() => setItems(xs => [...xs, { item: "", product_id: null, qty: 1, client_price: 0, my_price: 0 }])} className="mt-2 rounded-full border border-dashed border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">+ صنف</button>
@@ -272,14 +272,14 @@ function Prices({ d, reload, toast }: { d: Data; reload: () => Promise<void>; to
     const r = await fetch("/api/admin/finance/offsets/prices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ supplier, client, item, client_price: cp, my_price: mp }) });
     const j = await r.json().catch(() => null); setSaving(false);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
-    toast("اتسجل السعر", "success"); setItem(""); setCp(""); setMp(""); await reload();
+    toast("تم تسجيل السعر", "success"); setItem(""); setCp(""); setMp(""); await reload();
   }
-  async function del(id: number) { const r = await fetch(`/api/admin/finance/offsets/prices?id=${id}`, { method: "DELETE" }); if (r.ok) { toast("اتمسح", "success"); await reload(); } }
+  async function del(id: number) { const r = await fetch(`/api/admin/finance/offsets/prices?id=${id}`, { method: "DELETE" }); if (r.ok) { toast("تم الحذف", "success"); await reload(); } }
   const diff = (Number(cp) || 0) - (Number(mp) || 0);
   return <div className="space-y-4">
     <div className="rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
-      <b className="text-[14px]">سجّل سعر متفق عليه</b>
-      <p className="mb-3 mt-0.5 text-[12px] text-[var(--muted)]">سيبّ العميل فاضي لو السعر واحد لكل العملاء عند المورد ده. السعر بيظهر لوحده لما تكتب الصنف في الأوردر.</p>
+      <b className="text-[14px]">تسجيل سعر متفق عليه</b>
+      <p className="mb-3 mt-0.5 text-[12px] text-[var(--muted)]">اترك حقل العميل فارغاً إذا كان السعر موحّداً لجميع العملاء لدى هذا المورد. يظهر السعر تلقائياً عند كتابة الصنف في الطلب.</p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
         <input list="off-sup" value={supplier} onChange={e => setSupplier(e.target.value)} className={inp} placeholder="المورد" />
         <input list="off-cli" value={client} onChange={e => setClient(e.target.value)} className={inp} placeholder="العميل (أو الكل)" />
@@ -296,14 +296,14 @@ function Prices({ d, reload, toast }: { d: Data; reload: () => Promise<void>; to
       <datalist id="off-prod">{d.products.map(p => <option key={p.id} value={p.name} />)}</datalist>
     </div>
     <div className="overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--card)]">
-      {!d.prices.length ? <div className="p-8 text-center text-sm text-[var(--muted)]">لسه مفيش أسعار متفق عليها</div>
+      {!d.prices.length ? <div className="p-8 text-center text-sm text-[var(--muted)]">لا توجد أسعار متفق عليها بعد</div>
         : <div className="-mx-0 overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
           <thead className="bg-[var(--sky-light)] text-[11px] text-[var(--muted)]"><tr><th className="p-2.5 text-right">المورد</th><th className="p-2.5 text-right">العميل</th><th className="p-2.5 text-right">الصنف</th><th className="p-2.5 text-left">سعر العميل</th><th className="p-2.5 text-left">سعري</th><th className="p-2.5 text-left">الفرق</th><th /></tr></thead>
           <tbody className="divide-y divide-[var(--border)]">{d.prices.map(p => <tr key={p.id}>
             <td className="p-2.5 font-bold">{p.supplier}</td><td className="p-2.5 text-[var(--muted)]">{p.client || "الكل"}</td><td className="p-2.5">{p.item}</td>
             <td className="p-2.5 text-left tabular-nums text-[var(--muted)]">{k(p.client_price)}</td><td className="p-2.5 text-left tabular-nums text-[var(--muted)]">{k(p.my_price)}</td>
             <td className="p-2.5 text-left font-bold tabular-nums text-[var(--navy)]">{k(p.client_price - p.my_price)}</td>
-            <td className="p-2.5 text-left"><button type="button" onClick={() => void del(p.id)} aria-label="مسح" className="text-[var(--muted)] hover:text-red-600">✕</button></td></tr>)}</tbody>
+            <td className="p-2.5 text-left"><button type="button" onClick={() => void del(p.id)} aria-label="حذف" className="text-[var(--muted)] hover:text-red-600">✕</button></td></tr>)}</tbody>
         </table></div>}
     </div>
   </div>;

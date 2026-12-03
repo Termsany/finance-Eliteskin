@@ -40,7 +40,7 @@ function ForecastChart({ rows, opening, safetyLine }: { rows: F["rows"]; opening
         داخل <b className="text-emerald-700">{sar(rows[h].in_ar + rows[h].in_new)}</b>{" "}
         خارج <b className="text-red-700">{sar(rows[h].out_ap + rows[h].out_fixed + rows[h].out_var + rows[h].out_vat + rows[h].out_cogs_new)}</b>{" "}
         الرصيد <b className={rows[h].balance < 0 ? "text-red-700" : "text-[var(--navy)]"}>{sar(rows[h].balance)}</b>
-      </span> : "اضغط على أي أسبوع لتفاصيله"}
+      </span> : "اضغط على أي أسبوع لعرض تفاصيله"}
     </div>
     <div className="relative" style={{ height: 200 }}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
@@ -79,9 +79,9 @@ function ForecastChart({ rows, opening, safetyLine }: { rows: F["rows"]; opening
     </div>
     <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] text-[var(--muted)]">
       <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-4 rounded" style={{ background: "var(--navy)" }} />الرصيد المتوقع</span>
-      <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: C.green }} />فلوس داخلة</span>
-      <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: C.red }} />فلوس خارجة</span>
-      <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-4 rounded opacity-50" style={{ background: C.red }} />حد الأمان (شهر مصاريف)</span>
+      <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: C.green }} />تدفقات داخلة</span>
+      <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: C.red }} />تدفقات خارجة</span>
+      <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-4 rounded opacity-50" style={{ background: C.red }} />حد الأمان (مصروفات شهر)</span>
     </div>
   </div>;
 }
@@ -89,7 +89,7 @@ function ForecastChart({ rows, opening, safetyLine }: { rows: F["rows"]; opening
 /* ─── Forecast accuracy chart ─── */
 function AccuracyTab({ log }: { log: BalLog[] }) {
   if (!log.length) return <div className="rounded-2xl border border-[var(--border)] bg-white p-8 text-center text-sm text-[var(--muted)]">
-    لسه مفيش بيانات كافية — حدّث رصيدك كل أسبوع والبرنامج هيقارن التوقع بالفعلي تلقائي.
+    لا توجد بيانات كافية بعد — حدّث رصيدك أسبوعياً وسيقارن البرنامج التوقع بالفعلي تلقائياً.
   </div>;
   const sorted = [...log].sort((a, b) => a.week_start.localeCompare(b.week_start));
   const withForecast = sorted.filter(r => r.forecast !== null);
@@ -99,7 +99,7 @@ function AccuracyTab({ log }: { log: BalLog[] }) {
   return <div className="space-y-4">
     {accuracy !== null && <div className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-white p-4">
       <div className={`text-3xl font-extrabold ${accuracy >= 80 ? "text-emerald-700" : accuracy >= 60 ? "text-amber-700" : "text-red-700"}`}>{accuracy}%</div>
-      <div><div className="text-sm font-bold text-[var(--navy)]">دقة التوقع</div><div className="text-xs text-[var(--muted)]">متوسط الفرق بين التوقع والفعلي آخر {withForecast.length} أسبوع</div></div>
+      <div><div className="text-sm font-bold text-[var(--navy)]">دقة التوقع</div><div className="text-xs text-[var(--muted)]">متوسط الفرق بين التوقع والفعلي خلال آخر {withForecast.length} أسبوع</div></div>
     </div>}
     <Card title="سجل الرصيد الأسبوعي">
       <Table rows={sorted.map(r => ({ ...r, key: r.week_start }))} rowKey={r => r.key} cols={[
@@ -139,12 +139,12 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
   async function saveBal() {
     const r = await fetch("/api/admin/finance/cash", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cash_balance: Number(bal.replace(/,/g, "")) }) });
     const j = await r.json().catch(() => null);
-    if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("اتحفظ الرصيد", "success"); await load(); }
+    if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("تم حفظ الرصيد", "success"); await load(); }
   }
 
   async function saveSettings(key: string, value: unknown) {
     const r = await fetch("/api/admin/finance/cash", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ [key]: value }) });
-    if (r.ok) { toast("اتحفظ", "success"); await load(); } else toast("تعذر الحفظ", "error");
+    if (r.ok) { toast("تم الحفظ", "success"); await load(); } else toast("تعذر الحفظ", "error");
   }
 
   const sc = SCENARIOS[scenario];
@@ -176,10 +176,10 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
   // Decision banner
   const lowestWeek = f.lowest.week >= 0 ? f.rows[f.lowest.week] : null;
   const bannerText = neg !== null
-    ? `السيولة هتخلص في ${dm(f.rows[neg].from)} — الرصيد هينزل لـ ${short(f.lowest.balance)} ر.س. حصّل المتأخر وأجّل اللي تقدر.`
+    ? `ستنفد السيولة في ${dm(f.rows[neg].from)} — سينخفض الرصيد إلى ${short(f.lowest.balance)} ر.س. حصّل المتأخرات وأجّل ما يمكن تأجيله.`
     : f.lowest.balance < f.safety_line && lowestWeek
-      ? `السيولة مغطية لكن هتنزل تحت حد الأمان في ${dm(lowestWeek.from)} — الرصيد ${short(f.lowest.balance)} ر.س مقابل حد أمان ${short(f.safety_line)} ر.س.`
-      : `السيولة مريحة — أقل رصيد متوقع ${short(f.lowest.balance)} ر.س في ${lowestWeek ? dm(lowestWeek.from) : "—"}، وعندك ${f.days_of_cash ?? "—"} يوم فلوس.`;
+      ? `السيولة كافية لكنها ستنخفض دون حد الأمان في ${dm(lowestWeek.from)} — الرصيد ${short(f.lowest.balance)} ر.س مقابل حد أمان ${short(f.safety_line)} ر.س.`
+      : `السيولة مريحة — أقل رصيد متوقع ${short(f.lowest.balance)} ر.س في ${lowestWeek ? dm(lowestWeek.from) : "—"}، ولديك سيولة تكفي ${f.days_of_cash ?? "—"} يوم.`;
 
   const bannerColor = neg !== null ? "border-red-200 bg-red-50 text-red-900"
     : f.lowest.balance < f.safety_line ? "border-amber-200 bg-amber-50 text-amber-900"
@@ -190,14 +190,14 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
   return <div className="space-y-4">
     {/* ── Balance ── */}
     {d.daftra_balance ? (
-      <Card title="رصيد البنك والخزنة (من دفترة)" hint="الأرصدة بتتحدث مع كل مزامنة تلقائية من دفترة.">
+      <Card title="رصيد البنك والخزينة (من دفترة)" hint="تُحدَّث الأرصدة مع كل مزامنة تلقائية من دفترة.">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="rounded-xl bg-emerald-50 p-3 text-center ring-1 ring-emerald-200">
             <div className="text-[11px] text-emerald-800">البنك</div>
             <div className="text-lg font-bold text-emerald-900">{sar(d.daftra_balance.bank)}</div>
           </div>
           <div className="rounded-xl bg-blue-50 p-3 text-center ring-1 ring-blue-200">
-            <div className="text-[11px] text-blue-800">الخزنة</div>
+            <div className="text-[11px] text-blue-800">الخزينة</div>
             <div className="text-lg font-bold text-blue-900">{sar(d.daftra_balance.treasury)}</div>
           </div>
           <div className="col-span-2 rounded-xl bg-[var(--bg)] p-3 text-center ring-1 ring-[var(--border)] sm:col-span-1">
@@ -214,13 +214,13 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
         <a href="/api/admin/finance/daftra-diag" target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] text-[var(--muted)] hover:underline">تشخيص: عرض بيانات الحسابات الخام من دفترة</a>
       </Card>
     ) : (
-      <Card title="رصيدك النهارده (بنك + خزنة)" hint="دفترة مش بتبعت أرصدة البنك — اكتب رصيدك الفعلي النهارده وأنا أحسب منه السيولة. لو دفترة بعتت أرصدة الحسابات (1201/1202) هتظهر تلقائي.">
+      <Card title="رصيدك اليوم (بنك + خزينة)" hint="لا ترسل دفترة أرصدة البنك — أدخل رصيدك الفعلي اليوم ليُحتسب منه وضع السيولة. وإذا أرسلت دفترة أرصدة الحسابات (1201/1202) فستظهر تلقائياً.">
         <div className="flex flex-wrap items-end gap-2">
           <label className="min-w-48 flex-1"><span className="text-xs text-[var(--muted)]">الرصيد بالريال</span><input value={bal} onChange={e => setBal(e.target.value)} inputMode="decimal" placeholder="مثلاً 250000" dir="ltr" className="mt-1 w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-bold" /></label>
-          <button type="button" onClick={() => void saveBal()} disabled={!bal || Number(bal.replace(/,/g, "")) === d.cash_balance} className="rounded-xl bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">احفظ الرصيد</button>
-          <span className="text-[11px] text-[var(--muted)]">{d.cash_as_of ? `آخر تحديث ${d.cash_as_of}` : "لسه ما اتسجلش رصيد — الحساب دلوقتي بيبدأ من صفر"}</span>
+          <button type="button" onClick={() => void saveBal()} disabled={!bal || Number(bal.replace(/,/g, "")) === d.cash_balance} className="rounded-xl bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">حفظ الرصيد</button>
+          <span className="text-[11px] text-[var(--muted)]">{d.cash_as_of ? `آخر تحديث ${d.cash_as_of}` : "لم يُسجَّل رصيد بعد — يبدأ الحساب حالياً من الصفر"}</span>
         </div>
-        {stale && <p className="mt-2 rounded-xl bg-amber-50 p-2 text-[11.5px] text-amber-900 ring-1 ring-amber-200">الرصيد ده عمره أكتر من أسبوع — حدّثه عشان التوقع يبقى دقيق.</p>}
+        {stale && <p className="mt-2 rounded-xl bg-amber-50 p-2 text-[11.5px] text-amber-900 ring-1 ring-amber-200">مضى على هذا الرصيد أكثر من أسبوع — حدّثه ليكون التوقع دقيقاً.</p>}
       </Card>
     )}
 
@@ -228,16 +228,16 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
     <div className={`flex items-start gap-3 rounded-2xl border p-4 text-[13px] leading-6 ${bannerColor}`}>
       <span className={bannerIconColor}><Icon name={bannerIcon} size={20} /></span>
       <div className="font-bold">{bannerText}
-        {neg !== null && <span className="ml-1 text-[12px] font-normal">(<button type="button" onClick={() => go("ar")} className="font-bold underline">ليا عند العملاء</button>)</span>}
+        {neg !== null && <span className="ml-1 text-[12px] font-normal">(<button type="button" onClick={() => go("ar")} className="font-bold underline">المستحقات لدى العملاء</button>)</span>}
       </div>
     </div>
 
     {/* ── 4 KPIs ── */}
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Kpi label="رصيدك النهارده" value={short(f.opening) + " ر.س"} icon="wallet" color={C.teal} />
-      <Kpi label="الفلوس الحرة" value={short(f.free_cash) + " ر.س"} icon="time" color={f.free_cash < 0 ? C.red : C.green} hint={`الرصيد بعد حجز الضريبة (${short(d.vat_period)} ر.س) + احتياطي شهر مصاريف (${short(f.safety_line)} ر.س). اللي فاضل ده ممكن تصرفه أو تستثمره.`} tone={f.free_cash < 0 ? "bad" : "good"} />
+      <Kpi label="رصيدك اليوم" value={short(f.opening) + " ر.س"} icon="wallet" color={C.teal} />
+      <Kpi label="السيولة الحرة" value={short(f.free_cash) + " ر.س"} icon="time" color={f.free_cash < 0 ? C.red : C.green} hint={`الرصيد بعد حجز الضريبة (${short(d.vat_period)} ر.س) + احتياطي مصروفات شهر (${short(f.safety_line)} ر.س). يمكنك إنفاق المتبقي أو استثماره.`} tone={f.free_cash < 0 ? "bad" : "good"} />
       <Kpi label="أقل رصيد متوقع" value={short(f.lowest.balance) + " ر.س"} sub={lowestWeek ? `في ${dm(lowestWeek.from)}` : undefined} icon="flag" color={f.lowest.balance < 0 ? C.red : f.lowest.balance < f.safety_line ? C.amber : C.green} tone={f.lowest.balance < 0 ? "bad" : f.lowest.balance < f.safety_line ? "bad" : "good"} />
-      <Kpi label="كام يوم الفلوس تكفي" value={f.days_of_cash !== null ? `${f.days_of_cash} يوم` : "—"} icon="trophy" color={f.days_of_cash !== null && f.days_of_cash < 30 ? C.red : f.days_of_cash !== null && f.days_of_cash < 60 ? C.amber : C.green} tone={f.days_of_cash !== null && f.days_of_cash < 30 ? "bad" : undefined} hint="كام يوم رصيدك الحالي يقدر يغطي المصاريف المتوقعة لو مفيش أي فلوس داخلة." />
+      <Kpi label="أيام كفاية السيولة" value={f.days_of_cash !== null ? `${f.days_of_cash} يوم` : "—"} icon="trophy" color={f.days_of_cash !== null && f.days_of_cash < 30 ? C.red : f.days_of_cash !== null && f.days_of_cash < 60 ? C.amber : C.green} tone={f.days_of_cash !== null && f.days_of_cash < 30 ? "bad" : undefined} hint="عدد الأيام التي يغطي فيها رصيدك الحالي المصروفات المتوقعة إذا لم ترد أي مبالغ." />
     </div>
 
     {/* ── Sub-tabs ── */}
@@ -251,7 +251,7 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
       <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[var(--sky-light)] p-3">
         <label className="flex cursor-pointer items-center gap-2 text-xs font-bold">
           <input type="checkbox" checked={inc} onChange={e => setInc(e.target.checked)} className="accent-[var(--sky)]" />
-          ضيف مبيعات جديدة{inc && <Hint text={`من الأسبوع الخامس: ${sar(a.new_weekly)} تحصيل + ${sar(a.cogs_weekly)} تكلفة بضاعة = صافي ${sar(a.new_weekly - a.cogs_weekly)} في الأسبوع.`} />}
+          إضافة مبيعات جديدة{inc && <Hint text={`من الأسبوع الخامس: ${sar(a.new_weekly)} تحصيل + ${sar(a.cogs_weekly)} تكلفة بضاعة = صافي ${sar(a.new_weekly - a.cogs_weekly)} في الأسبوع.`} />}
         </label>
         <label className="flex items-center gap-2 text-xs font-bold text-[var(--muted)]">
           نسبة التحصيل
@@ -272,7 +272,7 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
       </div>
 
       {/* ── Chart ── */}
-      <Card title="الرصيد أسبوع بأسبوع">
+      <Card title="الرصيد أسبوعاً بأسبوع">
         <ForecastChart rows={f.rows} opening={f.opening} safetyLine={f.safety_line} />
       </Card>
 
@@ -283,8 +283,8 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
             <th className="p-2 text-right font-bold">الأسبوع</th>
             <th className="p-2 text-center">تحصيل</th>
             {inc && <th className="p-2 text-center">مبيعات جديدة</th>}
-            <th className="p-2 text-center">موردين</th>
-            <th className="p-2 text-center">مصاريف</th>
+            <th className="p-2 text-center">الموردون</th>
+            <th className="p-2 text-center">مصروفات</th>
             {a.vat_total > 0 && <th className="p-2 text-center">ضريبة</th>}
             {inc && <th className="p-2 text-center">تكلفة بضاعة</th>}
             <th className="p-2 text-center">الصافي</th>
@@ -317,11 +317,11 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
 
       {/* ── Smart decisions: who to call, who to defer ── */}
       {(f.calls.length > 0 || f.deferrals.length > 0) && <div className="grid gap-4 lg:grid-cols-2">
-        {f.calls.length > 0 && <Card title="مين أكلّم الأسبوع ده" hint="العملاء المتأخرين مرتبين بالمبلغ واحتمال الدفع. اضغط على أي عميل لفتح رسالة واتساب.">
+        {f.calls.length > 0 && <Card title="من يجب التواصل معه هذا الأسبوع" hint="العملاء المتأخرون مرتّبون حسب المبلغ واحتمال السداد. اضغط على أي عميل لفتح رسالة واتساب.">
           <ul className="space-y-2">{f.calls.map((c, i) => <li key={i} className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg)] p-3">
             <div className="min-w-0">
               <div className="truncate text-sm font-bold" dir="auto">{c.name}</div>
-              <div className="text-[11px] text-[var(--muted)]">متأخر {c.days_late} يوم{c.avg_days !== null ? ` · عادته ${c.avg_days} يوم` : ""}</div>
+              <div className="text-[11px] text-[var(--muted)]">متأخر {c.days_late} يوم{c.avg_days !== null ? ` · متوسط سداده ${c.avg_days} يوم` : ""}</div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <b className="text-sm text-red-700">{short(c.unpaid)} ر.س</b>
@@ -329,7 +329,7 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
             </div>
           </li>)}</ul>
         </Card>}
-        {f.deferrals.length > 0 && <Card title="مين أقدر أأجّله" hint="الموردين المتأخرين اللي لو أجّلت دفعتهم 4 أسابيع هيفرق معاك في السيولة.">
+        {f.deferrals.length > 0 && <Card title="من يمكن تأجيل الدفع له" hint="الموردون المتأخرون الذين يُحدث تأجيل دفعاتهم 4 أسابيع فرقاً في السيولة.">
           <ul className="space-y-2">{f.deferrals.map((s, i) => <li key={i} className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg)] p-3">
             <div className="min-w-0">
               <div className="truncate text-sm font-bold" dir="auto">{s.name}</div>
@@ -337,7 +337,7 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
             </div>
             <div className="text-left">
               <b className="text-sm text-[var(--navy)]">{short(s.unpaid)} ر.س</b>
-              <div className="text-[10px] text-emerald-700">لو أجّلت 4 أسابيع → +{short(s.saving_if_defer_4w)} سيولة</div>
+              <div className="text-[10px] text-emerald-700">عند التأجيل 4 أسابيع → +{short(s.saving_if_defer_4w)} سيولة</div>
             </div>
           </li>)}</ul>
         </Card>}
@@ -349,17 +349,17 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
           {f.dso !== null && <div className="rounded-xl bg-[var(--bg)] p-3 text-center">
             <div className="text-[11px] font-bold text-[var(--muted)]">متوسط أيام التحصيل (DSO)</div>
             <div className={`mt-1 text-2xl font-extrabold ${f.dso > 60 ? "text-red-700" : f.dso > 45 ? "text-amber-700" : "text-emerald-700"}`}>{f.dso} يوم</div>
-            <div className="mt-0.5 text-[10px] text-[var(--muted)]">{f.dso <= 45 ? "ممتاز — أقل من 45 يوم" : f.dso <= 60 ? "مقبول — حاول تنزله تحت 45" : "عالي — محتاج تحصّل أسرع"}</div>
+            <div className="mt-0.5 text-[10px] text-[var(--muted)]">{f.dso <= 45 ? "ممتاز — أقل من 45 يوماً" : f.dso <= 60 ? "مقبول — حاول خفضه إلى أقل من 45" : "مرتفع — يلزم تسريع التحصيل"}</div>
           </div>}
           {f.dpo !== null && <div className="rounded-xl bg-[var(--bg)] p-3 text-center">
             <div className="text-[11px] font-bold text-[var(--muted)]">متوسط أيام الدفع للموردين (DPO)</div>
             <div className="mt-1 text-2xl font-extrabold text-[var(--navy)]">{f.dpo} يوم</div>
-            <div className="mt-0.5 text-[10px] text-[var(--muted)]">كل ما يزيد، الفلوس تفضل عندك أطول</div>
+            <div className="mt-0.5 text-[10px] text-[var(--muted)]">كلما زاد، بقيت السيولة لديك مدة أطول</div>
           </div>}
           {f.ccc !== null && <div className="rounded-xl bg-[var(--bg)] p-3 text-center">
-            <div className="text-[11px] font-bold text-[var(--muted)]">دورة النقدية (CCC)<Hint text="الفلوس محبوسة كام يوم من ساعة ما تدفع للمورد لحد ما تحصّل من العميل. كل ما يقل أحسن." /></div>
+            <div className="text-[11px] font-bold text-[var(--muted)]">دورة النقدية (CCC)<Hint text="عدد الأيام التي تظل فيها السيولة محتجزة منذ الدفع للمورد حتى التحصيل من العميل. كلما قلّ كان أفضل." /></div>
             <div className={`mt-1 text-2xl font-extrabold ${f.ccc > 30 ? "text-red-700" : f.ccc > 15 ? "text-amber-700" : "text-emerald-700"}`}>{f.ccc} يوم</div>
-            <div className="mt-0.5 text-[10px] text-[var(--muted)]">{f.ccc <= 0 ? "ممتاز — الموردين بيموّلوا الدورة" : f.ccc <= 15 ? "كويس" : "عالي — حصّل أسرع أو أجّل الدفع"}</div>
+            <div className="mt-0.5 text-[10px] text-[var(--muted)]">{f.ccc <= 0 ? "ممتاز — الموردون يموّلون الدورة" : f.ccc <= 15 ? "جيد" : "مرتفع — سرّع التحصيل أو أجّل الدفع"}</div>
           </div>}
         </div>
       </Card>}
@@ -367,12 +367,12 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
       {/* ── Assumptions ── */}
       <Card title="الافتراضات">
         <ul className="grid gap-2 text-[12px] leading-6 text-[var(--ink-soft)] sm:grid-cols-2">
-          <li>• نسبة التحصيل <b>{a.collect_pct}%</b> من كل فاتورة، والتوقيت حسب عادة كل عميل في الدفع.</li>
-          <li>• المصاريف الثابتة {sar(a.fixed_monthly)} في الشهر يوم 27 ({a.fixed_source === "list" ? "من قائمتك" : "متوسط من دفترة"}).</li>
-          {a.variable_monthly > 0 && <li>• مصاريف متغيرة {sar(a.variable_monthly)} في الشهر موزعة أسبوعياً.</li>}
-          {a.vat_total > 0 && <li>• الضريبة <b>{sar(a.vat_total)}</b> محسوبة كفلوس خارجة ({a.vat_filing === "quarterly" ? "ربع سنوية" : "شهرية"}).</li>}
+          <li>• نسبة التحصيل <b>{a.collect_pct}%</b> من كل فاتورة، والتوقيت حسب نمط سداد كل عميل.</li>
+          <li>• المصروفات الثابتة {sar(a.fixed_monthly)} شهرياً في يوم 27 ({a.fixed_source === "list" ? "من قائمتك" : "متوسط من دفترة"}).</li>
+          {a.variable_monthly > 0 && <li>• مصروفات متغيرة {sar(a.variable_monthly)} شهرياً موزعة أسبوعياً.</li>}
+          {a.vat_total > 0 && <li>• الضريبة <b>{sar(a.vat_total)}</b> محسوبة ضمن التدفقات الخارجة ({a.vat_filing === "quarterly" ? "ربع سنوية" : "شهرية"}).</li>}
           {a.include_new && <li>• مبيعات جديدة من الأسبوع الخامس: تحصيل {sar(a.new_weekly)} − تكلفة بضاعة {sar(a.cogs_weekly)} = صافي {sar(a.new_weekly - a.cogs_weekly)} أسبوعياً.</li>}
-          {a.offsets_applied > 0 && <li>• المقاصة: اتخصم <b>{sar(a.offsets_applied)}</b> من المدفوع للموردين.</li>}
+          {a.offsets_applied > 0 && <li>• المقاصة: خُصم <b>{sar(a.offsets_applied)}</b> من المدفوع للموردين.</li>}
         </ul>
       </Card>
     </>}
