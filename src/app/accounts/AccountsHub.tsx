@@ -16,20 +16,21 @@ import { StatementsTab } from "./statements";
 import { Collections } from "./collections";
 import { Offsets } from "./offsets";
 import { SamplesTab } from "./samples";
+import { DealsTab } from "./deals";
 
 export type AccData = FinData & { attention?: Attention[] };
 /** Old tab names ("ar", "ap", "pricing") still work so restored links keep opening the right place. */
-export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
+export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "deals" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
 export type Open = (kind: PartyKind, name: string, id?: number | null) => void;
 const ALIAS: Partial<Record<Tab, Tab>> = { ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
 const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["collections", "التحصيل", "time"], ["clients", "العملاء", "doctors"], ["suppliers", "الموردون", "send"], ["offsets", "مقاصة الموردين", "repeat"], ["expenses", "المصروفات", "wallet"],
-  ["pnl", "الأرباح والخسائر", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["cash", "السيولة", "time"], ["samples", "العينات والدعاية", "samples"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
+  ["pnl", "الأرباح والخسائر", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["cash", "السيولة", "time"], ["samples", "العينات والدعاية", "samples"], ["deals", "اتفاقيات العيادات", "signature"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
 const EXCEL: Partial<Record<Tab, string>> = { summary: "summary", clients: "ar", suppliers: "ap", expenses: "pnl", pnl: "pnl", vat: "summary", products: "pricing" };
 const SUB: Partial<Record<Tab, string>> = { summary: "نظرة سريعة على أموال الشركة — من دفترة", collections: "المطلوب تحصيله أو دفعه هذا الشهر: المتأخر وما يحين موعده",
   clients: "مستحقاتك لدى العملاء وكشف حساب كل عميل", suppliers: "المستحق عليك للموردين وكشف حساب كل مورد", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "مصروفات دفترة ومصروفات البرنامج",
   pnl: "قائمة الدخل شهراً بشهر", statements: "قائمة الدخل والمركز المالي والتدفقات النقدية وميزان المراجعة — من دفتر الأستاذ في دفترة", vat: "ضريبة القيمة المضافة شهراً بشهر", cash: "التدفقات النقدية الداخلة والخارجة خلال الأسابيع الـ 13 القادمة",
-  samples: "متابعة عينات المندوبين ومصروفات الدعاية", products: "الأسعار والتكلفة والمخزون", audit: "فحوصات تلقائية على قيود دفترة" };
-const NO_RANGE: Partial<Record<Tab, boolean>> = { collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true };
+  samples: "متابعة عينات المندوبين ومصروفات الدعاية", deals: "الحوافز المقدَّمة للعيادات والتزامها الشرائي شهراً بشهر من فواتيرها في دفترة", products: "الأسعار والتكلفة والمخزون", audit: "فحوصات تلقائية على قيود دفترة" };
+const NO_RANGE: Partial<Record<Tab, boolean>> = { collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true, deals: true };
 
 const tz = "Asia/Riyadh";
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
@@ -128,6 +129,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
         {tab === "vat" && <Vat d={d} />}
         {tab === "cash" && <CashTab go={go} />}
         {tab === "samples" && <SamplesTab />}
+        {tab === "deals" && <DealsTab />}
         {tab === "products" && <Products d={d} reload={load} subdomain={subdomain} x={x} />}
         {tab === "statements" && <StatementsTab range={range} />}
         {tab === "audit" && <AuditTab range={range} subdomain={subdomain} go={go} />}

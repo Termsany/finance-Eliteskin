@@ -8,6 +8,7 @@ export const NAV: NavItem[] = [
   { href: "/?tab=collections", tab: "collections", label: "التحصيل", icon: "time", group: "primary", section: "التحصيل والمبيعات", mobile: true },
   { href: "/?tab=clients", tab: "clients", label: "العملاء", icon: "doctors", group: "primary", section: "التحصيل والمبيعات", mobile: true },
   { href: "/?tab=samples", tab: "samples", label: "العينات والدعاية", icon: "samples", group: "primary", section: "التحصيل والمبيعات" },
+  { href: "/?tab=deals", tab: "deals", label: "اتفاقيات العيادات", icon: "signature", group: "primary", section: "التحصيل والمبيعات" },
   // ── الموردين ──
   { href: "/?tab=suppliers", tab: "suppliers", label: "الموردون", icon: "send", group: "primary", section: "الموردون" },
   { href: "/?tab=offsets", tab: "offsets", label: "مقاصة الموردين", icon: "repeat", group: "primary", section: "الموردون" },
