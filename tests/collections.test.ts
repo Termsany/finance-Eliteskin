@@ -62,3 +62,29 @@ describe("month by month", () => {
     expect(addMonths("2026-11", 2)).toBe("2027-01");
   });
 });
+
+describe("customers by Daftra id + overdue ages", () => {
+  const doc = (o: Partial<OpenDoc>): OpenDoc => ({ id: 1, no: "1", date: "2026-01-01", party: "عيادة النور", party_id: 1, unpaid: 100, due: "2026-11-01", ...o });
+  const docs = [doc({ id: 1, party_id: 1, due: "2026-11-20", unpaid: 100 }), doc({ id: 2, party_id: 2, due: "2026-10-15", unpaid: 200 }),
+    doc({ id: 3, party_id: 2, due: "2026-07-01", unpaid: 50 }), doc({ id: 4, party: "عيادة النور الجديدة", party_id: 1, due: "2026-12-20", unpaid: 70 })];
+  const m = monthlyPlan(docs, "2026-12-03", "2026-12");
+  it("keeps two customers sharing a name apart, and one customer whole under two names", () => {
+    expect(m.parties).toHaveLength(2);
+    const one = m.parties.find(p => p.party_id === 1)!, two = m.parties.find(p => p.party_id === 2)!;
+    expect([one.total, two.total]).toEqual([170, 250]);
+    expect(two.dup).toBe(false);
+    expect(m.buckets[0].parties).toBe(2);
+  });
+  it("flags a shared name", () => {
+    const x = monthlyPlan([doc({ id: 1, party_id: 1 }), doc({ id: 2, party_id: 2 })], "2026-12-03", "2026-12");
+    expect(x.parties.map(p => p.dup)).toEqual([true, true]);
+  });
+  it("splits the overdue money by how late it is", () => {
+    expect(m.totals.age).toEqual({ d30: 100, d60: 200, d90: 0, over: 50 });
+    expect(m.parties.find(p => p.party_id === 2)!.age).toEqual({ d30: 0, d60: 200, d90: 0, over: 50 });
+    expect(m.totals.age.d30 + m.totals.age.d60 + m.totals.age.d90 + m.totals.age.over).toBe(m.totals.overdue);
+  });
+  it("collectionPlan groups by id too", () => {
+    expect(collectionPlan(docs, "2026-12", "2026-12-03").groups).toHaveLength(2);
+  });
+});

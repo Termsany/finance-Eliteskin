@@ -20,13 +20,13 @@ const method = (v: string) => METHOD.find(([re]) => re.test(v))?.[1] || v.replac
 export default async function StatementReport({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await getCurrentUser(); if (!u || u.role !== "admin" || u.manager) redirect("/login");
   const sp = await searchParams;
-  const kind = sp.kind === "supplier" ? "supplier" : "client", name = (sp.name || "").trim().slice(0, 300);
-  if (!name) redirect("/?tab=collections");
+  const kind = sp.kind === "supplier" ? "supplier" : "client", id = /^\d{1,15}$/.test(sp.id || "") ? Number(sp.id) : null;
+  if (!(sp.name || "").trim() && !id) redirect("/?tab=collections");
   const today = riyadhToday();
   const from = DAY.test(sp.from || "") ? sp.from! : "", to = DAY.test(sp.to || "") && sp.to! < today ? sp.to! : "";
-  const [s, co, cityRow] = await Promise.all([loadStatement(kind, name), getCompany(),
-    kind === "client" ? query<{ city: string }>("SELECT client_city city FROM daftra_invoices WHERE client_name=$1 AND client_city<>'' ORDER BY invoice_date DESC LIMIT 1", [name]).catch(() => ({ rows: [] as Array<{ city: string }> })) : Promise.resolve({ rows: [] as Array<{ city: string }> })]);
-  const isC = kind === "client", p = statementPeriod(s.lines, from, to), asOf = to || today;
+  const [s, co, cityRow] = await Promise.all([loadStatement(kind, (sp.name || "").trim().slice(0, 300), id), getCompany(),
+    kind === "client" ? query<{ city: string }>(`SELECT client_city city FROM daftra_invoices WHERE ${id ? "client_id" : "client_name"}=$1 AND client_city<>'' ORDER BY invoice_date DESC LIMIT 1`, [id ?? (sp.name || "").trim()]).catch(() => ({ rows: [] as Array<{ city: string }> })) : Promise.resolve({ rows: [] as Array<{ city: string }> })]);
+  const name = s.name, isC = kind === "client", p = statementPeriod(s.lines, from, to), asOf = to || today;
   const noOf = new Map(s.lines.filter(l => l.kind === "invoice" && l.doc_id).map(l => [l.doc_id!, l.ref]));
   const text = (l: StLine) => l.kind === "invoice" ? (isC ? "فاتورة مبيعات" : "فاتورة مشتريات")
     : l.kind === "refund" ? (l.doc_id ? `مرتجع ${isC ? "مبيعات" : "مشتريات"}` : "إشعار دائن — مرتجع")
@@ -37,7 +37,7 @@ export default async function StatementReport({ searchParams }: { searchParams: 
   const coName = co.name || "Elite Skin";
   const closing = p.closing, owes = closing > 0.005, inCredit = closing < -0.005;
   const closeLabel = isC ? (inCredit ? "رصيد دائن لصالحكم" : "الرصيد المستحق عليكم") : (inCredit ? "رصيد مدين لصالحنا" : "الرصيد المستحق لكم");
-  const q = (o: Record<string, string>) => `/report/statement?${new URLSearchParams({ kind, name, ...o })}`;
+  const q = (o: Record<string, string>) => `/report/statement?${new URLSearchParams({ kind, name, ...(id ? { id: String(id) } : {}), ...o })}`;
   const y = today.slice(0, 4), quick: Array<[string, string]> = [["كل الحركة", q({})], [`سنة ${y}`, q({ from: `${y}-01-01` })], ["آخر 3 شهور", q({ from: addDays(today, -90) })], ["آخر 6 شهور", q({ from: addDays(today, -180) })]];
   const missing = !co.vat || !co.iban;
   const gap = Math.abs(s.totals.unallocated) >= 1;
@@ -75,7 +75,7 @@ export default async function StatementReport({ searchParams }: { searchParams: 
     <form className="opt no-print" method="get" action="/report/statement">
       <b style={{ color: C.navy }}>الفترة:</b>
       {quick.map(([l, h]) => <a key={l} href={h}>{l}</a>)}
-      <input type="hidden" name="kind" value={kind} /><input type="hidden" name="name" value={name} />
+      <input type="hidden" name="kind" value={kind} /><input type="hidden" name="name" value={name} />{id && <input type="hidden" name="id" value={id} />}
       <label>من <input type="date" name="from" defaultValue={from} /></label>
       <label>إلى <input type="date" name="to" defaultValue={to} max={today} /></label>
       <button type="submit" style={{ background: C.navy, color: "#fff", borderColor: C.navy }}>اعرض</button>

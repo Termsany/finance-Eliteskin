@@ -22,7 +22,7 @@ import { SamplesTab } from "./samples";
 export type AccData = FinData & { attention?: Attention[] };
 /** Old tab names ("ar", "ap", "pricing") still work so restored links keep opening the right place. */
 export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
-export type Open = (kind: PartyKind, name: string) => void;
+export type Open = (kind: PartyKind, name: string, id?: number | null) => void;
 const ALIAS: Partial<Record<Tab, Tab>> = { ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
 const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["collections", "التحصيل", "time"], ["clients", "العملاء", "doctors"], ["suppliers", "الموردين", "send"], ["offsets", "مقاصة الموردين", "repeat"], ["expenses", "المصروفات", "wallet"],
   ["pnl", "الأرباح والخسائر", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["cash", "السيولة", "time"], ["samples", "العينات والدعاية", "samples"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
@@ -52,7 +52,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
   const [d, setD] = useState<AccData | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [party, setParty] = useState<{ kind: PartyKind; name: string } | null>(null);
+  const [party, setParty] = useState<{ kind: PartyKind; name: string; id?: number | null } | null>(null);
   const [editStart, setEditStart] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false); const [asked, setAsked] = useState<{ q: string; n: number } | null>(null);
   const askAi = (q: string) => { setAiOpen(true); setAsked(a => ({ q, n: (a?.n || 0) + 1 })); };
@@ -70,7 +70,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
   useEffect(() => { if (!d?.sync?.running) return; const t = setTimeout(() => void load(), 6000); return () => clearTimeout(t); }, [d, load]);
   // the menu (sidebar / bottom bar) and in-page links both move between sections through ?tab=
   const go = useCallback((t: Tab) => { const x = ALIAS[t] || t; router.push(x === "summary" ? "/" : `/?tab=${x}`, { scroll: false }); window.scrollTo({ top: 0, behavior: "smooth" }); }, [router]);
-  const open: Open = (kind, name) => setParty({ kind, name });
+  const open: Open = (kind, name, id) => setParty({ kind, name, id });
   const pickMonth = (m: string) => { setPreset(-1); setRange([`${m}-01`, lastDay(m)]); };
 
   async function sync() {
@@ -149,7 +149,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
         <div className="min-h-0 flex-1 overflow-y-auto p-3"><AiAdvisor d={d} range={range} reload={load} chips={CHIPS} ask={asked} /></div>
       </aside>
     </div>, document.body)}
-    {party && <StatementDrawer kind={party.kind} name={party.name} subdomain={subdomain} onClose={() => setParty(null)} />}
+    {party && <StatementDrawer kind={party.kind} name={party.name} id={party.id} subdomain={subdomain} onClose={() => setParty(null)} />}
   </div>;
 }
 

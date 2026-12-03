@@ -40,8 +40,8 @@ export function Parties({ d, kind, open, x }: { d: AccData; kind: PartyKind; ope
     </Card>
 
     <Card title={`${isC ? "العملاء" : "الموردين"}${bk ? ` — ${AGE.find(a => a[0] === bk)?.[1]}` : ""} · اضغط على أي اسم يفتح كشف الحساب`} right={bk && <button type="button" onClick={() => setBk(null)} className="text-xs font-bold text-[var(--navy)]">إلغاء الفلتر</button>}>
-      <Table rows={rows} rowKey={r => r.name} search={r => r.name} initialSort={["unpaid", -1]} empty={isC ? "مفيش مستحقات عند العملاء 🎉" : "مفيش مستحقات للموردين"} cols={[
-        { key: "name", label: isC ? "العميل" : "المورد", className: "max-w-72 truncate text-right font-bold", render: r => <button type="button" onClick={e => { e.stopPropagation(); open(kind, r.name); }} className="max-w-72 truncate text-right font-bold text-[var(--navy)] hover:underline">{r.name}</button> },
+      <Table rows={rows} rowKey={r => r.id != null ? `id:${r.id}` : r.name} search={r => r.name} initialSort={["unpaid", -1]} empty={isC ? "مفيش مستحقات عند العملاء 🎉" : "مفيش مستحقات للموردين"} cols={[
+        { key: "name", label: isC ? "العميل" : "المورد", className: "max-w-72 truncate text-right font-bold", render: r => <button type="button" onClick={e => { e.stopPropagation(); open(kind, r.name, r.id); }} className="max-w-72 truncate text-right font-bold text-[var(--navy)] hover:underline">{r.name}</button> },
         { key: "unpaid", label: "الرصيد", render: r => <b className="tabular-nums">{sar(r.unpaid)}</b> },
         { key: "overdue", label: "متأخر", render: r => r.overdue ? <span className="font-bold text-red-700">{sar(r.overdue)}</span> : "—" },
         { key: "oldestDue", label: "أقدم تأخير", render: r => r.oldestDue > 0 ? <span className={r.oldestDue > 60 ? "font-bold text-red-700" : "text-amber-700"}>{r.oldestDue} يوم</span> : <span className="text-emerald-700">في الميعاد</span> },
@@ -70,13 +70,14 @@ type Followup = { id: number; customer: string; note: string; promise_date: stri
 const RATE_CLS: Record<string, string> = { "ممتاز": "bg-emerald-50 text-emerald-700", "جيد": "bg-sky-50 text-sky-700", "متأخر": "bg-amber-50 text-amber-800", "متعثر": "bg-red-50 text-red-700", "جديد": "bg-slate-100 text-slate-600" };
 
 /** Account statement in a side drawer: running balance, open invoices, and a ready reminder message. */
-export function StatementDrawer({ kind, name, subdomain, onClose }: { kind: PartyKind; name: string; subdomain: string; onClose: () => void }) {
+export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: { kind: PartyKind; name: string; id?: number | null; subdomain: string; onClose: () => void }) {
   const toast = useToast();
   const [s, setS] = useState<St | null>(null); const [err, setErr] = useState<string | null>(null); const [all, setAll] = useState(false);
   useEffect(() => {
     setS(null); setErr(null);
-    fetch(`/api/admin/finance/statement?kind=${kind}&name=${encodeURIComponent(name)}`, { cache: "no-store" }).then(async r => { const j = await r.json().catch(() => null); if (r.ok && j) setS(j); else setErr(j?.error || "تعذر تحميل كشف الحساب"); }).catch(() => setErr("تعذر تحميل كشف الحساب"));
-  }, [kind, name]);
+    fetch(`/api/admin/finance/statement?kind=${kind}&name=${encodeURIComponent(asked)}${id ? `&id=${id}` : ""}`, { cache: "no-store" }).then(async r => { const j = await r.json().catch(() => null); if (r.ok && j) setS(j); else setErr(j?.error || "تعذر تحميل كشف الحساب"); }).catch(() => setErr("تعذر تحميل كشف الحساب"));
+  }, [kind, asked, id]);
+  const name = s?.name || asked, pdf = `/report/statement?kind=${kind}&name=${encodeURIComponent(name)}${id ? `&id=${id}` : ""}`;
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; document.addEventListener("keydown", h); return () => document.removeEventListener("keydown", h); }, [onClose]);
   const url = (id: number) => `https://${subdomain}/owner/${kind === "client" ? "invoices" : "purchase_invoices"}/view/${id}`;
   const isC = kind === "client";
@@ -110,7 +111,7 @@ export function StatementDrawer({ kind, name, subdomain, onClose }: { kind: Part
           {(s.totals.credit_applied || 0) >= 1 && <div className="rounded-xl bg-emerald-50 p-2.5 text-[12px] text-emerald-900">اتخصم {sar(s.totals.credit_applied)} دفعات مسجّلة على العميل مش مربوطة بفواتير معيّنة في دفترة — الرصيد والمتأخر فوق بعد الخصم.</div>}
           {Math.abs(s.totals.unallocated) >= 1 && <div className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-900">فيه {sar(Math.abs(s.totals.unallocated))} فرق بين الحركة والفواتير المفتوحة — غالباً دفعة {s.totals.unallocated < 0 ? "مقدمة أو " : ""}مش مربوطة بفاتورة في دفترة.</div>}
           <div className="flex flex-wrap gap-2">
-            <a href={`/report/statement?kind=${kind}&name=${encodeURIComponent(name)}`} target="_blank" rel="noreferrer" className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">كشف حساب PDF {isC ? "للعميل" : "للمورد"}</a>
+            <a href={pdf} target="_blank" rel="noreferrer" className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">كشف حساب PDF {isC ? "للعميل" : "للمورد"}</a>
             {isC && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">انسخ رسالة تذكير</button>}
           </div>
           {s.open.length > 0 && <div><div className="mb-1.5 text-sm font-extrabold">الفواتير المفتوحة ({s.open.length})</div>
