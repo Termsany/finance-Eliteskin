@@ -9,8 +9,8 @@ export const NAV: NavItem[] = [
   { href: "/?tab=clients", tab: "clients", label: "العملاء", icon: "doctors", group: "primary", section: "التحصيل والمبيعات", mobile: true },
   { href: "/?tab=samples", tab: "samples", label: "العينات والدعاية", icon: "samples", group: "primary", section: "التحصيل والمبيعات" },
   // ── الموردين ──
-  { href: "/?tab=suppliers", tab: "suppliers", label: "الموردين", icon: "send", group: "primary", section: "الموردين" },
-  { href: "/?tab=offsets", tab: "offsets", label: "مقاصة الموردين", icon: "repeat", group: "primary", section: "الموردين" },
+  { href: "/?tab=suppliers", tab: "suppliers", label: "الموردون", icon: "send", group: "primary", section: "الموردون" },
+  { href: "/?tab=offsets", tab: "offsets", label: "مقاصة الموردين", icon: "repeat", group: "primary", section: "الموردون" },
   // ── الحسابات ──
   { href: "/?tab=expenses", tab: "expenses", label: "المصروفات", icon: "wallet", group: "primary", section: "الحسابات", mobile: true },
   { href: "/?tab=pnl", tab: "pnl", label: "الأرباح والخسائر", icon: "reports", group: "primary", section: "الحسابات" },

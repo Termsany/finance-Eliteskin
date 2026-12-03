@@ -16,8 +16,8 @@ export default async function Home() {
   return <Shell>
     {cfg ? <Suspense fallback={null}><AccountsHub subdomain={`${cfg.sub}.${cfg.domain}`} /></Suspense>
       : <div className="mx-auto max-w-xl rounded-3xl border border-[var(--border)] bg-[var(--card)] p-6 text-center">
-        <h1 className="text-xl font-extrabold">أهلاً بيك في المتابعة المالية</h1>
-        <p className="mt-2 text-sm text-[var(--muted)]">عشان الأرقام تظهر، اربط البرنامج بحسابك في دفترة. البرنامج بيقرأ من دفترة بس، ومش بيعدّل فيها حاجة.</p>
+        <h1 className="text-xl font-extrabold">مرحباً بك في المتابعة المالية</h1>
+        <p className="mt-2 text-sm text-[var(--muted)]">لعرض الأرقام، اربط البرنامج بحسابك في دفترة. يقرأ البرنامج من دفترة فقط، ولا يعدّل فيها أي شيء.</p>
         <a href="/settings" className="mt-4 inline-block rounded-full bg-[var(--navy)] px-5 py-2.5 text-sm font-bold text-white">اربط دفترة من الإعدادات</a>
       </div>}
   </Shell>;
