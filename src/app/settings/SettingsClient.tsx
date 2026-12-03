@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { AiSetup } from "../accounts/ai";
 
 const box = "rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-5";
 const inp = "w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm";
@@ -14,7 +13,6 @@ export default function SettingsClient() {
     <Daftra />
     <Books />
     <Company />
-    <div className={box}><div className="mb-3 text-sm font-extrabold">المستشار المالي (الذكاء الاصطناعي)</div><AiPanel /></div>
     <Briefing />
     <Password />
     <Backup />
@@ -118,11 +116,6 @@ function Company() {
     </div>
     <button type="button" disabled={busy} onClick={() => void save()} className={`mt-3 ${btn}`}>حفظ بيانات الشركة</button>
   </div>;
-}
-
-function AiPanel() {
-  const [k, setK] = useState(0);
-  return <AiSetup key={k} onSaved={() => setK(k + 1)} />;
 }
 
 type BLine = { label: string; value: string; tone?: string };

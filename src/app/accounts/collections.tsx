@@ -19,7 +19,7 @@ const short = (b: Bucket) => b.key === "later" ? b.label : b.label.split(" ")[0]
 const n = (x: number) => Math.round(x).toLocaleString("en-US");
 
 /** Month by month: the current month carries everything overdue (marked as such), later months only their own dues. */
-export function Collections({ subdomain, open, ask }: { today: string; subdomain: string; open: Open; ask: (q: string) => void }) {
+export function Collections({ subdomain, open }: { today: string; subdomain: string; open: Open }) {
   const toast = useToast();
   const [kind, setKind] = useState<Kind>("client");
   const [sel, setSel] = useState<string>("");
@@ -47,9 +47,6 @@ export function Collections({ subdomain, open, ask }: { today: string; subdomain
   const url = (id: number) => `https://${subdomain}/owner/${isC ? "invoices" : "purchase_invoices"}/view/${id}`;
   const report = d ? `/report/collections?kind=${kind}&sel=${d.sel}&invoices=${withInv ? 1 : 0}${all ? "&all=1" : ""}` : "#";
   async function copy(p: PartyLine) { try { await navigator.clipboard.writeText(reminderText({ party: p.party, total: p.total, overdue: p.overdue, rows: p.rows })); toast("اتنسخت رسالة التذكير — الصقها في واتساب", "success"); } catch { toast("تعذر النسخ", "error"); } }
-  const askPlan = () => d && ask(isC
-    ? `رتّب لي تحصيل ${d.label}: المطلوب فيه ${Math.round(d.totals.selected)} ريال من ${d.totals.parties_selected} عميل، منه ${Math.round(d.totals.selected_overdue)} متأخر. مين أكلمه الأول وأقول له إيه؟`
-    : `عندي ${Math.round(d.totals.selected)} ريال لازم أدفعها للموردين في ${d.label}، منها ${Math.round(d.totals.selected_overdue)} متأخر. رتّب لي الدفع حسب الأولوية والسيولة.`);
   const seg = (on: boolean) => `rounded-lg px-3 py-1.5 text-xs font-bold transition ${on ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`;
   const bar = (b: Bucket) => b.key === "later" ? "bg-slate-400" : b.key === d?.current ? "bg-amber-500" : "bg-[var(--sky)]";
   const isCur = d?.sel === d?.current;
@@ -62,7 +59,6 @@ export function Collections({ subdomain, open, ask }: { today: string; subdomain
         <button type="button" onClick={() => { setKind("supplier"); setOpenRow(null); setAge(null); }} className={seg(!isC)}>مطلوب أدفعه للموردين</button>
       </div>
       <span className="mr-auto flex flex-wrap items-center gap-2">
-        <button type="button" onClick={askPlan} disabled={!d} className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]"><Icon name="sparkle" size={14} />{isC ? "رتّب لي التحصيل" : "رتّب لي الدفع"}</button>
         <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)]"><input type="checkbox" checked={withInv} onChange={e => setWithInv(e.target.checked)} />الفواتير في التقرير</label>
         <a href={report} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="file" size={14} />تقرير PDF</a>
       </span>
