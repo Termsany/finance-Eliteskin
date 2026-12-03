@@ -7,11 +7,17 @@ import { riyadhToday } from "@/lib/finance";
 type Pay = { id: string; date: string; amount: number; invoice_id: string | null; method: string };
 const none = () => ({ rows: [] as never[] });
 
-/** One Daftra customer's or supplier's statement (all time): documents, payments, running balance, open documents. */
-export async function loadStatement(kind: "client" | "supplier", name: string) {
+/**
+ * One Daftra customer's or supplier's statement (all time): documents, payments, running balance, open documents.
+ * With `id` the customer is picked by their Daftra id (two customers sharing a name stay apart, a renamed one stays whole)
+ * and `name` becomes the name on their newest document; without it, by name as before.
+ */
+export async function loadStatement(kind: "client" | "supplier", name: string, id?: number | null) {
+  const byId = Number.isSafeInteger(id) && Number(id) > 0;
   const t = kind === "client" ? { table: "daftra_invoices", id: "client_id", name: "client_name" } : { table: "daftra_purchases", id: "supplier_id", name: "supplier_name" };
   const docs = (await query<{ id: string; no: string; date: string; due_days: number; party_id: string | null; status: number; total: number; paid: number; unpaid: number; refund: number }>(
-    `SELECT id, no, invoice_date::text date, due_days, ${t.id} party_id, payment_status status, total::float8, paid::float8, unpaid::float8, refund::float8 FROM ${t.table} WHERE ${t.name}=$1 ORDER BY invoice_date, id`, [name])).rows;
+    `SELECT id, no, invoice_date::text date, due_days, ${t.id} party_id, payment_status status, total::float8, paid::float8, unpaid::float8, refund::float8 FROM ${t.table} WHERE ${byId ? t.id : t.name}=$1 ORDER BY invoice_date, id`, [byId ? id : name])).rows;
+  if (byId && docs.length) name = (await query<{ n: string }>(`SELECT ${t.name} n FROM ${t.table} WHERE ${t.id}=$1 ORDER BY invoice_date DESC, id DESC LIMIT 1`, [id])).rows[0]?.n || name;
   const ids = [...new Set(docs.map(d => d.party_id).filter(Boolean))] as string[];
   let pays: Pay[] = [];
   if (kind === "client" && ids.length) {

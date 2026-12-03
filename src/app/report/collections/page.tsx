@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
 import { loadMonthly, SEL } from "@/lib/collections-data";
 import { query } from "@/lib/db";
-import type { Row } from "@/lib/collections";
+import { AGES, type Row } from "@/lib/collections";
 import PrintBar from "./PrintBar";
 
 export const dynamic = "force-dynamic";
@@ -67,15 +67,23 @@ export default async function CollectionsReport({ searchParams }: { searchParams
       <b style={{ fontSize: "12.5pt" }}>المبلغ على كل {who}</b>
       {!list.length ? <p style={{ textAlign: "center", color: C.muted, padding: 24 }}>مفيش مبالغ في {selName}.</p> :
         <table style={{ marginTop: 6 }}><thead><tr><th style={{ width: 26 }}>#</th><th>{who}</th><th className="n">{colSel}</th><th className="n">{isCur ? "منه متأخر" : "متأخر"}</th><th className="n">بعد كده</th><th className="n">إجمالي اللي عليه</th></tr></thead>
-          <tbody>{list.map((p, i) => <tr key={p.party}>
+          <tbody>{list.map((p, i) => <tr key={p.key}>
             <td style={{ color: C.muted }}>{i + 1}</td>
-            <td><b>{p.party}</b><div style={{ fontSize: "8.5pt", color: C.muted }}>{p.overdue ? `أقدم تأخير ${p.oldest} يوم` : p.next_due ? `أول استحقاق ${p.next_due}` : ""} · {p.rows.length} فاتورة</div></td>
+            <td><b>{p.party}</b>{p.dup && p.party_id ? <span dir="ltr" style={{ color: C.muted, fontSize: "8.5pt" }}> #{p.party_id}</span> : null}<div style={{ fontSize: "8.5pt", color: C.muted }}>{p.overdue ? `أقدم تأخير ${p.oldest} يوم` : p.next_due ? `أول استحقاق ${p.next_due}` : ""} · {p.rows.length} فاتورة</div></td>
             <td className="n" style={{ fontWeight: 800, color: C.navy, fontSize: "11.5pt" }}>{p.selected ? k(p.selected) : "—"}</td>
             <td className="n" style={{ color: p.overdue ? C.red : C.muted, fontWeight: p.overdue ? 700 : 400 }}>{p.overdue ? k(p.overdue) : "—"}</td>
             <td className="n" style={{ color: C.muted }}>{p.after ? k(p.after) : "—"}</td>
             <td className="n" style={{ fontWeight: 800 }}>{k(p.total)}</td></tr>)}</tbody>
           <tfoot><tr><td /><td>الإجمالي ({list.length} {isC ? "عميل" : "مورد"})</td><td className="n" style={{ color: C.navy }}>{k(sum(p => p.selected))}</td><td className="n" style={{ color: C.red }}>{k(sum(p => p.overdue))}</td><td className="n">{k(sum(p => p.after))}</td><td className="n">{k(sum(p => p.total))}</td></tr></tfoot>
         </table>}
+
+      {d.totals.overdue > 0 && <div style={{ marginTop: 16, breakInside: "avoid" }}>
+        <b style={{ fontSize: "11.5pt" }}>المتأخر حسب المدة</b>
+        <table style={{ marginTop: 6 }}><thead><tr>{AGES.map(([a, l]) => <th key={a} className="n">{l}</th>)}<th className="n">إجمالي المتأخر</th></tr></thead>
+          <tbody><tr>{AGES.map(([a], i) => <td key={a} className="n" style={{ fontWeight: 700, color: d.totals.age[a] && i >= 2 ? C.red : C.ink }}>{d.totals.age[a] ? k(d.totals.age[a]) : "—"}
+            {d.totals.age[a] > 0 && <div style={{ fontSize: "8pt", color: C.muted, fontWeight: 400 }}>{Math.round(d.totals.age[a] / d.totals.overdue * 100)}%</div>}</td>)}
+            <td className="n" style={{ fontWeight: 800, color: C.red }}>{k(d.totals.overdue)}</td></tr></tbody></table>
+      </div>}
 
       {months.length > 0 && <div style={{ marginTop: 16, breakInside: "avoid" }}>
         <b style={{ fontSize: "11.5pt" }}>شهر بشهر</b>
@@ -86,7 +94,7 @@ export default async function CollectionsReport({ searchParams }: { searchParams
 
       {withInv && list.length > 0 && <div style={{ marginTop: 18 }}>
         <b style={{ fontSize: "12pt" }}>تفاصيل الفواتير</b>
-        {list.map(p => <div key={p.party} style={{ marginTop: 10, breakInside: "avoid" }}>
+        {list.map(p => <div key={p.key} style={{ marginTop: 10, breakInside: "avoid" }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10.5pt", fontWeight: 700 }}><span>{p.party}</span><span className="n">{k(p.total)} ر.س</span></div>
           <table style={{ marginTop: 4 }}><thead><tr><th>رقم</th><th>التاريخ</th><th>الاستحقاق</th><th>الحالة</th><th className="n">المبلغ</th></tr></thead>
             <tbody>{p.rows.map(r => <tr key={r.id}><td dir="ltr" style={{ textAlign: "right" }}>{r.no}</td><td>{r.date}</td><td>{r.due}</td>

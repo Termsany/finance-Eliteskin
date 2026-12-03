@@ -158,21 +158,21 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
   // ── receivables / payables (as of today, all open documents). `credit` (by party) is netted oldest-invoice-first.
   const ageBook = (docs: Doc[], credit?: Map<string, number>) => {
-    const parties = new Map<string, { name: string; unpaid: number; overdue: number; n: number; oldestDue: number; b: Record<string, number> }>();
+    const parties = new Map<string, { id: number | null; name: string; unpaid: number; overdue: number; n: number; oldestDue: number; b: Record<string, number> }>();
     const totals: Record<string, number> = Object.fromEntries(BUCKETS.map(b => [b, 0]));
-    const open: Array<{ id: number; no: string; date: string; party: string; unpaid: number; due: string; days: number }> = [];
+    const open: Array<{ id: number; no: string; date: string; party: string; party_id: number | null; unpaid: number; due: string; days: number }> = [];
     // group each party's open invoices, then subtract their credit oldest-due first
     // Group by party_id when available, fall back to party name
-    const byParty = new Map<string, { name: string; list: Array<{ d: Doc; due: string; days: number }> }>();
+    const byParty = new Map<string, { name: string; id: number | null; list: Array<{ d: Doc; due: string; days: number }> }>();
     for (const d of docs) {
       if (!(d.unpaid > 0) || !(d.payment_status === 0 || d.payment_status === 1)) continue;
       const due = addDays(d.date, d.due_days), days = daysBetween(due, inp.today);
       const key = partyKey(d);
-      const entry = byParty.get(key) || byParty.set(key, { name: d.party, list: [] }).get(key)!;
-      entry.name = d.party; // keep the latest name
+      const entry = byParty.get(key) || byParty.set(key, { name: d.party, id: d.party_id != null ? Number(d.party_id) : null, list: [] }).get(key)!;
+      if (!entry.list.some(x => x.d.date > d.date)) entry.name = d.party; // the name on the newest invoice
       entry.list.push({ d, due, days });
     }
-    for (const [key, { name, list }] of byParty) {
+    for (const [key, { name, id, list }] of byParty) {
       list.sort((a, b) => a.d.date.localeCompare(b.d.date) || a.due.localeCompare(b.due));   // oldest invoice date first
       let c = credit?.get(key) || 0;
       for (const { d, due, days } of list) {
@@ -180,9 +180,10 @@ export function computeFinance(inp: Input, from0: string, to: string) {
         if (c > 0) { const used = Math.min(c, u); u = r2(u - used); c = r2(c - used); }
         if (!(u > 0)) continue;   // fully covered by the customer's credit
         const bk = bucket(days);
-        totals[bk] += u; open.push({ id: d.id, no: d.no, date: d.date, party: name, unpaid: u, due, days });
-        const p = parties.get(name) || { name, unpaid: 0, overdue: 0, n: 0, oldestDue: 0, b: Object.fromEntries(BUCKETS.map(b => [b, 0])) };
-        p.unpaid += u; p.n++; p.b[bk] += u; if (days > 0) p.overdue += u; p.oldestDue = Math.max(p.oldestDue, days); parties.set(name, p);
+        totals[bk] += u; open.push({ id: d.id, no: d.no, date: d.date, party: name, party_id: id, unpaid: u, due, days });
+        // one line per customer id: two customers sharing a name stay apart
+        const p = parties.get(key) || { id, name, unpaid: 0, overdue: 0, n: 0, oldestDue: 0, b: Object.fromEntries(BUCKETS.map(b => [b, 0])) };
+        p.unpaid += u; p.n++; p.b[bk] += u; if (days > 0) p.overdue += u; p.oldestDue = Math.max(p.oldestDue, days); parties.set(key, p);
       }
     }
     const total = Object.values(totals).reduce((s, v) => s + v, 0);

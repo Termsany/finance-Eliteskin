@@ -12,7 +12,7 @@ export async function loadMonthly(kind: Kind, sel: string) {
   // receivables / payables are "as of today" whatever the range
   const fin = computeFinance(inp, `${today.slice(0, 7)}-01`, today);
   const book = kind === "client" ? fin.ar : fin.ap;
-  const plan = monthlyPlan(book.open.map(o => ({ id: o.id, no: o.no, date: o.date, party: o.party, unpaid: o.unpaid, due: o.due })), today, SEL.test(sel) ? sel : today.slice(0, 7));
+  const plan = monthlyPlan(book.open.map(o => ({ id: o.id, no: o.no, date: o.date, party: o.party, party_id: o.party_id, unpaid: o.unpaid, due: o.due })), today, SEL.test(sel) ? sel : today.slice(0, 7));
   // supplier payments aren't mirrored from Daftra, so "collected" is only known for customers
   const done = kind === "client" ? receivedIn(inp.payments, `${today.slice(0, 7)}-01`, today) : null;
   return { kind, ...plan, done };
