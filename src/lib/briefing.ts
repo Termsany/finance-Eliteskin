@@ -10,7 +10,6 @@ export type BriefingInput = {
   balance: number | null;
   net_month: number; sales_month: number; gross_margin: number | null;
   sales_target: number | null; profit_target: number | null;
-  due_promises: Array<{ customer: string; amount: number | null }>;
   urgent: Array<{ title: string }>;
 };
 
@@ -30,7 +29,6 @@ export function buildBriefing(x: BriefingInput) {
   const parts: string[] = [`☀️ صباح الخير — ملخص ${x.today}`];
   parts.push(`• المحصّل أمس: ${k(x.collected_yesterday)} ر.س · المحصّل هذا الشهر: ${k(x.collected_month)} ر.س`);
   parts.push(`• المطلوب تحصيله اليوم: ${k(x.due_today)} ر.س${x.overdue > 0 ? ` · متأخر: ${k(x.overdue)} ر.س (${x.overdue_parties} عميل)` : ""}`);
-  if (x.due_promises.length) parts.push(`• وعود دفع تجاوزت موعدها: ${x.due_promises.slice(0, 3).map(p => `${p.customer}${p.amount ? ` ${k(p.amount)}` : ""}`).join("، ")}`);
   if (x.ap_week > 0) parts.push(`• المستحق للموردين هذا الأسبوع: ${k(x.ap_week)} ر.س`);
   if (x.balance !== null) parts.push(`• الرصيد: ${k(x.balance)} ر.س`);
   parts.push(`• الشهر: مبيعات ${k(x.sales_month)} · ربح ${k(x.net_month)} ر.س${x.gross_margin !== null ? ` · هامش ${Math.round(x.gross_margin)}%` : ""}`);

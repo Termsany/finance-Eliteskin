@@ -29,7 +29,7 @@ export function Summary({ d, go, open, pickMonth }: { d: AccData; go: (t: Tab) =
   const bud = d.budget;
   return <div className="space-y-4">
     {bud && <BudgetCard b={bud} go={go} />}
-    {c && <button type="button" onClick={() => go("collections")} className="flex w-full flex-wrap items-center gap-x-6 gap-y-2 rounded-[22px] border border-[var(--border)] bg-[var(--card)] px-5 py-4 text-right transition hover:border-[var(--sky-border)] hover:shadow-lg">
+    {c && <button type="button" onClick={() => go("clients")} className="flex w-full flex-wrap items-center gap-x-6 gap-y-2 rounded-[22px] border border-[var(--border)] bg-[var(--card)] px-5 py-4 text-right transition hover:border-[var(--sky-border)] hover:shadow-lg">
       <span><span className="block text-[13px] font-semibold text-[var(--muted)]">المطلوب تحصيله هذا الشهر</span><b className="text-[24px] font-extrabold tabular-nums text-[var(--ink)]">{sar(c.required)}</b></span>
       <span className="text-[13px]"><b className="block text-red-700">{sar(c.overdue)} متأخر</b><span className="text-[var(--muted)]">عند {c.overdue_parties} عميل</span></span>
       <span className="text-[13px]"><b className="block text-amber-700">{sar(c.due)} في موعده</b><span className="text-[var(--muted)]">حتى {c.end}{c.week > 0 ? ` · ${sar(c.week)} هذا الأسبوع` : ""}</span></span>

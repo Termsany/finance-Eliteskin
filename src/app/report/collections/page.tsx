@@ -46,7 +46,7 @@ export default async function CollectionsReport({ searchParams }: { searchParams
       @media print { .report-root { background: #fff; padding: 0; } .sheet { box-shadow: none; margin: 0; width: auto; min-height: auto; } .no-print { display: none !important; } }
       @media (max-width: 820px) { .sheet { width: 100%; padding: 18px; } }
     `}</style>
-    <PrintBar back="/?tab=collections" />
+    <PrintBar back="/?tab=clients" />
     <div className="sheet">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16 }}>
         <div>
