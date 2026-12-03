@@ -19,8 +19,6 @@ export async function buildTodayBriefing() {
   const week = addDays(today, 7);
   const ap_week = fin.ap.open.filter(o => o.due <= week).reduce((s, o) => s + o.unpaid, 0);
   const todo = attention({ ar: fin.ar, ap: fin.ap, monthly: fin.monthly as Array<{ m: string; opex: number; sales: number; cogs: number }>, price_guard: fin.price_guard, stock_alerts: fin.stock_alerts, cost_coverage: fin.kpi.cost_coverage, today });
-  const promises = (await query<{ customer: string; promise_amount: number | null }>(
-    "SELECT customer, promise_amount::float8 FROM collection_followups WHERE status='open' AND promise_date IS NOT NULL AND promise_date <= $1 ORDER BY promise_date", [today]).catch(() => ({ rows: [] }))).rows;
   const bal = (await query<{ cash_balance: number | null }>("SELECT cash_balance::float8 FROM fin_settings WHERE id=1").catch(() => ({ rows: [] }))).rows[0];
   const snap: BriefingInput = {
     today,
@@ -33,7 +31,6 @@ export async function buildTodayBriefing() {
     gross_margin: fin.kpi.sales > 0 ? (fin.kpi.sales - fin.kpi.cogs) / fin.kpi.sales * 100 : null,
     sales_target: (await query<{ monthly_sales_target: number | null }>("SELECT monthly_sales_target::float8 FROM fin_settings WHERE id=1").catch(() => ({ rows: [] }))).rows[0]?.monthly_sales_target ?? null,
     profit_target: (await query<{ monthly_profit_target: number | null }>("SELECT monthly_profit_target::float8 FROM fin_settings WHERE id=1").catch(() => ({ rows: [] }))).rows[0]?.monthly_profit_target ?? null,
-    due_promises: promises.map(p => ({ customer: p.customer, amount: p.promise_amount })),
     urgent: todo.slice(0, 3).map(t => ({ title: t.title })),
   };
   return buildBriefing(snap);

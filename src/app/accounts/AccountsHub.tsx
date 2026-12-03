@@ -8,12 +8,12 @@ import type { FinData } from "./types";
 import type { Attention } from "@/lib/fin-books";
 import { ExcelBtn, sar } from "./kit";
 import { Summary } from "./summary";
-import { Parties, StatementDrawer, type PartyKind } from "./parties";
+import { StatementDrawer, type PartyKind } from "./parties";
+import { Receivables } from "./receivables";
 import { Expenses, Pnl, Vat, Products } from "./books";
 import { CashTab } from "./cash";
 import { AuditTab } from "./audit";
 import { StatementsTab } from "./statements";
-import { Collections } from "./collections";
 import { Offsets } from "./offsets";
 import { SamplesTab } from "./samples";
 import { DealsTab } from "./deals";
@@ -22,12 +22,11 @@ export type AccData = FinData & { attention?: Attention[] };
 /** Old tab names ("ar", "ap", "pricing") still work so restored links keep opening the right place. */
 export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "deals" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
 export type Open = (kind: PartyKind, name: string, id?: number | null) => void;
-const ALIAS: Partial<Record<Tab, Tab>> = { ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
-const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["collections", "التحصيل", "time"], ["clients", "العملاء", "doctors"], ["suppliers", "الموردون", "send"], ["offsets", "مقاصة الموردين", "repeat"], ["expenses", "المصروفات", "wallet"],
+const ALIAS: Partial<Record<Tab, Tab>> = { collections: "clients", ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
+const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["clients", "العملاء والتحصيل", "doctors"], ["suppliers", "الموردون", "send"], ["offsets", "مقاصة الموردين", "repeat"], ["expenses", "المصروفات", "wallet"],
   ["pnl", "الأرباح والخسائر", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["cash", "السيولة", "time"], ["samples", "العينات والدعاية", "samples"], ["deals", "اتفاقيات العيادات", "signature"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
 const EXCEL: Partial<Record<Tab, string>> = { summary: "summary", clients: "ar", suppliers: "ap", expenses: "pnl", pnl: "pnl", vat: "summary", products: "pricing" };
-const SUB: Partial<Record<Tab, string>> = { summary: "نظرة سريعة على أموال الشركة — من دفترة", collections: "المطلوب تحصيله أو دفعه هذا الشهر: المتأخر وما يحين موعده",
-  clients: "مستحقاتك لدى العملاء وكشف حساب كل عميل", suppliers: "المستحق عليك للموردين وكشف حساب كل مورد", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "مصروفات دفترة ومصروفات البرنامج",
+const SUB: Partial<Record<Tab, string>> = { summary: "نظرة سريعة على أموال الشركة — من دفترة", clients: "مستحقاتك لدى العملاء: ما يحين موعده، وما تأخر، ومن تبدأ به", suppliers: "المستحق عليك للموردين: ما يحين موعده، وما تأخر، وكشف حساب كل مورد", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "مصروفات دفترة ومصروفات البرنامج",
   pnl: "قائمة الدخل شهراً بشهر", statements: "قائمة الدخل والمركز المالي والتدفقات النقدية وميزان المراجعة — من دفتر الأستاذ في دفترة", vat: "ضريبة القيمة المضافة شهراً بشهر", cash: "التدفقات النقدية الداخلة والخارجة خلال الأسابيع الـ 13 القادمة",
   samples: "متابعة عينات المندوبين ومصروفات الدعاية", deals: "الحوافز المقدَّمة للعيادات والتزامها الشرائي شهراً بشهر من فواتيرها في دفترة", products: "الأسعار والتكلفة والمخزون", audit: "فحوصات تلقائية على قيود دفترة" };
 const NO_RANGE: Partial<Record<Tab, boolean>> = { collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true, deals: true };
@@ -120,9 +119,8 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     {!d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
       : <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
         {tab === "summary" && <Summary d={d} go={go} open={open} pickMonth={pickMonth} />}
-        {tab === "collections" && <Collections today={d.today} subdomain={subdomain} open={open} />}
-        {tab === "clients" && <Parties d={d} kind="client" open={open} x={x} />}
-        {tab === "suppliers" && <Parties d={d} kind="supplier" open={open} x={x} />}
+        {tab === "clients" && <Receivables d={d} kind="client" subdomain={subdomain} open={open} x={x} />}
+        {tab === "suppliers" && <Receivables d={d} kind="supplier" subdomain={subdomain} open={open} x={x} />}
         {tab === "offsets" && <Offsets open={open} />}
         {tab === "expenses" && <Expenses d={d} reload={load} pickMonth={pickMonth} />}
         {tab === "pnl" && <Pnl d={d} pickMonth={pickMonth} />}

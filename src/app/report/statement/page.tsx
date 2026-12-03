@@ -21,7 +21,7 @@ export default async function StatementReport({ searchParams }: { searchParams: 
   const u = await getCurrentUser(); if (!u || u.role !== "admin" || u.manager) redirect("/login");
   const sp = await searchParams;
   const kind = sp.kind === "supplier" ? "supplier" : "client", id = /^\d{1,15}$/.test(sp.id || "") ? Number(sp.id) : null;
-  if (!(sp.name || "").trim() && !id) redirect("/?tab=collections");
+  if (!(sp.name || "").trim() && !id) redirect("/?tab=clients");
   const today = riyadhToday();
   const from = DAY.test(sp.from || "") ? sp.from! : "", to = DAY.test(sp.to || "") && sp.to! < today ? sp.to! : "";
   const [s, co, cityRow] = await Promise.all([loadStatement(kind, (sp.name || "").trim().slice(0, 300), id), getCompany(),
@@ -73,7 +73,7 @@ export default async function StatementReport({ searchParams }: { searchParams: 
       @media print { html, body { background: #fff !important; } .report-root { background: #fff; padding: 0; } .sheet { box-shadow: none; margin: 0; width: auto; min-height: auto; padding: 0; } .no-print { display: none !important; } }
       @media (max-width: 820px) { .sheet { width: 100%; padding: 16px; } }
     `}</style>
-    <PrintBar back="/?tab=collections" auto={false} />
+    <PrintBar back="/?tab=clients" auto={false} />
     <form className="opt no-print" method="get" action="/report/statement">
       <b style={{ color: C.navy }}>الفترة:</b>
       {quick.map(([l, h]) => <a key={l} href={h}>{l}</a>)}
