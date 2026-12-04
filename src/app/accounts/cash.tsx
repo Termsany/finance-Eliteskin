@@ -6,6 +6,7 @@ import type { CashForecastResult, VatFiling } from "@/lib/fin-cash";
 import type { Tab } from "./AccountsHub";
 import { sar, short, C, Hint, Kpi, Card, Table } from "./kit";
 import { CashPlan } from "./cash-plan";
+import { AppExpenses } from "./app-expenses";
 
 type F = CashForecastResult;
 type BalLog = { week_start: string; actual: number; forecast: number | null };
@@ -19,7 +20,7 @@ type Data = {
 };
 const dm = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
 
-type SubTab = "forecast" | "plan" | "accuracy";
+type SubTab = "forecast" | "commitments" | "plan" | "accuracy";
 
 /* ─── Chart: balance line + in/out bars + safety line ─── */
 function ForecastChart({ rows, opening, safetyLine }: { rows: F["rows"]; opening: number; safetyLine: number }) {
@@ -242,7 +243,7 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
 
     {/* ── Sub-tabs ── */}
     <div className="flex gap-1 rounded-xl bg-[var(--bg)] p-1">
-      {([["forecast", "التوقع"], ["plan", "خطة الإنقاذ"], ["accuracy", "دقة التوقع"]] as Array<[SubTab, string]>).map(([k, label]) =>
+      {([["forecast", "التوقع"], ["commitments", "الالتزامات المتوقعة"], ["plan", "خطة الإنقاذ"], ["accuracy", "دقة التوقع"]] as Array<[SubTab, string]>).map(([k, label]) =>
         <button key={k} type="button" onClick={() => setSub(k)} className={`flex-1 rounded-lg px-3 py-2 text-xs font-bold transition ${sub === k ? "bg-white text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--ink)]"}`}>{label}</button>)}
     </div>
 
@@ -376,6 +377,8 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
         </ul>
       </Card>
     </>}
+
+    {sub === "commitments" && <AppExpenses today={d.today} reload={() => void load()} />}
 
     {sub === "plan" && <CashPlan />}
 

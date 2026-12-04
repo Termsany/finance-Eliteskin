@@ -4,7 +4,6 @@ import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
 import type { AccData } from "./AccountsHub";
 import { sar, num, pct, mLabel, C, Card, ExcelBtn, MonthChart, Table, Pill } from "./kit";
-import { AppExpenses } from "./app-expenses";
 import { PriceCalc, maxDiscount } from "./pricecalc";
 import { GuardAndStock } from "./guardstock";
 import { Tile } from "./summary";
@@ -13,50 +12,6 @@ type X = (s: string) => string;
 type FinData = AccData;
 type Mo = { m: string; sales: number; cogs: number; gross: number; opex: number; other: number; net: number; purchases: number; collected: number; vat_out: number; vat_in: number };
 const months = (d: AccData) => d.monthly as unknown as Mo[];
-const TREAT: Record<string, [string, string]> = { opex: ["مصروف تشغيلي", "bg-orange-50 text-orange-700 ring-orange-200"], cogs: ["تكلفة مبيعات", "bg-sky-50 text-sky-700 ring-sky-200"], exclude: ["ليس مصروفاً", "bg-slate-100 text-slate-600 ring-slate-200"], other_income: ["إيراد آخر", "bg-emerald-50 text-emerald-700 ring-emerald-200"] };
-
-/* ═══════════════ المصروفات ═══════════════ */
-export function Expenses({ d, reload, pickMonth }: { d: AccData; reload: () => void; pickMonth: (m: string) => void }) {
-  const toast = useToast();
-  const setTreat = async (account_id: number | null, treatment: string | null) => {
-    if (!account_id) { toast("هذه القيود ليس لها حساب في دفترة", "error"); return; }
-    const r = await fetch("/api/admin/finance/overrides", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ account_id, treatment }) });
-    if (r.ok) { toast("تم تغيير التصنيف في البرنامج فقط، وليس في دفترة", "success"); reload(); } else toast("تعذر الحفظ", "error");
-  };
-  const k = d.kpi, avg = d.baseline?.opex || 0;
-  const counted = d.expensesByAccount.filter(a => a.treatment !== "exclude"), total = counted.reduce((s, a) => s + a.amount, 0);
-  const excluded = d.expensesByAccount.filter(a => a.treatment === "exclude").reduce((s, a) => s + a.amount, 0);
-  return <div className="space-y-4">
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Tile label="المصروفات التشغيلية" value={sar(k.opex)} sub={k.sales ? `${pct(k.opex / k.sales * 100)} من المبيعات` : "—"} />
-      <Tile label="متوسط المصروف الشهري" value={sar(avg)} sub="منذ بداية الحسابات (أشهر مقفلة)" />
-      <Tile label="منها تسويق وفعاليات" value={sar(k.marketing)} sub={k.sales ? `${pct(k.marketing / k.sales * 100)} من المبيعات` : "—"} />
-      <Tile label="مستبعد (ليس مصروفاً)" value={sar(excluded)} sub="خزينة، جاري شريك، ضريبة، عُهد…" />
-    </div>
-    <AppExpenses today={d.today} reload={reload} />
-    <Card title="المصروفات شهراً بشهر" hint="اضغط على أي شهر لعرض قيوده.">
-      <MonthChart data={months(d)} series={[{ key: "opex", label: "مصروفات تشغيلية", color: C.orange }]} onPick={pickMonth} height={150} />
-    </Card>
-    <Card title="المصروفات حسب الحساب (دفترة + البرنامج)" hint="تظهر مصروفات البرنامج باسم «مصروفات البرنامج: …». أما مصروفات دفترة فتُصنَّف حسب حسابها في دليل الحسابات: 5xxx مصروف تشغيلي، و51xx تكلفة مبيعات، وما عدا ذلك ليس مصروفاً. يمكنك تغيير التصنيف، ويُحفظ في البرنامج فقط.">
-      <div className="space-y-1.5">{d.expensesByAccount.map(a => { const share = a.treatment !== "exclude" && total ? a.amount / total * 100 : 0; return <div key={String(a.account_id)} className="rounded-xl border border-[var(--border)] p-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1"><b className="text-sm">{a.name}</b> <span className="text-[11px] text-[var(--muted)]" dir="ltr">{a.code}</span><span className="text-[11px] text-[var(--muted)]"> · {a.n} قيد{share ? ` · ${pct(share)}` : ""}</span></div>
-          <b className={`tabular-nums ${a.treatment === "exclude" ? "text-[var(--muted)] line-through" : ""}`}>{sar(a.amount)}</b>
-          <select value={a.treatment} onChange={e => void setTreat(a.account_id, e.target.value)} aria-label={`تصنيف ${a.name}`} className="rounded-lg border border-[var(--border)] px-2 py-1 text-xs"><option value="opex">مصروف تشغيلي</option><option value="cogs">تكلفة مبيعات</option><option value="exclude">ليس مصروفاً (استبعاد)</option></select>
-        </div>
-        {share > 0 && <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--bg)]"><div className="h-full rounded-full bg-orange-400" style={{ width: `${share}%` }} /></div>}
-      </div>; })}{!d.expensesByAccount.length && <div className="py-4 text-center text-sm text-[var(--muted)]">لا توجد مصروفات في الفترة</div>}</div>
-    </Card>
-    <Card title="كل قيود المصروفات (دفترة + البرنامج)">
-      <Table rows={d.entries} rowKey={r => `${r.kind}${r.id}`} search={r => `${r.note} ${r.vendor} ${r.account}`} initialSort={["date", -1]} max={80} cols={[
-        { key: "date", label: "التاريخ" }, { key: "note", label: "البيان", className: "max-w-72 truncate text-right", render: r => r.note || r.vendor || "—" },
-        { key: "account", label: "الحساب", className: "text-right text-[var(--muted)]" },
-        { key: "amount", label: "المبلغ", render: r => <b className={`tabular-nums ${r.kind === "income" ? "text-emerald-700" : ""}`}>{r.kind === "income" ? "+" : ""}{sar(r.amount)}</b> },
-        { key: "treatment", label: "التصنيف", render: r => <Pill text={(TREAT[r.treatment] || TREAT.exclude)[0]} cls={(TREAT[r.treatment] || TREAT.exclude)[1]} /> },
-      ]} />
-    </Card>
-  </div>;
-}
 
 /* ═══════════════ الأرباح والخسائر ═══════════════ */
 export function Pnl({ d, pickMonth }: { d: AccData; pickMonth: (m: string) => void }) {
