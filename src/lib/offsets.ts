@@ -9,7 +9,7 @@ import { r2 } from "@/lib/fmt";
 export type OffsetStatus = "printed" | "collected" | "settled";
 export type OffsetItem = { item: string; product_id: number | null; qty: number; client_price: number; my_price: number };
 export type OffsetOrder = {
-  id: number; supplier: string; client: string; order_date: string; ref: string; status: OffsetStatus;
+  id: number; supplier: string; supplier_id: number | null; client: string; order_date: string; ref: string; status: OffsetStatus;
   collected_at: string | null; settled_at: string | null; settled_amount: number | null; short_closed: boolean; note: string; items: OffsetItem[];
 };
 export type OffsetPrice = { id: number; supplier: string; client: string; item: string; product_id: number | null; client_price: number; my_price: number };
@@ -97,7 +97,8 @@ const money = (v: unknown) => { const n = Number(v); return Number.isFinite(n) &
 /** Validates a new / edited order from the form. */
 export function cleanOrder(b: Record<string, unknown>): { error: string } | Omit<OffsetOrder, "id" | "status" | "collected_at" | "settled_at" | "settled_amount" | "short_closed"> {
   const supplier = txt(b.supplier, 160), client = txt(b.client, 160), order_date = txt(b.order_date, 10);
-  if (!supplier) return { error: "اختر المورد" };
+  const sid = Number(b.supplier_id), supplier_id = Number.isInteger(sid) && sid > 0 ? sid : null;
+  if (!supplier || !supplier_id) return { error: "اختر المورد من موردي دفترة" };
   if (!client) return { error: "اختر العميل" };
   if (!D.test(order_date)) return { error: "اختر تاريخ الطباعة" };
   const raw = Array.isArray(b.items) ? b.items as Array<Record<string, unknown>> : [];
@@ -112,7 +113,7 @@ export function cleanOrder(b: Record<string, unknown>): { error: string } | Omit
     items.push({ item, product_id: Number.isInteger(pid) && pid > 0 ? pid : null, qty: Math.round(qty * 1000) / 1000, client_price: cp, my_price: mp });
   }
   if (!items.length) return { error: "أضف صنفًا واحدًا على الأقل" };
-  return { supplier, client, order_date, ref: txt(b.ref, 60), note: txt(b.note, 300), items };
+  return { supplier, supplier_id, client, order_date, ref: txt(b.ref, 60), note: txt(b.note, 300), items };
 }
 
 /** A ready WhatsApp message asking the supplier to deduct the open orders. */

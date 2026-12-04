@@ -18,8 +18,8 @@ export async function POST(req: Request) {
   try {
     await client.query("BEGIN");
     const r = await client.query<{ id: string }>(
-      "INSERT INTO offset_orders(supplier, client, order_date, ref, note) VALUES($1,$2,$3,$4,$5) RETURNING id",
-      [o.supplier, o.client, o.order_date, o.ref, o.note]);
+      "INSERT INTO offset_orders(supplier, supplier_id, client, order_date, ref, note) VALUES($1,$2,$3,$4,$5,$6) RETURNING id",
+      [o.supplier, o.supplier_id, o.client, o.order_date, o.ref, o.note]);
     const id = r.rows[0].id;
     for (let i = 0; i < o.items.length; i++) { const it = o.items[i];
       await client.query("INSERT INTO offset_order_items(order_id, line, item, product_id, qty, client_price, my_price) VALUES($1,$2,$3,$4,$5,$6,$7)",
@@ -80,8 +80,8 @@ export async function PATCH(req: Request) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("UPDATE offset_orders SET supplier=$2, client=$3, order_date=$4, ref=$5, note=$6, updated_at=now() WHERE id=$1",
-      [id, o.supplier, o.client, o.order_date, o.ref, o.note]);
+    await client.query("UPDATE offset_orders SET supplier=$2, client=$3, order_date=$4, ref=$5, note=$6, supplier_id=$7, updated_at=now() WHERE id=$1",
+      [id, o.supplier, o.client, o.order_date, o.ref, o.note, o.supplier_id]);
     await client.query("DELETE FROM offset_order_items WHERE order_id=$1", [id]);
     for (let i = 0; i < o.items.length; i++) { const it = o.items[i];
       await client.query("INSERT INTO offset_order_items(order_id, line, item, product_id, qty, client_price, my_price) VALUES($1,$2,$3,$4,$5,$6,$7)",
@@ -127,3 +127,4 @@ export async function DELETE(req: Request) {
   await query("DELETE FROM offset_orders WHERE id=$1", [id]);
   return NextResponse.json({ ok: true });
 }
+
