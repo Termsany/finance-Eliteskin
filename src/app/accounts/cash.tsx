@@ -11,6 +11,7 @@ import { AppExpenses } from "./app-expenses";
 type F = CashForecastResult;
 type BalLog = { week_start: string; actual: number; forecast: number | null };
 type DaftraBal = { bank: number; treasury: number; total: number; accounts: Array<{ code: string; name: string; balance: number }> } | null;
+export type CashData = Data;
 type Data = {
   today: string; cash_balance: number | null; cash_as_of: string | null;
   daftra_balance: DaftraBal; effective_balance: number;
@@ -122,7 +123,8 @@ const SCENARIOS: Record<Scenario, { label: string; collectMult: number; salesMul
 };
 
 /* ─── Main component ─── */
-export function CashTab({ go }: { go: (t: Tab) => void }) {
+/** The cash forecast. `embedded` inside «الأرباح والسيولة»: the page shows the bank and treasury itself, from `onData`. */
+export function CashTab({ go, embedded, onData }: { go: (t: Tab) => void; embedded?: boolean; onData?: (d: Data) => void }) {
   const toast = useToast();
   const [d, setD] = useState<Data | null>(null);
   const [inc, setInc] = useState(false);
@@ -133,8 +135,8 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
 
   const load = useCallback(async () => {
     const j = await fetch(`/api/admin/finance/cash${inc ? "?new=1" : ""}`).then(r => r.json()).catch(() => null);
-    if (j?.forecast) { setD(j); setBal(j.cash_balance === null ? "" : String(j.cash_balance)); } else toast(j?.error || "تعذر تحميل السيولة", "error");
-  }, [inc, toast]);
+    if (j?.forecast) { setD(j); onData?.(j); setBal(j.cash_balance === null ? "" : String(j.cash_balance)); } else toast(j?.error || "تعذر تحميل السيولة", "error");
+  }, [inc, toast, onData]);
   useEffect(() => { void load(); }, [load]);
 
   async function saveBal() {
@@ -190,7 +192,7 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
 
   return <div className="space-y-4">
     {/* ── Balance ── */}
-    {d.daftra_balance ? (
+    {d.daftra_balance ? embedded ? null : (
       <Card title="رصيد البنك والخزينة (من دفترة)" hint="تُحدَّث الأرصدة مع كل مزامنة تلقائية من دفترة.">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="rounded-xl bg-emerald-50 p-3 text-center ring-1 ring-emerald-200">
@@ -234,8 +236,8 @@ export function CashTab({ go }: { go: (t: Tab) => void }) {
     </div>
 
     {/* ── 4 KPIs ── */}
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Kpi label="رصيدك اليوم" value={short(f.opening) + " ر.س"} icon="wallet" color={C.teal} />
+    <div className={`grid grid-cols-2 gap-3 ${embedded ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
+      {!embedded && <Kpi label="رصيدك اليوم" value={short(f.opening) + " ر.س"} icon="wallet" color={C.teal} />}
       <Kpi label="السيولة الحرة" value={short(f.free_cash) + " ر.س"} icon="time" color={f.free_cash < 0 ? C.red : C.green} hint={`الرصيد بعد حجز الضريبة (${short(d.vat_period)} ر.س) + احتياطي مصروفات شهر (${short(f.safety_line)} ر.س). يمكنك إنفاق المتبقي أو استثماره.`} tone={f.free_cash < 0 ? "bad" : "good"} />
       <Kpi label="أقل رصيد متوقع" value={short(f.lowest.balance) + " ر.س"} sub={lowestWeek ? `في ${dm(lowestWeek.from)}` : undefined} icon="flag" color={f.lowest.balance < 0 ? C.red : f.lowest.balance < f.safety_line ? C.amber : C.green} tone={f.lowest.balance < 0 ? "bad" : f.lowest.balance < f.safety_line ? "bad" : "good"} />
       <Kpi label="أيام كفاية السيولة" value={f.days_of_cash !== null ? `${f.days_of_cash} يوم` : "—"} icon="trophy" color={f.days_of_cash !== null && f.days_of_cash < 30 ? C.red : f.days_of_cash !== null && f.days_of_cash < 60 ? C.amber : C.green} tone={f.days_of_cash !== null && f.days_of_cash < 30 ? "bad" : undefined} hint="عدد الأيام التي يغطي فيها رصيدك الحالي المصروفات المتوقعة إذا لم ترد أي مبالغ." />

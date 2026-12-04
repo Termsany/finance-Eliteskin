@@ -14,6 +14,7 @@ type Mo = { m: string; sales: number; cogs: number; gross: number; opex: number;
 const months = (d: AccData) => d.monthly as unknown as Mo[];
 
 /* ═══════════════ الأرباح والخسائر ═══════════════ */
+/** The monthly income statement and its chart — shown inside «الأرباح والسيولة». */
 export function Pnl({ d, pickMonth }: { d: AccData; pickMonth: (m: string) => void }) {
   const ms = months(d);
   const tot = ms.reduce((s, m) => ({ sales: s.sales + m.sales, cogs: s.cogs + m.cogs, gross: s.gross + m.gross, opex: s.opex + m.opex, other: s.other + m.other, net: s.net + m.net }), { sales: 0, cogs: 0, gross: 0, opex: 0, other: 0, net: 0 });
@@ -31,16 +32,9 @@ export function Pnl({ d, pickMonth }: { d: AccData; pickMonth: (m: string) => vo
   const cell = (r: Row, v: number | null) => v === null ? "—" : r.pctRow ? pct(v) : `${r.minus && v ? "(" : ""}${num(v)}${r.minus && v ? ")" : ""}`;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-[13px] text-[var(--muted)]">قائمة الدخل شهراً بشهر · تقرير شهري كامل جاهز للطباعة</span>
+      <span className="text-[13px] text-[var(--muted)]">الأرقام قبل الضريبة · تقرير شهري كامل جاهز للطباعة</span>
       <a href={`/report/month?m=${d.today.slice(0, 7)}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="file" size={14} />التقرير الشهري PDF</a>
     </div>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Tile label="صافي المبيعات" value={sar(d.kpi.sales)} sub={`${d.kpi.invoices} فاتورة`} />
-      <Tile label="مجمل الربح" value={sar(d.kpi.gross)} sub={`هامش ${pct(d.kpi.gross_margin)}`} />
-      <Tile label="صافي الربح" value={sar(d.kpi.net)} tone={d.kpi.net < 0 ? "bad" : undefined} sub={`هامش ${pct(d.kpi.net_margin)}`} />
-      <Tile label="الربح قبل التسويق" value={sar(d.kpi.net_before_marketing)} sub={`استهلك التسويق ${sar(d.kpi.marketing)}`} />
-    </div>
-    {d.kpi.cost_coverage < 95 && <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-amber-200">تكلفة {Math.round(d.kpi.cost_coverage)}% فقط من المبيعات معروفة من فواتير الشراء؛ إذ تُحسب الأصناف التي ليست لها تكلفة كأن تكلفتها صفر، لذا يظهر الربح هنا أعلى من الحقيقي. راجع «المنتجات والأسعار ← بدون تكلفة».</div>}
     <Card title="قائمة الدخل" hint="الأرقام قبل الضريبة. اضغط على اسم أي شهر لاختيار ذلك الشهر وحده.">
       <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[640px] text-[13px] tabular-nums">
         <thead><tr className="border-b border-[var(--border)] text-xs text-[var(--muted)]"><th className="sticky right-0 bg-[var(--card)] p-2.5 text-right">البند</th>

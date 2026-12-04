@@ -12,9 +12,8 @@ export const NAV: NavItem[] = [
   { href: "/?tab=suppliers", tab: "suppliers", label: "الموردون", icon: "send", group: "primary", section: "الموردون" },
   // ── الحسابات ──
   { href: "/?tab=expenses", tab: "expenses", label: "المصروفات", icon: "wallet", group: "primary", section: "الحسابات", mobile: true },
-  { href: "/?tab=pnl", tab: "pnl", label: "الأرباح والخسائر", icon: "reports", group: "primary", section: "الحسابات" },
+  { href: "/?tab=pnl", tab: "pnl", label: "الأرباح والسيولة", icon: "reports", group: "primary", section: "الحسابات" },
   { href: "/?tab=statements", tab: "statements", label: "القوائم المالية", icon: "file", group: "primary", section: "الحسابات" },
-  { href: "/?tab=cash", tab: "cash", label: "السيولة", icon: "calendar", group: "primary", section: "الحسابات" },
   // ── المزيد ──
   { href: "/?tab=vat", tab: "vat", label: "الضريبة", icon: "file", group: "more" },
   { href: "/?tab=products", tab: "products", label: "المنتجات والأسعار", icon: "products", group: "more" },
@@ -23,7 +22,7 @@ export const NAV: NavItem[] = [
 ];
 
 /** The menu entry that is active for a path + ?tab= (old tab names map to their new place). */
-const ALIAS: Record<string, string> = { collections: "clients", offsets: "suppliers", ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
+const ALIAS: Record<string, string> = { collections: "clients", offsets: "suppliers", cash: "pnl", ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
 export function activeHref(path: string, tab: string | null) {
   if (path.startsWith("/settings")) return "/settings";
   const t = ALIAS[tab || ""] || tab || "summary";
