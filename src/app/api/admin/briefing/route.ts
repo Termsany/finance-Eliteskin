@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cashBalance } from "@/lib/cash-balance";
 import { addDays } from "@/lib/fmt";
 import { getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
@@ -19,14 +20,14 @@ export async function buildTodayBriefing() {
   const week = addDays(today, 7);
   const ap_week = fin.ap.open.filter(o => o.due <= week).reduce((s, o) => s + o.unpaid, 0);
   const todo = attention({ ar: fin.ar, ap: fin.ap, monthly: fin.monthly as Array<{ m: string; opex: number; sales: number; cogs: number }>, price_guard: fin.price_guard, stock_alerts: fin.stock_alerts, cost_coverage: fin.kpi.cost_coverage, today });
-  const bal = (await query<{ cash_balance: number | null }>("SELECT cash_balance::float8 FROM fin_settings WHERE id=1").catch(() => ({ rows: [] }))).rows[0];
+  const bal = await cashBalance().catch(() => null);
   const snap: BriefingInput = {
     today,
     collected_yesterday: receivedIn(inp.payments, addDays(today, -1), addDays(today, -1)),
     collected_month: receivedIn(inp.payments, `${cm}-01`, today),
     due_today, overdue: cp.totals.overdue, overdue_parties: cp.totals.overdue_parties,
     ar_total: fin.ar.total, ap_week,
-    balance: bal?.cash_balance ?? null,
+    balance: bal?.total ?? null,
     net_month: fin.kpi.net, sales_month: fin.kpi.sales,
     gross_margin: fin.kpi.sales > 0 ? (fin.kpi.sales - fin.kpi.cogs) / fin.kpi.sales * 100 : null,
     sales_target: (await query<{ monthly_sales_target: number | null }>("SELECT monthly_sales_target::float8 FROM fin_settings WHERE id=1").catch(() => ({ rows: [] }))).rows[0]?.monthly_sales_target ?? null,

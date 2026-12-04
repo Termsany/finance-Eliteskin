@@ -40,7 +40,7 @@ export function computeBudget(x: {
   salesTarget: number | null; profitTarget: number | null;
 }) {
   const p = monthProgress(x.today);
-  // break-even sales = monthly fixed/operating cost ÷ gross-margin ratio
+  // break-even sales = the expected monthly expenses (finance `planning`: the same figure the cash forecast uses) ÷ gross-margin ratio
   const gm = x.grossMarginPct && x.grossMarginPct > 0 ? x.grossMarginPct / 100 : null;
   const fixed = x.fixedMonthly > 0 ? x.fixedMonthly : x.monthOpex;
   const breakeven = gm ? r2(fixed / gm) : null;

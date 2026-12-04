@@ -1,70 +1,131 @@
-import { addMonths, monthLabel } from "@/lib/collections";
-import { r0 } from "@/lib/fmt";
-import { annuity, simulate, type PlanInputs, type PlanOpts } from "@/lib/cash-plan";
+import { VAT_RATE } from "@/lib/fmt";
 
 /**
- * Six-month sales forecast → monthly cash forecast, with cash injections.
- * The cash model is the rescue plan's (`simulate`): open invoices from Daftra, the suppliers net of offsets,
- * the expenses, VAT, and the new sales month by month — collected `lagIn` months later, restocked `lag_out` months later.
- * An injection is partner capital (in once) or financing (in once, repaid by a fixed instalment after a grace period).
- * Pure — the page runs it on every keystroke.
+ * The cash forecast — the ONLY cash projection in the app. Month by month for this month and the next six:
+ *  in:  open customer invoices from Daftra (the collection rate of them, on their due date; overdue ones over this month and next)
+ *       + the forecast sales, collected with VAT `lag_in` months after the sale
+ *  out: open supplier invoices from Daftra less the open offsets each supplier still owes us
+ *       + the goods behind the forecast sales: sales × (1 − gross margin) with VAT, `lag_out` months after the sale
+ *       + the expected expenses: the usual monthly expenses + what the owner recorded in the app for that month
+ *         (the same figure as break-even: finance `planning`); this month only what is not yet in Daftra
+ *       + VAT: the net VAT of each month, paid the month after its filing period ends (monthly or quarterly)
+ *       + financing instalments
+ *  and the owner's injections (partner capital or financing).
+ * Pure — the page runs it on every keystroke; the server only loads the basis (`cash-basis.ts`).
  */
 export const MONTHS_AHEAD = 6;
+const VAT = VAT_RATE;
+
 export type Injection = { id: string; month: string; amount: number; kind: "capital" | "loan"; n: number; rate: number; grace: number };
-export type Saved = { sales: Record<string, number>; floor: number | null; injections: Injection[] };
+/** opex: the owner's figure for the usual monthly expenses — also used by break-even and the targets (finance `planning`) */
+export type Saved = { sales: Record<string, number>; floor: number | null; injections: Injection[]; opex: number | null };
 export type Scenario = "low" | "base" | "high";
 export const SCENARIOS: Record<Scenario, { label: string; sales: number; collect: number }> = {
   low: { label: "متحفظ", sales: 0.85, collect: -0.1 }, base: { label: "متوقع", sales: 1, collect: 0 }, high: { label: "متفائل", sales: 1.15, collect: 0.05 },
 };
-export type FcRow = { m: string; label: string; sales: number; collections: number; suppliers: number; expenses: number; vat: number; inject: number; installment: number; net: number; balance: number };
 
-/** The coming months, next month first. */
-export const nextMonths = (today: string, n = MONTHS_AHEAD) => Array.from({ length: n }, (_, i) => addMonths(today.slice(0, 7), i + 1));
+export type CashBasis = {
+  today: string;
+  opening: number;
+  ar: Array<{ unpaid: number; due: string }>;
+  ap: Array<{ key: string; party: string; unpaid: number; due: string }>;
+  /** open offsets by supplier key (`id:…` or `n:name`, as on the suppliers page) */
+  offsets: Record<string, number>;
+  collect: number;              // share of the open customer invoices that gets collected (0–1)
+  lag_in: number; lag_out: number;
+  gm: number;                   // the usual gross margin (0–1) — the same one break-even uses
+  usual_opex: number;           // the usual monthly operating expenses (Daftra's average, or the owner's figure)
+  spent_this_month: number;     // operating expenses Daftra already has this month
+  sold_this_month: number;      // net sales Daftra already has this month
+  additions: Record<string, number>;   // expenses recorded in the app, by month
+  vat_filing: "monthly" | "quarterly";
+  /** net VAT (output − input) of months whose return is not filed yet, from Daftra */
+  vat_open: Record<string, number>;
+};
+export type Opts = { collect: number; gm: number; usual_opex: number };
+export type FcRow = { m: string; label: string; sales: number; collections: number; suppliers: number; goods: number; expenses: number; vat: number;
+  inject: number; installment: number; net: number; balance: number };
 
-/** Instalments of one injection by month offset from the current month. */
-function flows(inj: Injection, cur: string, H: number) {
-  const inn = Array<number>(H).fill(0), out = Array<number>(H).fill(0);
-  const t0 = monthsBetween(cur, inj.month);
-  if (t0 < 0 || t0 >= H || !(inj.amount > 0)) return { inn, out };
-  inn[t0] += inj.amount;
-  if (inj.kind === "loan" && inj.n > 0) { const a = inj.amount * annuity(inj.rate, inj.n); for (let t = t0 + inj.grace + 1; t <= t0 + inj.grace + inj.n && t < H; t++) out[t] += a; }
-  return { inn, out };
+const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+export const monthLabel = (m: string) => `${AR_MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+export const addMonths = (m: string, n: number) => { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+const diff = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+const r0 = (n: number) => Math.round(n);
+export const annuity = (ratePct: number, n: number) => { const i = ratePct / 100 / 12; return n <= 0 ? 0 : i > 0 ? i / (1 - Math.pow(1 + i, -n)) : 1 / n; };
+
+/** This month and the next six. */
+export const forecastMonths = (today: string, n = MONTHS_AHEAD) => Array.from({ length: n + 1 }, (_, i) => addMonths(today.slice(0, 7), i));
+/** The month a month's VAT is paid: the month after its filing period (calendar quarters when quarterly). */
+export const vatDue = (m: string, filing: CashBasis["vat_filing"]) => filing === "monthly" ? addMonths(m, 1) : addMonths(m, 3 - ((Number(m.slice(5, 7)) - 1) % 3));
+
+export function defaultOpts(b: CashBasis, saved?: Partial<Saved> | null): Opts {
+  return { collect: b.collect, gm: b.gm, usual_opex: saved?.opex ?? b.usual_opex };
 }
-const monthsBetween = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+/** The expected expenses of a month: the usual expenses + the app's for that month (this month: only what Daftra doesn't have yet). */
+export const expensesOf = (b: CashBasis, o: Opts, m: string) =>
+  (m === b.today.slice(0, 7) ? Math.max(0, o.usual_opex - b.spent_this_month) : o.usual_opex) + (b.additions[m] || 0);
 
-/** The per-month sales array `simulate` takes (index 0 = this month, already in the open invoices). */
-export function salesArray(today: string, sales: Record<string, number>, fallback: number, mult = 1) {
-  return [0, ...nextMonths(today).map(m => (sales[m] ?? fallback) * mult)];
-}
-
-/** Month-by-month cash for the forecast sales and the injections. */
-export function forecast(p: PlanInputs, o: PlanOpts, S: number[], injections: Injection[], H = MONTHS_AHEAD + 1) {
-  const sim = simulate(p, o, S, H), cur = p.today.slice(0, 7);
-  const inj = Array<number>(H).fill(0), inst = Array<number>(H).fill(0);
-  for (const x of injections) { const f = flows(x, cur, H); for (let t = 0; t < H; t++) { inj[t] += f.inn[t]; inst[t] += f.out[t]; } }
-  let bal = p.opening;
-  const rows: FcRow[] = sim.bal.map((_, t) => {
-    const collections = sim.ar[t] + sim.nin[t], suppliers = sim.ap[t] + sim.nout[t];
-    const net = collections + inj[t] - suppliers - sim.opex[t] - sim.vat[t] - inst[t]; bal += net;
-    const m = addMonths(cur, t);
-    return { m, label: monthLabel(m), sales: t > 0 ? r0(S[Math.min(t, S.length - 1)] ?? 0) : 0, collections: r0(collections), suppliers: r0(suppliers),
-      expenses: r0(sim.opex[t]), vat: r0(sim.vat[t]), inject: r0(inj[t]), installment: r0(inst[t]), net: r0(net), balance: r0(bal) };
+/**
+ * sales: expected net sales (before VAT) per month, this month's figure being the whole month (what Daftra has so far is taken off).
+ * H > 7 extends the horizon (repeating the last month's sales) to follow a financing to its last instalment.
+ */
+export function forecast(b: CashBasis, o: Opts, sales: Record<string, number>, injections: Injection[], H = MONTHS_AHEAD + 1) {
+  const cur = b.today.slice(0, 7), ms = Array.from({ length: H }, (_, t) => addMonths(cur, t));
+  const z = () => Array<number>(H).fill(0);
+  const S = ms.map((m, t) => { const v = sales[m] ?? sales[ms[Math.min(t, MONTHS_AHEAD)]] ?? 0; return t === 0 ? Math.max(0, v - b.sold_this_month) : Math.max(0, v); });
+  const coll = z(), sup = z(), goods = z(), exp = z(), vat = z(), inj = z(), inst = z();
+  const at = (m: string) => diff(cur, m);
+  // open customer invoices
+  for (const a of b.ar) {
+    const v = a.unpaid * Math.min(1, Math.max(0, o.collect)); if (!(v > 0)) continue;
+    if (a.due < b.today) { coll[0] += v / 2; if (H > 1) coll[1] += v / 2; } else { const t = at(a.due.slice(0, 7)); if (t < H) coll[t] += v; }
+  }
+  // open supplier invoices, net of the offsets the supplier still owes us
+  const credit = { ...b.offsets };
+  for (const x of [...b.ap].sort((p, q) => p.due.localeCompare(q.due))) {
+    let pay = x.unpaid; const c = credit[x.key] || 0;
+    if (c > 0) { const used = Math.min(c, pay); credit[x.key] = c - used; pay -= used; }
+    if (!(pay > 0)) continue;
+    const t = x.due < b.today ? 0 : at(x.due.slice(0, 7)); if (t < H) sup[t] += pay;
+  }
+  // forecast sales: collection, the goods behind them, and their VAT
+  const vatBy: Record<string, number> = { ...b.vat_open };
+  ms.forEach((m, t) => {
+    const s = S[t]; if (!(s > 0)) return;
+    if (t + b.lag_in < H) coll[t + b.lag_in] += s * (1 + VAT);
+    if (t + b.lag_out < H) goods[t + b.lag_out] += s * (1 - o.gm) * (1 + VAT);
+    vatBy[m] = (vatBy[m] || 0) + s * VAT * o.gm;
   });
-  let low = 0; rows.forEach((r, i) => { if (r.balance < rows[low].balance) low = i; });
-  return { rows, lowest: rows[low], below: (floor: number) => rows.find(r => r.balance < floor) ?? null };
+  // VAT by filing period: a period's net is paid once, the month after it ends (a refund isn't counted as cash in)
+  const periods: Record<string, number> = {};
+  for (const [m, v] of Object.entries(vatBy)) { const due = vatDue(m, b.vat_filing); periods[due] = (periods[due] || 0) + v; }
+  for (const [due, v] of Object.entries(periods)) { const t = Math.max(0, at(due)); if (t < H && v > 0) vat[t] += v; }
+  ms.forEach((m, t) => { exp[t] = expensesOf(b, o, m); });
+  for (const x of injections) {
+    const t0 = at(x.month); if (t0 < 0 || t0 >= H || !(x.amount > 0)) continue;
+    inj[t0] += x.amount;
+    if (x.kind === "loan") { const a = x.amount * annuity(x.rate, x.n); for (let t = t0 + x.grace + 1; t <= t0 + x.grace + x.n && t < H; t++) inst[t] += a; }
+  }
+  let bal = b.opening;
+  const rows: FcRow[] = ms.map((m, t) => {
+    const net = coll[t] + inj[t] - sup[t] - goods[t] - exp[t] - vat[t] - inst[t]; bal += net;
+    return { m, label: monthLabel(m), sales: r0(S[t]), collections: r0(coll[t]), suppliers: r0(sup[t]), goods: r0(goods[t]), expenses: r0(exp[t]), vat: r0(vat[t]),
+      inject: r0(inj[t]), installment: r0(inst[t]), net: r0(net), balance: r0(bal) };
+  });
+  const shown = rows.slice(0, MONTHS_AHEAD + 1);
+  const lowest = shown.reduce((a, r) => r.balance < a.balance ? r : a, shown[0]);
+  return { rows, shown, lowest, below: (floor: number) => shown.find(r => r.balance < floor) ?? null };
 }
 
 /**
- * The smallest injection of this kind, received in the first month the balance drops under the floor, that keeps
- * every month of the forecast at or above it (for financing: through the whole repayment too, when it fits the horizon).
- * null when nothing is needed; `feasible: false` when no amount of that kind can do it (the instalments sink it again).
+ * The smallest injection of this kind, received in the first month the balance drops under the floor, that keeps every month at or
+ * above it — for financing, through its last instalment. null: nothing needed; feasible false: the instalments sink it again whatever the amount.
  */
-export function suggestInjection(p: PlanInputs, o: PlanOpts, S: number[], existing: Injection[], floor: number, kind: Injection["kind"], n = 12, rate = 10, grace = 0) {
-  const base = forecast(p, o, S, existing);
-  const first = base.rows.findIndex(r => r.balance < floor);
+export function suggestInjection(b: CashBasis, o: Opts, sales: Record<string, number>, existing: Injection[], floor: number, kind: Injection["kind"], n = 12, rate = 10, grace = 0) {
+  const first = forecast(b, o, sales, existing).shown.findIndex(r => r.balance < floor);
   if (first < 0) return null;
-  const H = kind === "loan" ? Math.max(MONTHS_AHEAD + 1, Math.min(36, first + grace + n + 1)) : MONTHS_AHEAD + 1;
-  const bal = forecast(p, o, S, existing, H).rows.map(r => r.balance);
+  const H = kind === "loan" ? Math.max(MONTHS_AHEAD + 1, Math.min(48, first + grace + n + 1)) : MONTHS_AHEAD + 1;
+  const bal = forecast(b, o, sales, existing, H).rows.map(r => r.balance);
   const a = kind === "loan" ? annuity(rate, n) : 0;
   let lo = 0, hi = Infinity;
   for (let t = 0; t < H; t++) {
@@ -72,29 +133,36 @@ export function suggestInjection(p: PlanInputs, o: PlanOpts, S: number[], existi
     const c = (t >= first ? 1 : 0) - a * paid;
     if (c > 1e-9) lo = Math.max(lo, (floor - bal[t]) / c);
     else if (c < -1e-9) hi = Math.min(hi, (bal[t] - floor) / -c);
-    else if (bal[t] < floor - 1e-6) hi = -1;
+    else if (bal[t] < floor - 1) hi = -1;
   }
-  const feasible = lo <= hi + 1e-6;
   let F = Math.ceil(lo / 1000) * 1000; if (F > hi) F = Math.ceil(lo); if (F > hi) F = lo;
-  const month = addMonths(p.today.slice(0, 7), first);
-  return { feasible, amount: r0(F), month, label: monthLabel(month), installment: kind === "loan" ? r0(F * a) : 0,
-    cost: kind === "loan" ? r0(F * a * n - F) : 0, last_payment: kind === "loan" ? addMonths(month, grace + n) : null };
+  const month = addMonths(b.today.slice(0, 7), first);
+  return { kind, n: kind === "loan" ? n : 0, rate: kind === "loan" ? rate : 0, grace: kind === "loan" ? grace : 0,
+    feasible: lo <= hi + 1, amount: r0(F), month, label: monthLabel(month),
+    installment: kind === "loan" ? r0(F * a) : 0, cost: kind === "loan" ? r0(F * a * n - F) : 0, last_payment: kind === "loan" ? addMonths(month, grace + n) : null };
 }
 
-/** Instead of injecting: the extra sales every forecast month needs to keep the balance above the floor (it is linear in the sales). */
-export function extraSalesNeeded(p: PlanInputs, o: PlanOpts, S: number[], injections: Injection[], floor: number) {
-  const full = Array.from({ length: MONTHS_AHEAD + 1 }, (_, i) => S[Math.min(i, S.length - 1)] ?? 0);
-  const b0 = forecast(p, o, full, injections).rows, b1 = forecast(p, o, full.map((s, i) => i === 0 ? s : s + 10000), injections).rows;   // a round step: the rows are rounded to the riyal
+/** The financing terms side by side: for each, the smallest amount that works, its instalment and cost. */
+export const TERMS = [6, 12, 18, 24];
+export const compareTerms = (b: CashBasis, o: Opts, sales: Record<string, number>, existing: Injection[], floor: number, rate: number, grace = 0) =>
+  TERMS.map(n => suggestInjection(b, o, sales, existing, floor, "loan", n, rate, grace)).filter((x): x is NonNullable<typeof x> => x !== null);
+
+/** Instead of injecting: the extra sales every coming month needs to stay above the floor (the balance is linear in the sales). */
+export function extraSalesNeeded(b: CashBasis, o: Opts, sales: Record<string, number>, injections: Injection[], floor: number) {
+  const ms = forecastMonths(b.today), step = 10000;
+  const full = Object.fromEntries(ms.map((m, t) => [m, sales[m] ?? sales[ms[Math.min(t, MONTHS_AHEAD)]] ?? 0]));
+  const up = Object.fromEntries(ms.map(m => [m, full[m] + (m === ms[0] ? 0 : step)]));
+  const b0 = forecast(b, o, full, injections).shown, b1 = forecast(b, o, up, injections).shown;
   let need = 0; const blocked: string[] = [];
   b0.forEach((r, t) => {
-    const slope = (b1[t].balance - r.balance) / 10000;
     if (r.balance >= floor) return;
+    const slope = (b1[t].balance - r.balance) / step;
     if (slope > 1e-3) need = Math.max(need, (floor - r.balance) / slope); else blocked.push(r.label);
   });
   return { amount: Math.ceil(need / 1000) * 1000, blocked };
 }
 
-/** Forecast against what was actually sold, for the forecast months that have closed. */
+/** Saved forecasts against the sales Daftra recorded, for the months that have closed. */
 export function accuracy(saved: Record<string, number>, actual: Record<string, number>, today: string) {
   const cur = today.slice(0, 7);
   return Object.keys(saved).filter(m => m < cur && actual[m] !== undefined).sort().slice(-6).map(m => {

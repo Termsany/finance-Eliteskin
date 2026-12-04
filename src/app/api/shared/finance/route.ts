@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     today,
     monthSales: fin.kpi.sales,
     monthNet: fin.kpi.net,
-    grossMarginPct: fin.kpi.gross_margin,
+    grossMarginPct: fin.plan.gm || null,
     fixedMonthly: fin.fixed_monthly,
     monthOpex: fin.kpi.opex,
     salesTarget: bt?.monthly_sales_target ?? null,

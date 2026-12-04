@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ query: vi.fn(), pool: { connect: vi.fn() } }));
 import { computeFinance, type Input, type Doc } from "@/lib/finance";
 import { numberGaps, runAudit, auditScore, type Check } from "@/lib/fin-audit";
-import { cashForecast } from "@/lib/fin-cash";
 
 const doc = (o: Partial<Doc>): Doc => ({ id: 1, no: "1", date: "2026-09-10", due_days: 30, party_id: 1, party: "عميل", city: "", branch: "", payment_status: 2, net: 0, tax: 0, total: 0, paid: 0, unpaid: 0, refund: 0, lines: [], ...o });
 const base = (o: Partial<Input> = {}): Input => ({
@@ -43,22 +42,3 @@ describe("audit", () => {
     expect(auditScore(reviewed)).toBe(100);
   });
 });
-
-describe("cash forecast v2", () => {
-  const fin = { ar: { open: [{ id: 1, no: "A", date: "2026-10-01", party: "عميل", unpaid: 10_000, due: "2026-11-10", days: 0 }, { id: 2, no: "B", date: "2026-07-01", party: "عميل", unpaid: 8000, due: "2026-08-01", days: 95 }] },
-    ap: { open: [{ id: 3, no: "P", date: "2026-10-01", party: "مورد", unpaid: 4000, due: "2026-11-03", days: 0 }] },
-    baseline: { opex: 30_000, sales_gross: 0, sales: 0, cogs: 0 },
-    kpi: { vat_payable: 0 },
-  } as unknown as Parameters<typeof cashForecast>[0];
-  const f = cashForecast(fin, { today: "2026-11-01", fixed: [{ id: "x", name: "رواتب", category: "salaries", monthly_amount: 20_000, start_month: "2026-01", end_month: null, notes: "", type: "fixed" as const }] }, 5000, { includeNew: false });
-  it("uses single collection rate (90%) and puts fixed costs on the 27th", () => {
-    expect(f.rows[0].from).toBe("2026-11-01"); // Sunday-start weeks
-    // 10000 * 90% = 9000 on due week; 8000 * 90% = 7200 spread over 4 weeks (no avg_days) = 1800/wk
-    expect(f.rows[1].in_ar).toBe(Math.round(9000 + 1800));
-    expect(f.rows.reduce((s, r) => s + r.out_fixed, 0)).toBe(60_000); // Nov, Dec, Jan
-    expect(f.assumptions.variable_monthly).toBe(10_000);
-    expect(f.assumptions.collect_pct).toBe(90);
-    expect(f.first_negative_week).not.toBeNull();
-  });
-});
-
