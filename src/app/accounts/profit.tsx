@@ -8,6 +8,7 @@ import { sar, pct, short, C, Card, Hint } from "./kit";
 import { Tile } from "./summary";
 import { Pnl } from "./books";
 import { CashTab, type CashData } from "./cash";
+import { SalesForecast } from "./forecast";
 
 type ExpData = { today: string; entries: XEntry[]; sales: SalesByMonth };
 const sign = (n: number) => `${n < 0 ? "−" : "+"}${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
@@ -69,7 +70,9 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
     <div ref={cashRef} className="scroll-mt-4 pt-2">
       <div className="mb-3 flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--sky-light)] text-[var(--navy)]"><Icon name="time" size={17} /></span>
         <div><h2 className="text-lg font-extrabold text-[var(--navy)]">السيولة من اليوم فصاعداً</h2>
-          <p className="text-[12px] text-[var(--muted)]">لا تتأثر بالفترة المختارة أعلاه — تبدأ من رصيدك اليوم وما يُتوقع دخوله وخروجه</p></div></div>
+          <p className="text-[12px] text-[var(--muted)]">لا تتأثر بالفترة المختارة أعلاه — تبدأ من رصيدك اليوم: توقّع مبيعاتك لستة أشهر لترى السيولة شهراً بشهر، وأضف ضخاً إن لزم</p></div></div>
+      <SalesForecast />
+      <h3 className="mb-2 mt-6 font-extrabold text-[var(--navy)]">الأسابيع الثلاثة عشر القادمة بالتفصيل</h3>
       <CashTab go={go} embedded onData={onCash} />
     </div>
   </div>;

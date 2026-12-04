@@ -53,8 +53,9 @@ const VAT = VAT_RATE;
 const ym = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
 const idx = (today: string, d: string) => ym(d) - ym(today);
 
-/** Cash flows per month for planned sales S over H months. */
-export function simulate(p: PlanInputs, o: PlanOpts, S: number, H: number) {
+/** Cash flows per month for planned sales S over H months. S may be one figure for every month, or one per month offset (index 1 = next month; past the end the last figure repeats). */
+export function simulate(p: PlanInputs, o: PlanOpts, S: number | number[], H: number) {
+  const at = (k: number) => typeof S === "number" ? S : S[Math.min(k, S.length - 1)] ?? 0;
   const z = () => Array<number>(H).fill(0);
   const ar = z(), nin = z(), ap = z(), nout = z(), opex = z(), vat = z();
   const [y, m, d] = p.today.split("-").map(Number);
@@ -76,9 +77,10 @@ export function simulate(p: PlanInputs, o: PlanOpts, S: number, H: number) {
   if (p.vat_due > 0 && H > 1) vat[1] += p.vat_due;
   const cr = o.cogsRatio, inPer = 1 + VAT, purPer = (1 + VAT) * cr, vatPer = VAT * (1 - cr);
   for (let k = 1; k < H; k++) {
-    if (k + o.lagIn < H) nin[k + o.lagIn] += S * inPer;
-    if (k + p.lag_out < H) nout[k + p.lag_out] += S * purPer;
-    if (k + 1 < H) vat[k + 1] += S * vatPer;
+    const Sk = at(k);
+    if (k + o.lagIn < H) nin[k + o.lagIn] += Sk * inPer;
+    if (k + p.lag_out < H) nout[k + p.lag_out] += Sk * purPer;
+    if (k + 1 < H) vat[k + 1] += Sk * vatPer;
   }
   let b = p.opening; const bal = z();
   for (let t = 0; t < H; t++) { b += ar[t] + nin[t] - ap[t] - nout[t] - opex[t] - vat[t]; bal[t] = b; }

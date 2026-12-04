@@ -245,7 +245,7 @@ export function CashTab({ go, embedded, onData }: { go: (t: Tab) => void; embedd
 
     {/* ── Sub-tabs ── */}
     <div className="flex gap-1 rounded-xl bg-[var(--bg)] p-1">
-      {([["forecast", "التوقع"], ["commitments", "الالتزامات المتوقعة"], ["plan", "خطة الإنقاذ"], ["accuracy", "دقة التوقع"]] as Array<[SubTab, string]>).map(([k, label]) =>
+      {(embedded ? [["forecast", "التوقع الأسبوعي"], ["commitments", "الالتزامات المتوقعة"], ["accuracy", "دقة التوقع"]] as Array<[SubTab, string]> : [["forecast", "التوقع"], ["commitments", "الالتزامات المتوقعة"], ["plan", "خطة الإنقاذ"], ["accuracy", "دقة التوقع"]] as Array<[SubTab, string]>).map(([k, label]) =>
         <button key={k} type="button" onClick={() => setSub(k)} className={`flex-1 rounded-lg px-3 py-2 text-xs font-bold transition ${sub === k ? "bg-white text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--ink)]"}`}>{label}</button>)}
     </div>
 
