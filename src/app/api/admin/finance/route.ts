@@ -4,6 +4,7 @@ import { query } from "@/lib/db";
 import { syncIfStale, syncRunning } from "@/lib/daftra";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 import { prevKpi, prevRange } from "@/lib/fin-ai";
+import { orderPending } from "@/lib/supply-data";
 import { attention } from "@/lib/fin-books";
 import { collectionPlan, monthEnd, receivedIn } from "@/lib/collections";
 import { openBySupplier } from "@/lib/offsets";
@@ -30,7 +31,7 @@ export async function GET(req: Request) {
   // how many sales invoices the mirror holds, how many fall before the books start (left out of P&L) and in this period
   const bs = fin.books_start || "";
   const docs = { total: inp.sales.length, before_start: bs ? inp.sales.filter(s => s.date < bs).length : 0, in_period: inp.sales.filter(s => s.date >= fin.period.from && s.date <= to).length };
-  const todo = attention({ ar: fin.ar, ap: fin.ap, monthly: fin.monthly as Array<{ m: string; opex: number; sales: number; cogs: number }>, price_guard: fin.price_guard, stock_alerts: fin.stock_alerts, cost_coverage: fin.kpi.cost_coverage, today });
+  const todo = attention({ ar: fin.ar, ap: fin.ap, monthly: fin.monthly as Array<{ m: string; opex: number; sales: number; cogs: number }>, price_guard: fin.price_guard, stock_alerts: fin.stock_alerts, cost_coverage: fin.kpi.cost_coverage, today, order_pending: await orderPending(today) });
   // this month's collection at a glance (the full list is in the collections tab)
   const cm = today.slice(0, 7), cp = collectionPlan(fin.ar.open, cm, today);
   const collect = { ...cp.totals, month: cm, due_month: cp.totals.month, done: receivedIn(inp.payments, `${cm}-01`, today), end: monthEnd(cm) };

@@ -1,15 +1,9 @@
 "use client";
-import { useMemo, useState } from "react";
-import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
 import type { AccData } from "./AccountsHub";
-import { sar, num, pct, mLabel, C, Card, ExcelBtn, MonthChart, Table, Pill } from "./kit";
-import { PriceCalc, maxDiscount } from "./pricecalc";
-import { GuardAndStock } from "./guardstock";
+import { sar, num, pct, mLabel, C, Card, MonthChart } from "./kit";
 import { Tile } from "./summary";
 
-type X = (s: string) => string;
-type FinData = AccData;
 type Mo = { m: string; sales: number; cogs: number; gross: number; opex: number; other: number; net: number; purchases: number; collected: number; vat_out: number; vat_in: number };
 const months = (d: AccData) => d.monthly as unknown as Mo[];
 
@@ -69,76 +63,3 @@ export function Vat({ d }: { d: AccData }) {
   </div>;
 }
 
-/* ═══════════════ المنتجات والأسعار ═══════════════ */
-const PSTAT: Record<string, [string, string]> = { loss: ["يُباع بخسارة", "bg-red-50 text-red-700 ring-red-200"], below_breakeven: ["لا يغطي المصاريف", "bg-orange-50 text-orange-700 ring-orange-200"], thin: ["هامش ضعيف", "bg-amber-50 text-amber-800 ring-amber-200"], healthy: ["هامش جيد", "bg-emerald-50 text-emerald-700 ring-emerald-200"], no_cost: ["بدون تكلفة", "bg-slate-100 text-slate-600 ring-slate-200"], dead_stock: ["مخزون راكد", "bg-violet-50 text-violet-700 ring-violet-200"], no_sales: ["بدون مبيعات", "bg-slate-50 text-slate-500 ring-slate-200"] };
-export function Products({ d, x, reload, subdomain }: { d: FinData; x: X; reload: () => void; subdomain: string }) {
-  const toast = useToast();
-  const [gm, setGm] = useState(d.settings.target_gross_margin); const [nm, setNm] = useState(d.settings.target_net_margin);
-  const [f, setF] = useState<string | null>(null);
-  const opexRatio = d.baseline && d.baseline.sales > 0 ? Math.min(0.6, d.baseline.opex / d.baseline.sales) : 0;
-  // full-cost pricing breaks down when overheads are a huge share of sales — cap it and say why
-  const rawNeeded = opexRatio + nm / 100, needed = Math.max(gm / 100, Math.min(rawNeeded, 0.7));
-  const rows = useMemo(() => d.pricing.map(p => ({ ...p, live: p.avg_cost === null ? null : Math.round(p.avg_cost / Math.max(0.1, 1 - needed) * 100) / 100 })), [d.pricing, needed]);
-  const counts = rows.reduce<Record<string, number>>((m, p) => { m[p.status] = (m[p.status] || 0) + 1; return m; }, {});
-  const shown = f ? rows.filter(p => p.status === f) : rows;
-  const stockValue = rows.reduce((s, p) => s + (p.stock_value || 0), 0);
-  async function save() { const r = await fetch("/api/admin/finance/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ target_gross_margin: gm, target_net_margin: nm }) }); const j = await r.json().catch(() => null); if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("تم حفظ الأهداف", "success"); reload(); } }
-  return <div className="space-y-4">
-    <Card title="معادلة التسعير" hint="سعر التعادل = التكلفة ÷ (1 − نسبة المصاريف). السعر المقترح = التكلفة ÷ (1 − الهامش المطلوب). الأسعار كلها قبل الضريبة.">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <label className="block"><div className="flex justify-between text-xs font-bold"><span>هامش مجمل الربح المستهدف</span><b className="text-[var(--navy)]">{gm}%</b></div><input type="range" min={10} max={80} value={gm} onChange={e => setGm(Number(e.target.value))} className="mt-2 w-full accent-[var(--sky)]" /><div className="text-[11px] text-[var(--muted)]">في التوزيع الطبي والتجميلي، تُعدّ نسبة 40–60% طبيعية.</div></label>
-        <label className="block"><div className="flex justify-between text-xs font-bold"><span>صافي الربح المستهدف</span><b className="text-[var(--navy)]">{nm}%</b></div><input type="range" min={0} max={40} value={nm} onChange={e => setNm(Number(e.target.value))} className="mt-2 w-full accent-[var(--sky)]" /><div className="text-[11px] text-[var(--muted)]">مصاريفك التشغيلية = {pct(opexRatio * 100)} من المبيعات (متوسط من بداية الحسابات).</div></label>
-        <div className="rounded-2xl bg-[var(--sky-light)] p-3 text-[12.5px] leading-6"><div>لتحقيق الهدفين، يجب أن يُباع كل منتج بسعر لا يقل عن <b>تكلفته × {(1 / Math.max(0.1, 1 - needed)).toFixed(2)}</b> (هامش {Math.round(needed * 100)}%).</div>
-          {rawNeeded > 0.7 && <div className="mt-1 text-[11.5px] text-amber-900">مصاريفك = {pct(opexRatio * 100)} من المبيعات، فإذا حمّلتها كلها على السعر فستكون الأسعار غير منافسة. الحل الأساسي: زيادة حجم المبيعات أو خفض المصاريف (راجع تبويب الأهداف)، مع رفع الأسعار فقط للمنتجات التي يقل هامشها عن {gm}%.</div>}
-          {(gm !== d.settings.target_gross_margin || nm !== d.settings.target_net_margin) && <button type="button" onClick={() => void save()} className="mt-2 rounded-xl bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white">احفظ كأهداف ثابتة</button>}</div>
-      </div>
-    </Card>
-    <PriceCalc d={d} needed={needed} opexRatio={opexRatio} />
-    <GuardAndStock d={d} subdomain={subdomain} />
-    <DeadStock d={d} />
-    <div className="flex flex-wrap items-center gap-1.5">
-      <button type="button" onClick={() => setF(null)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${!f ? "bg-[var(--navy)] text-white" : "bg-white ring-1 ring-[var(--border)]"}`}>الكل ({rows.length})</button>
-      {Object.entries(PSTAT).filter(([k]) => counts[k]).map(([k, [l]]) => <button key={k} type="button" onClick={() => setF(f === k ? null : k)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${f === k ? "bg-[var(--navy)] text-white" : "bg-white ring-1 ring-[var(--border)]"}`}>{l} ({counts[k]})</button>)}
-      <span className="mr-auto text-xs text-[var(--muted)]">قيمة المخزون بالتكلفة: <b className="text-[var(--navy)]">{sar(stockValue)}</b></span><ExcelBtn href={x("pricing")} label="تقرير التسعير Excel" />
-    </div>
-    <Card>
-      <Table rows={shown} rowKey={r => r.key} search={r => `${r.name} ${r.code}`} initialSort={["revenue", -1]} max={60} cols={[
-        { key: "name", label: "المنتج", className: "max-w-56 truncate text-right font-bold" },
-        { key: "avg_cost", label: "التكلفة", hint: "متوسط سعر الشراء المرجّح من فواتير الشراء (قبل الضريبة).", render: r => sar(r.avg_cost, 2) },
-        { key: "realized_price", label: "سعر البيع الفعلي", hint: "متوسط سعر البيع الفعلي بعد الخصومات في الفترة.", render: r => r.realized_price === null ? "—" : <b className={r.avg_cost !== null && r.realized_price < r.avg_cost ? "text-red-700" : ""}>{sar(r.realized_price, 2)}</b> },
-        { key: "margin", label: "الهامش", render: r => r.margin === null ? "—" : <b className={r.margin < 0 ? "text-red-700" : r.margin < gm ? "text-amber-700" : "text-emerald-700"}>{pct(r.margin)}</b> },
-        { key: "breakeven_price", label: "سعر التعادل", hint: "أقل سعر يغطي تكلفة المنتج ونصيبه من مصاريف الشركة — وأي سعر أقل منه يحقق خسارة.", render: r => sar(r.breakeven_price, 2) },
-        { key: "live", label: "السعر المقترح", hint: "السعر الذي يحقق هوامش الربح التي حددتها أعلاه.", render: r => r.live === null ? "—" : <b className="text-[var(--sky-deep)]">{sar(r.live, 0)}</b> },
-        { key: "list_price", label: "سعر القائمة", render: r => r.list_price ? sar(r.list_price) : "—" },
-        { key: "maxdisc", label: "أقصى خصم", hint: "أكبر خصم يمكن للمندوب منحه من سعر القائمة مع استمرار تحقيق الهامش المستهدف. الرقم الصغير أسفله = أقصى خصم قبل البيع بأقل من التكلفة.", value: r => maxDiscount(r.list_price, r.live), render: r => { const t = maxDiscount(r.list_price, r.live), l = maxDiscount(r.list_price, r.avg_cost); return t === null ? "—" : <span><b className={t <= 0 ? "text-red-700" : t < 10 ? "text-amber-700" : "text-emerald-700"}>{pct(t)}</b>{l !== null && <span className="block text-[10px] text-[var(--muted)]">خسارة بعد {pct(l)}</span>}</span>; } },
-        { key: "qty_sold", label: "مباع", render: r => num(r.qty_sold) }, { key: "gross", label: "الربح", render: r => <span className={r.gross < 0 ? "text-red-700" : ""}>{sar(r.gross)}</span> },
-        { key: "stock", label: "المخزون", render: r => r.stock ? <span title={r.stock_value ? sar(r.stock_value) : ""}>{num(r.stock)}</span> : "—" },
-        { key: "status", label: "الحالة", render: r => <Pill text={PSTAT[r.status][0]} cls={PSTAT[r.status][1]} /> },
-      ]} expand={r => <div className="grid gap-2 text-xs sm:grid-cols-4">
-        <div>آخر سعر شراء: <b>{sar(r.last_cost, 2)}</b>{r.last_cost_date && ` (${r.last_cost_date})`}</div><div>آخر مورد: <b>{r.last_supplier || "—"}</b></div>
-        <div>المُشترى في الفترة: <b>{num(r.qty_purchased)}</b> بـ {sar(r.purchased_value)}</div><div>آخر بيع: <b>{r.last_sale || "—"}</b></div>
-        {r.live !== null && r.realized_price !== null && r.realized_price < r.live && <div className="sm:col-span-4 rounded-xl bg-amber-50 p-2 text-amber-900">لو بعته بالسعر المقترح ({sar(r.live)}) بدلاً من {sar(r.realized_price, 2)}، لزاد ربحك بمقدار {sar((r.live - r.realized_price) * r.qty_sold)} في هذه الفترة.</div>}
-      </div>} />
-    </Card>
-  </div>;
-}
-
-/** Products sitting in stock that haven't sold in 90+ days — cash tied up on the shelf. */
-function DeadStock({ d }: { d: FinData }) {
-  const dead = d.pricing.filter(p => p.status === "dead_stock" && (p.stock_value || 0) > 0).sort((a, b) => (b.stock_value || 0) - (a.stock_value || 0));
-  if (!dead.length) return null;
-  const tied = dead.reduce((s, p) => s + (p.stock_value || 0), 0);
-  return <Card title="مخزون راكد" hint="أصناف لها رصيد في دفترة ولم تُبَع منذ أكثر من 90 يوماً. هذه أموال مجمّدة على الرفوف — فكّر في عرض ترويجي أو تصفية.">
-    <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet-50 px-4 py-3">
-      <span className="text-[13px] font-bold text-violet-900">أموال مجمّدة في مخزون راكد: <b className="text-[17px] tabular-nums">{sar(tied)}</b></span>
-      <span className="text-[12px] text-violet-700">{dead.length} صنف · بالتكلفة</span>
-    </div>
-    <div className="space-y-1.5">{dead.slice(0, 12).map(p => <div key={p.key} className="flex items-center gap-3 rounded-xl border border-[var(--border)] px-3 py-2 text-xs">
-      <b className="min-w-0 flex-1 truncate" dir="auto">{p.name}</b>
-      <span className="text-[var(--muted)]">الرصيد {num(p.stock)}</span>
-      <span className="text-[var(--muted)]">آخر بيع {p.last_sale || "—"}</span>
-      <b className="shrink-0 tabular-nums text-violet-700">{sar(p.stock_value)}</b>
-    </div>)}</div>
-    {dead.length > 12 && <div className="mt-2 text-center text-[11px] text-[var(--muted)]">+{dead.length - 12} صنف آخر — استخدم فلتر «مخزون راكد» في الجدول أدناه</div>}
-  </Card>;
-}
