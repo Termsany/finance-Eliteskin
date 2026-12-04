@@ -47,7 +47,7 @@ export function AppExpenses({ today, reload }: { today: string; reload: () => vo
   const period = (e: AppExpense) => e.type === "once" ? e.date : e.type === "temp" ? `${e.start} ← ${e.end}` : `من ${e.start}${e.stop ? ` · موقوف منذ ${e.stop}` : ""}`;
   const inp = "rounded-lg border border-[var(--border)] px-2.5 py-2 text-sm";
 
-  return <Card title="مصروفات البرنامج" hint="مصروفات للتخطيط والتوقع فقط — المصاريف الفعلية تأتي من دفترة. تُحتسب المصروفات الثابتة في السيولة ونقطة التعادل. إذا كان المصروف مسجلاً في دفترة أيضاً، فلا تُضِفه هنا حتى لا يُحتسب مرتين."
+  return <Card title="الالتزامات المتوقعة" hint="ليست مصروفات فعلية؛ المصروفات الفعلية تُقرأ من دفترة في صفحة المصروفات. مصروفات للتخطيط والتوقع فقط — المصاريف الفعلية تأتي من دفترة. تُحتسب المصروفات الثابتة في السيولة ونقطة التعادل. إذا كان المصروف مسجلاً في دفترة أيضاً، فلا تُضِفه هنا حتى لا يُحتسب مرتين."
     right={<button type="button" onClick={() => setForm(blank)} className="flex items-center gap-1 rounded-full bg-[var(--navy)] px-3.5 py-1.5 text-xs font-bold text-white"><Icon name="new-visit" size={14} />إضافة مصروف</button>}>
     <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
       <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-bold text-[var(--muted)]">مصروفات هذا الشهر</div><div className="text-lg font-extrabold tabular-nums">{sar(monthTotal)}</div></div>

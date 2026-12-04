@@ -10,7 +10,8 @@ import { ExcelBtn, sar } from "./kit";
 import { Summary } from "./summary";
 import { StatementDrawer, type PartyKind } from "./parties";
 import { Receivables } from "./receivables";
-import { Expenses, Pnl, Vat, Products } from "./books";
+import { Pnl, Vat, Products } from "./books";
+import { Expenses } from "./expenses";
 import { CashTab } from "./cash";
 import { AuditTab } from "./audit";
 import { StatementsTab } from "./statements";
@@ -26,7 +27,7 @@ const ALIAS: Partial<Record<Tab, Tab>> = { collections: "clients", ar: "clients"
 const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["clients", "العملاء والتحصيل", "doctors"], ["suppliers", "الموردون", "send"], ["offsets", "مقاصة الموردين", "repeat"], ["expenses", "المصروفات", "wallet"],
   ["pnl", "الأرباح والخسائر", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["cash", "السيولة", "time"], ["samples", "العينات والدعاية", "samples"], ["deals", "اتفاقيات العيادات", "signature"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
 const EXCEL: Partial<Record<Tab, string>> = { summary: "summary", clients: "ar", suppliers: "ap", expenses: "pnl", pnl: "pnl", vat: "summary", products: "pricing" };
-const SUB: Partial<Record<Tab, string>> = { summary: "نظرة سريعة على أموال الشركة — من دفترة", clients: "مستحقاتك لدى العملاء: ما يحين موعده، وما تأخر، ومن تبدأ به", suppliers: "المستحق عليك للموردين: ما يحين موعده، وما تأخر، وكشف حساب كل مورد", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "مصروفات دفترة ومصروفات البرنامج",
+const SUB: Partial<Record<Tab, string>> = { summary: "نظرة سريعة على أموال الشركة — من دفترة", clients: "مستحقاتك لدى العملاء: ما يحين موعده، وما تأخر، ومن تبدأ به", suppliers: "المستحق عليك للموردين: ما يحين موعده، وما تأخر، وكشف حساب كل مورد", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "أين تذهب أموال الشركة — من قيود المصروفات في دفترة",
   pnl: "قائمة الدخل شهراً بشهر", statements: "قائمة الدخل والمركز المالي والتدفقات النقدية وميزان المراجعة — من دفتر الأستاذ في دفترة", vat: "ضريبة القيمة المضافة شهراً بشهر", cash: "التدفقات النقدية الداخلة والخارجة خلال الأسابيع الـ 13 القادمة",
   samples: "متابعة عينات المندوبين ومصروفات الدعاية", deals: "الحوافز المقدَّمة للعيادات والتزامها الشرائي شهراً بشهر من فواتيرها في دفترة", products: "الأسعار والتكلفة والمخزون", audit: "فحوصات تلقائية على قيود دفترة" };
 const NO_RANGE: Partial<Record<Tab, boolean>> = { collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true, deals: true };
@@ -122,7 +123,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
         {tab === "clients" && <Receivables d={d} kind="client" subdomain={subdomain} open={open} x={x} />}
         {tab === "suppliers" && <Receivables d={d} kind="supplier" subdomain={subdomain} open={open} x={x} />}
         {tab === "offsets" && <Offsets open={open} />}
-        {tab === "expenses" && <Expenses d={d} reload={load} pickMonth={pickMonth} />}
+        {tab === "expenses" && <Expenses d={d} range={range} reload={load} pickMonth={pickMonth} subdomain={subdomain} />}
         {tab === "pnl" && <Pnl d={d} pickMonth={pickMonth} />}
         {tab === "vat" && <Vat d={d} />}
         {tab === "cash" && <CashTab go={go} />}
