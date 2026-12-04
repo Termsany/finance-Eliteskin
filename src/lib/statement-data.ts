@@ -36,7 +36,7 @@ export async function loadStatement(kind: "client" | "supplier", name: string, i
     const offRows = (await query<{ id: string; date: string; amount: number }>(
       `SELECT o.id, coalesce(o.settled_at, o.order_date)::text date,
               round(coalesce(o.settled_amount, (SELECT sum(i.qty * (i.client_price - i.my_price)) FROM offset_order_items i WHERE i.order_id = o.id)), 2)::float8 amount
-       FROM offset_orders o WHERE o.supplier = $1 AND o.status = 'settled'`, [name]).catch(none)).rows;
+       FROM offset_orders o WHERE o.status = 'settled' AND (o.supplier_id = ANY($2::bigint[]) OR (o.supplier_id IS NULL AND o.supplier = $1))`, [name, ids]).catch(none)).rows;
     for (const r of offRows) if (r.amount > 0) pays.push({ id: r.id, date: r.date, amount: r.amount, invoice_id: null, method: "offset" });
   }
   const rating = kind === "client"

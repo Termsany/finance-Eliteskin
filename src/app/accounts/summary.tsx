@@ -41,7 +41,7 @@ export function Summary({ d, go, open, pickMonth }: { d: AccData; go: (t: Tab) =
         sub={<>هامش {pct(k.net_margin)}{change(k.net, p?.net) !== null && <> · <Delta v={change(k.net, p?.net)} /> مقارنة بالفترة السابقة</>}</>} />
       <Tile label="مستحقاتك لدى العملاء" value={sar(d.ar.total)} tone={undefined} onClick={() => go("clients")}
         sub={d.ar.overdue > 0 ? <span className="text-red-700">منها {sar(d.ar.overdue)} متأخر</span> : "لا توجد متأخرات"} hint="شاملاً الضريبة، حتى اليوم — غير مرتبط بالفترة" />
-      <Tile label="المستحق عليك للموردين" value={sar(d.ap.total)} onClick={() => go(d.offsets && d.offsets.open > 0 ? "offsets" : "suppliers")}
+      <Tile label="المستحق عليك للموردين" value={sar(d.ap.total)} onClick={() => go("suppliers")}
         sub={d.offsets && d.offsets.open > 0 ? <span className="text-emerald-700">لك مقاصة {sar(d.offsets.open)} · الصافي {sar(d.ap.total - d.offsets.open)}</span> : apWeek > 0 ? <span className="text-amber-700">منها {sar(apWeek)} مستحقة هذا الأسبوع</span> : d.ap.total ? "لا مستحقات هذا الأسبوع" : "لا توجد مستحقات"} />
       <Tile label="المصروفات" value={sar(k.opex)} onClick={() => go("expenses")}
         sub={<>{k.sales ? `${pct(k.opex / k.sales * 100)} من المبيعات` : "—"}{change(k.opex, p?.opex) !== null && <> · <Delta v={change(k.opex, p?.opex)} inverse /></>}</>} />

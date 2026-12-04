@@ -1,102 +1,49 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useToast } from "@/components/Toast";
-import { Icon } from "@/components/Icon";
 import { STATUS_LABEL, lineAmount, orderAmount, priceFor, offsetMessage,
   type OffsetItem, type OffsetOrder, type OffsetPrice, type OffsetRow, type OffsetStatus, type SupplierLine } from "@/lib/offsets";
 import { sar } from "./kit";
-import { Tile } from "./summary";
 
-type Data = { today: string; rows: OffsetRow[]; suppliers: SupplierLine[]; prices: OffsetPrice[];
-  suppliers_list: string[]; clients_list: string[]; products: Array<{ id: number; name: string }>;
+export type SupplierChoice = { id: number; name: string; names: string; invoices: number; last: string };
+export type OffData = { today: string; rows: OffsetRow[]; suppliers: SupplierLine[]; prices: OffsetPrice[];
+  suppliers_list: string[]; clients_list: string[]; products: Array<{ id: number; name: string }>; supplier_choices: SupplierChoice[]; unlinked: string[];
   totals: { open: number; printed: number; collected: number; short: number; late: number; late_amount: number; settled_month: number } };
+type Data = OffData;
+type Toast = (m: string, t?: "success" | "error") => void;
+
+/** The offsets (price differences the suppliers deduct): loaded once for the suppliers page, with its actions. */
+export function useOffsets(toast: Toast, on = true) {
+  const [d, setD] = useState<Data | null>(null);
+  const load = useCallback(async () => {
+    const j = await fetch("/api/admin/finance/offsets", { cache: "no-store" }).then(r => r.json()).catch(() => null);
+    if (j?.totals) setD(j); else toast(j?.error || "تعذر تحميل المقاصة", "error");
+  }, [toast]);
+  useEffect(() => { if (on) void load(); }, [load, on]);
+  const move = useCallback(async (id: number, body: Record<string, unknown>, ok: string) => {
+    const r = await fetch("/api/admin/finance/offsets/orders", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, ...body }) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return false; }
+    toast(ok, "success"); await load(); return true;
+  }, [load, toast]);
+  const del = useCallback(async (id: number) => {
+    if (!confirm("هل تريد حذف أمر المقاصة هذا؟")) return;
+    const r = await fetch(`/api/admin/finance/offsets/orders?id=${id}`, { method: "DELETE" });
+    if (r.ok) { toast("تم الحذف", "success"); await load(); } else toast("تعذر الحذف", "error");
+  }, [load, toast]);
+  return { d, load, move, del };
+}
 
 const ST: Record<OffsetStatus, string> = { printed: "bg-slate-100 text-slate-700", collected: "bg-amber-50 text-amber-800", settled: "bg-emerald-50 text-emerald-700" };
 const k = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** «مقاصة الموردين»: every order from printed → collected → settled, and what each supplier still owes us in price differences. */
-export function Offsets({ open }: { open: (kind: "supplier", name: string) => void }) {
-  const toast = useToast();
-  const [d, setD] = useState<Data | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<"orders" | "prices">("orders");
-  const [form, setForm] = useState<OffsetOrder | "new" | null>(null);
-  const [drill, setDrill] = useState<{ supplier: string; client: string | null } | null>(null);   // supplier → customer → invoices
-
-  const load = useCallback(async () => {
-    setBusy(true);
-    const j = await fetch("/api/admin/finance/offsets", { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    setBusy(false);
-    if (j?.totals) setD(j); else toast(j?.error || "تعذر تحميل المقاصة", "error");
-  }, [toast]);
-  useEffect(() => { void load(); }, [load]);
-
-  async function move(id: number, body: Record<string, unknown>, ok: string) {
-    const r = await fetch("/api/admin/finance/offsets/orders", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, ...body }) });
-    const j = await r.json().catch(() => null);
-    if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return false; }
-    toast(ok, "success"); await load(); return true;
-  }
-  async function del(id: number) {
-    if (!confirm("هل تريد حذف هذا الطلب؟")) return;
-    const r = await fetch(`/api/admin/finance/offsets/orders?id=${id}`, { method: "DELETE" });
-    if (r.ok) { toast("تم الحذف", "success"); await load(); } else toast("تعذر الحذف", "error");
-  }
-
-  if (!d) return <div className="h-64 animate-pulse rounded-[22px] bg-[var(--card)]" />;
-
-  return <div className={`space-y-4 transition-opacity ${busy ? "opacity-60" : ""}`}>
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex gap-1 rounded-xl bg-[var(--sky-light)] p-1">
-        <button type="button" onClick={() => setTab("orders")} className={seg(tab === "orders")}>الطلبات والمتابعة</button>
-        <button type="button" onClick={() => setTab("prices")} className={seg(tab === "prices")}>الأسعار المتفق عليها</button>
-      </div>
-      <span className="mr-auto flex items-center gap-2">
-        {tab === "orders" && <a href="/report/offsets" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]"><Icon name="file" size={14} />تقرير PDF</a>}
-        <button type="button" onClick={() => setForm("new")} className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="pen" size={14} />طلب جديد</button>
-      </span>
-    </div>
-
-    {tab === "prices" ? <Prices d={d} reload={load} toast={toast} />
-      : <>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Tile label="مستحق لنا لدى الموردين" value={sar(d.totals.open)} sub="فروق أسعار لم تُخصم بعد" tone={d.totals.open > 0 ? undefined : undefined} />
-          <Tile label="لم تُحصَّل من العميل بعد" value={sar(d.totals.printed)} sub="طلبات طُبعت فقط" />
-          <Tile label="حُصِّلت — في انتظار المقاصة" value={sar(d.totals.collected)} tone={d.totals.collected > 0 ? "warn" : undefined} sub="قبض المورد ويمكن مطالبته" />
-          <Tile label="خُصم هذا الشهر" value={sar(d.totals.settled_month)} tone="good" sub={d.totals.short > 0 ? <span className="text-red-700">خصم ناقص بقيمة {sar(d.totals.short)}</span> : "مقاصات تمت"} />
-        </div>
-
-        {d.totals.late > 0 && <div className="rounded-2xl bg-amber-50 px-4 py-3 text-[13px] font-bold text-amber-900 ring-1 ring-amber-200">
-          ⏰ {d.totals.late} طلب مضى عليه أكثر من 30 يوماً دون مقاصة بإجمالي {sar(d.totals.late_amount)} — طالِب الموردين بها.</div>}
-
-        {/* a card per supplier with its full amount — tap it to see the amount per customer */}
-        {!d.suppliers.length ? <div className="rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--muted)]">لا توجد مبالغ مفتوحة على الموردين حالياً. اضغط «طلب جديد» للتسجيل.</div>
-          : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{d.suppliers.map(s => <button key={s.supplier} type="button" onClick={() => setDrill({ supplier: s.supplier, client: null })}
-            className="rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-4 text-right transition hover:-translate-y-0.5 hover:border-[var(--sky-border)] hover:shadow-lg">
-            <div className="flex items-start justify-between gap-2"><b className="min-w-0 truncate text-[15px] text-[var(--ink)]">{s.supplier}</b>
-              {s.late > 0 && <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-800">⏰ {s.late} متأخر</span>}</div>
-            <div className="mt-1.5 text-[24px] font-extrabold tabular-nums text-[var(--navy)]">{sar(s.open)}</div>
-            <div className="mt-0.5 text-[11.5px] text-[var(--muted)]">مطلوب مقاصته · {s.orders} طلب{s.collected > 0 ? ` · ${sar(s.collected)} حصّلها المورد بانتظار المقاصة` : ""}</div>
-            <div className="mt-2 text-[11.5px] font-bold text-[var(--navy)]">المبلغ على كل عميل ‹</div>
-          </button>)}</div>}
-        <div className="text-[11px] text-[var(--muted)]">تُسجَّل المقاصة في دفترة، فيُخصم الفرق تلقائياً من رصيد المورد في «الموردين». ويقتصر دور البرنامج هنا على متابعة الطلبات حتى إتمام المقاصة.</div>
-      </>}
-
-    {form && <OrderForm order={form} d={d} onClose={() => setForm(null)} reload={load} toast={toast} />}
-    {drill && <Drill d={d} supplier={drill.supplier} client={drill.client}
-      onPick={c => setDrill({ supplier: drill.supplier, client: c })}
-      onBack={() => drill.client ? setDrill({ supplier: drill.supplier, client: null }) : setDrill(null)}
-      onClose={() => setDrill(null)} move={move} del={del} edit={o => setForm(o)} openSup={() => open("supplier", drill.supplier)} toast={toast} />}
-  </div>;
-}
-
 /* ───────── supplier → customer → invoices drill-down ───────── */
-function Drill({ d, supplier, client, onPick, onBack, onClose, move, del, edit, openSup, toast }: {
-  d: Data; supplier: string; client: string | null; onPick: (c: string) => void; onBack: () => void; onClose: () => void;
+export function Drill({ d, supplier, pick, client, onPick, onBack, onClose, move, del, edit, openSup, toast }: {
+  d: Data; supplier: string; pick: (r: OffsetRow) => boolean; client: string | null; onPick: (c: string) => void; onBack: () => void; onClose: () => void;
   move: (id: number, body: Record<string, unknown>, ok: string) => Promise<boolean>; del: (id: number) => void; edit: (o: OffsetOrder) => void; openSup: () => void; toast: (m: string, t?: "success" | "error") => void }) {
   const [openRow, setOpenRow] = useState<number | null>(null);
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") onBack(); }; document.addEventListener("keydown", h); return () => document.removeEventListener("keydown", h); }, [onBack]);
-  const supRows = d.rows.filter(r => r.supplier === supplier);
+  const supRows = useMemo(() => d.rows.filter(pick).map(r => ({ ...r, supplier })), [d.rows, pick, supplier]);
   // level 1: the amount per customer
   const clients = useMemo(() => {
     const by = new Map<string, { client: string; open: number; amount: number; orders: number; late: number }>();
@@ -121,7 +68,7 @@ function Drill({ d, supplier, client, onPick, onBack, onClose, move, del, edit, 
           {/* the amount per customer — tap a customer to see its invoices */}
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[12px] text-[var(--muted)]">المبلغ على كل عميل — اضغط على العميل لعرض فواتيره</span>
-            <button type="button" onClick={() => { navigator.clipboard?.writeText(offsetMessage(supplier, d.rows)).then(() => toast("تم نسخ رسالة واتساب", "success")).catch(() => toast("تعذر النسخ", "error")); }} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[11px] font-bold text-[var(--navy)]">رسالة واتساب للمورد</button>
+            <button type="button" onClick={() => { navigator.clipboard?.writeText(offsetMessage(supplier, supRows)).then(() => toast("تم نسخ رسالة واتساب", "success")).catch(() => toast("تعذر النسخ", "error")); }} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[11px] font-bold text-[var(--navy)]">رسالة واتساب للمورد</button>
           </div>
           <div className="space-y-2">{clients.map(c => <button key={c.client} type="button" onClick={() => onPick(c.client)}
             className="flex w-full items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-right transition hover:bg-[var(--sky-light)]">
@@ -136,14 +83,13 @@ function Drill({ d, supplier, client, onPick, onBack, onClose, move, del, edit, 
           <div className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)]">{orders.map(r => <OrderRow key={r.id} r={r} today={d.today}
             on={openRow === r.id} toggle={() => setOpenRow(openRow === r.id ? null : r.id)}
             move={move} del={del} edit={() => edit(r as unknown as OffsetOrder)} openSup={openSup}
-            msg={() => { navigator.clipboard?.writeText(offsetMessage(supplier, d.rows)).then(() => toast("تم نسخ رسالة واتساب", "success")).catch(() => toast("تعذر النسخ", "error")); }} />)}</div>
+            msg={() => { navigator.clipboard?.writeText(offsetMessage(supplier, supRows)).then(() => toast("تم نسخ رسالة واتساب", "success")).catch(() => toast("تعذر النسخ", "error")); }} />)}</div>
         </>}
       </div>
     </div>
   </div>;
 }
 
-const seg = (on: boolean) => `rounded-lg px-3 py-1.5 text-xs font-bold transition ${on ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`;
 
 function OrderRow({ r, today, on, toggle, move, del, edit, openSup, msg }: {
   r: OffsetRow; today: string; on: boolean; toggle: () => void;
@@ -190,10 +136,14 @@ function Act({ children, onClick, primary, danger }: { children: React.ReactNode
 }
 
 /* ───────── order form ───────── */
-function OrderForm({ order, d, onClose, reload, toast }: { order: OffsetOrder | "new"; d: Data; onClose: () => void; reload: () => Promise<void>; toast: (m: string, t?: "success" | "error") => void }) {
+export function OrderForm({ order, d, preset, onClose, reload, toast }: { order: OffsetOrder | "new"; d: Data; preset?: { id: number | null; name: string }; onClose: () => void; reload: () => Promise<void>; toast: Toast }) {
   const isNew = order === "new";
   const o = isNew ? null : order;
-  const [supplier, setSupplier] = useState(o?.supplier || "");
+  const choice = (c: SupplierChoice) => `${c.name} #${c.id}`;
+  const start = o ? { id: o.supplier_id, name: o.supplier } : preset || { id: null, name: "" };
+  const [supText, setSupText] = useState(start.id ? `${start.name} #${start.id}` : "");
+  const picked = d.supplier_choices.find(c => supText === choice(c)) || null;
+  const supplier = picked?.name || "";
   const [client, setClient] = useState(o?.client || "");
   const [date, setDate] = useState(o?.order_date || d.today);
   const [ref, setRef] = useState(o?.ref || "");
@@ -212,27 +162,29 @@ function OrderForm({ order, d, onClose, reload, toast }: { order: OffsetOrder | 
 
   async function save() {
     setSaving(true);
-    const body = { supplier, client, order_date: date, ref, note, items };
+    const body = { supplier, supplier_id: picked?.id ?? null, client, order_date: date, ref, note, items };
     const r = await fetch("/api/admin/finance/offsets/orders", { method: isNew ? "POST" : "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(isNew ? body : { id: o!.id, ...body }) });
     const j = await r.json().catch(() => null); setSaving(false);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
-    toast(isNew ? "تم تسجيل الطلب" : "تم التعديل", "success"); await reload(); onClose();
+    toast(isNew ? "تم تسجيل أمر المقاصة" : "تم التعديل", "success"); await reload(); onClose();
   }
 
   return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-[#0b1d20]/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
     <div dir="rtl" onClick={e => e.stopPropagation()} className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-[var(--card)] sm:rounded-3xl">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
-        <b className="text-[15px]">{isNew ? "طلب مقاصة جديد" : "تعديل الطلب"}</b>
+        <b className="text-[15px]">{isNew ? "أمر مقاصة جديد" : "تعديل أمر المقاصة"}</b>
         <button type="button" onClick={onClose} aria-label="إغلاق" className="grid h-8 w-8 place-items-center rounded-full text-lg hover:bg-[var(--sky-light)]">✕</button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="المورد"><input list="off-sup" value={supplier} onChange={e => setSupplier(e.target.value)} className={inp} placeholder="اسم المورد" /></Field>
+          <Field label="المورد (من دفترة)"><input list="off-sup-ids" value={supText} onChange={e => setSupText(e.target.value)} className={`${inp} ${supText && !picked ? "border-red-300" : ""}`} placeholder="ابحث باسم المورد" />
+            {picked ? <span className="mt-1 block text-[10.5px] text-[var(--muted)]">{picked.invoices} فاتورة شراء · آخرها {picked.last}{picked.names.includes("|") ? ` · أسماء سابقة: ${picked.names}` : ""}</span>
+              : supText ? <span className="mt-1 block text-[10.5px] font-bold text-red-700">اختر المورد من القائمة</span> : null}</Field>
           <Field label="العميل"><input list="off-cli" value={client} onChange={e => setClient(e.target.value)} className={inp} placeholder="أي اسم — لا يُشترط وجوده في دفترة" /></Field>
           <Field label="تاريخ الطباعة"><input type="date" value={date} onChange={e => setDate(e.target.value)} className={inp} /></Field>
           <Field label="رقم فاتورة المورد (اختياري)"><input value={ref} onChange={e => setRef(e.target.value)} className={inp} placeholder="للرجوع إليها" /></Field>
         </div>
-        <datalist id="off-sup">{d.suppliers_list.map(s => <option key={s} value={s} />)}</datalist>
+        <datalist id="off-sup-ids">{d.supplier_choices.map(c => <option key={c.id} value={choice(c)}>{c.invoices} فاتورة · آخرها {c.last}</option>)}</datalist>
         <datalist id="off-cli">{d.clients_list.map(c => <option key={c} value={c} />)}</datalist>
         <datalist id="off-prod">{d.products.map(p => <option key={p.id} value={p.name} />)}</datalist>
 
@@ -257,14 +209,14 @@ function OrderForm({ order, d, onClose, reload, toast }: { order: OffsetOrder | 
       <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] px-5 py-3">
         <span className="text-sm">المطلوب للمقاصة: <b className="text-[17px] tabular-nums text-[var(--navy)]">{sar(total)}</b></span>
         <span className="flex gap-2"><button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-sm font-bold text-[var(--muted)]">إلغاء</button>
-          <button type="button" disabled={saving} onClick={() => void save()} className="rounded-full bg-[var(--navy)] px-5 py-2 text-sm font-bold text-white disabled:opacity-60">{saving ? "جارٍ الحفظ…" : "حفظ"}</button></span>
+          <button type="button" disabled={saving || !picked} onClick={() => void save()} className="rounded-full bg-[var(--navy)] px-5 py-2 text-sm font-bold text-white disabled:opacity-60">{saving ? "جارٍ الحفظ…" : "حفظ"}</button></span>
       </div>
     </div>
   </div>;
 }
 
 /* ───────── agreed prices ───────── */
-function Prices({ d, reload, toast }: { d: Data; reload: () => Promise<void>; toast: (m: string, t?: "success" | "error") => void }) {
+export function Prices({ d, reload, toast }: { d: Data; reload: () => Promise<void>; toast: Toast }) {
   const [supplier, setSupplier] = useState(""); const [client, setClient] = useState(""); const [item, setItem] = useState("");
   const [cp, setCp] = useState(""); const [mp, setMp] = useState(""); const [saving, setSaving] = useState(false);
   async function add() {

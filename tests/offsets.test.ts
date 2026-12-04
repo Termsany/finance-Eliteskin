@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { lineAmount, orderAmount, openAmount, shortBy, summarize, openBySupplier, priceFor, allocate, cleanOrder, offsetMessage, type OffsetOrder } from "@/lib/offsets";
 
 const ord = (p: Partial<OffsetOrder>): OffsetOrder => ({
-  id: 1, supplier: "مورد", client: "عميل", order_date: "2026-10-01", ref: "", status: "printed",
+  id: 1, supplier: "مورد", supplier_id: null, client: "عميل", order_date: "2026-10-01", ref: "", status: "printed",
   collected_at: null, settled_at: null, settled_amount: null, short_closed: false, note: "",
   items: [{ item: "صنف", product_id: null, qty: 10, client_price: 100, my_price: 80 }], ...p,
 });
@@ -68,14 +68,16 @@ describe("prices and allocation", () => {
 
 describe("cleanOrder", () => {
   it("rejects missing supplier / client / items", () => {
-    expect(cleanOrder({ client: "ع", order_date: "2026-11-01", items: [] })).toEqual({ error: "اختر المورد" });
-    expect(cleanOrder({ supplier: "م", order_date: "2026-11-01" })).toEqual({ error: "اختر العميل" });
-    expect(cleanOrder({ supplier: "م", client: "ع", order_date: "2026-11-01", items: [{ item: "", qty: 0 }] })).toMatchObject({ error: expect.stringContaining("صنف") });
+    expect(cleanOrder({ client: "ع", order_date: "2026-11-01", items: [] })).toEqual({ error: "اختر المورد من موردي دفترة" });
+    expect(cleanOrder({ supplier: "م", client: "ع", order_date: "2026-11-01" })).toEqual({ error: "اختر المورد من موردي دفترة" });   // a typed name alone is not enough
+    expect(cleanOrder({ supplier: "م", supplier_id: 7, order_date: "2026-11-01" })).toEqual({ error: "اختر العميل" });
+    expect(cleanOrder({ supplier: "م", supplier_id: 7, client: "ع", order_date: "2026-11-01", items: [{ item: "", qty: 0 }] })).toMatchObject({ error: expect.stringContaining("صنف") });
   });
   it("accepts a valid order and drops empty lines", () => {
-    const o = cleanOrder({ supplier: "م", client: "ع", order_date: "2026-11-01", items: [{ item: "x", qty: 5, client_price: 10, my_price: 6 }, { item: "", qty: 0 }] });
+    const o = cleanOrder({ supplier: "م", supplier_id: 7, client: "ع", order_date: "2026-11-01", items: [{ item: "x", qty: 5, client_price: 10, my_price: 6 }, { item: "", qty: 0 }] });
     expect("items" in o && o.items).toHaveLength(1);
     expect(orderAmount(o as OffsetOrder)).toBe(20);
+    expect("supplier_id" in o && o.supplier_id).toBe(7);
   });
 });
 
