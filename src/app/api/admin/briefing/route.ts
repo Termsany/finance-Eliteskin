@@ -1,42 +1,9 @@
 import { NextResponse } from "next/server";
-import { cashBalance } from "@/lib/cash-balance";
-import { addDays } from "@/lib/fmt";
 import { getCurrentUser } from "@/lib/session";
-import { query } from "@/lib/db";
-import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
-import { orderPending } from "@/lib/supply-data";
-import { attention } from "@/lib/fin-books";
-import { collectionPlan, receivedIn } from "@/lib/collections";
-import { buildBriefing, type BriefingInput } from "@/lib/briefing";
+import { loadToday } from "@/lib/today-data";
 
-
-/** Builds today's briefing snapshot from the live finance picture. Exported so the daily webhook push reuses it. */
-export async function buildTodayBriefing() {
-  const today = riyadhToday();
-  const inp = await loadInput(today);
-  const fin = computeFinance(inp, `${today.slice(0, 7)}-01`, today);
-  const cm = today.slice(0, 7);
-  const cp = collectionPlan(fin.ar.open, cm, today);
-  const due_today = fin.ar.open.filter(o => o.due === today).reduce((s, o) => s + o.unpaid, 0);
-  const week = addDays(today, 7);
-  const ap_week = fin.ap.open.filter(o => o.due <= week).reduce((s, o) => s + o.unpaid, 0);
-  const todo = attention({ ar: fin.ar, ap: fin.ap, monthly: fin.monthly as Array<{ m: string; opex: number; sales: number; cogs: number }>, price_guard: fin.price_guard, stock_alerts: fin.stock_alerts, cost_coverage: fin.kpi.cost_coverage, today, order_pending: await orderPending(today) });
-  const bal = await cashBalance().catch(() => null);
-  const snap: BriefingInput = {
-    today,
-    collected_yesterday: receivedIn(inp.payments, addDays(today, -1), addDays(today, -1)),
-    collected_month: receivedIn(inp.payments, `${cm}-01`, today),
-    due_today, overdue: cp.totals.overdue, overdue_parties: cp.totals.overdue_parties,
-    ar_total: fin.ar.total, ap_week,
-    balance: bal?.total ?? null,
-    net_month: fin.kpi.net, sales_month: fin.kpi.sales,
-    gross_margin: fin.kpi.sales > 0 ? (fin.kpi.sales - fin.kpi.cogs) / fin.kpi.sales * 100 : null,
-    sales_target: (await query<{ monthly_sales_target: number | null }>("SELECT monthly_sales_target::float8 FROM fin_settings WHERE id=1").catch(() => ({ rows: [] }))).rows[0]?.monthly_sales_target ?? null,
-    profit_target: (await query<{ monthly_profit_target: number | null }>("SELECT monthly_profit_target::float8 FROM fin_settings WHERE id=1").catch(() => ({ rows: [] }))).rows[0]?.monthly_profit_target ?? null,
-    urgent: todo.slice(0, 3).map(t => ({ title: t.title })),
-  };
-  return buildBriefing(snap);
-}
+/** The morning report is the text of the daily summary: same figures, same list. */
+const buildTodayBriefing = async () => (await loadToday()).briefing;
 
 export async function GET(req: Request) {
   if (!(await getCurrentUser())) return NextResponse.json({ error: "Forbidden" }, { status: 403 });

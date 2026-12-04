@@ -17,8 +17,8 @@ export async function pushBriefingIfDue() {
   const today = riyadhToday();
   if (await getSetting("briefing_last_sent") === today) return;   // already sent today
   if (riyadhHour() < hour) return;                                 // too early
-  const { buildTodayBriefing } = await import("@/app/api/admin/briefing/route");
-  const b = await buildTodayBriefing();
+  const { loadToday } = await import("@/lib/today-data");
+  const b = (await loadToday()).briefing;
   try {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ text: b.text, content: b.text, title: b.title }), signal: AbortSignal.timeout(15000) });

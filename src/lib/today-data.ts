@@ -1,0 +1,101 @@
+import { query } from "@/lib/db";
+import { getSetting, setSetting } from "@/lib/settings";
+import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
+import { basisRange, loadCashBasis } from "@/lib/cash-basis";
+import { addMonths, monthLabel, savedRun, vatDue } from "@/lib/forecast";
+import { collectionPlan, receivedIn } from "@/lib/collections";
+import { computeBudget } from "@/lib/budget";
+import { loadDeals } from "@/lib/deals-data";
+import { loadSupply } from "@/lib/supply-data";
+import { loadInsights } from "@/lib/samples-data";
+import { addDays } from "@/lib/fmt";
+import { briefingText, buildActions, cashVerdict, collectionMeter, health, hideAction, visibleActions, type Hidden, type Level } from "@/lib/today";
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+async function readHidden(): Promise<Hidden> {
+  try { const j = JSON.parse((await getSetting("today_hidden")) || "{}"); return j && typeof j === "object" ? j as Hidden : {}; } catch { return {}; }
+}
+/** «غداً» / «تم» / restore on one action of today's list; `id` null restores everything. */
+export async function setHidden(id: string | null, mode: "snooze" | "done" | "restore") {
+  const today = riyadhToday();
+  await setSetting("today_hidden", JSON.stringify(id === null ? {} : hideAction(await readHidden(), id, mode, today)));
+}
+
+/** The samples page's own alerts, without holding the summary up when «الميدان» is slow to answer. */
+async function sampleAlerts(month: string): Promise<Array<{ level: Level; title: string }>> {
+  const slow = new Promise<null>(res => setTimeout(() => res(null), 4000));
+  const got = await Promise.race([loadInsights(month).then(x => x.alerts).catch(() => null), slow]);
+  return (got || []).map(a => ({ level: a.level, title: a.title }));
+}
+
+/**
+ * The daily summary: where the money is today, whether the month is on track, and what needs the owner — all read from the engines
+ * of the other pages (cash balance and forecast, collection plan, budget, the month's order, agreements, samples, VAT).
+ * The morning report is the text of this same picture.
+ */
+export async function loadToday() {
+  const today = riyadhToday(), cur = today.slice(0, 7);
+  const inp = await loadInput(today);
+  const fin = computeFinance(inp, ...basisRange(today)), mon = computeFinance(inp, `${cur}-01`, today);
+  const [cash, deals, hidden, sync] = await Promise.all([
+    loadCashBasis({ inp, fin }),
+    loadDeals(today).catch(() => []),
+    readHidden(),
+    query<{ ok: boolean | null; message: string | null }>("SELECT ok, message FROM daftra_sync WHERE id=1").then(r => r.rows[0]).catch(() => undefined),
+  ]);
+  const [supply, samples] = await Promise.all([loadSupply({ inp, fin, cash, deals }), sampleAlerts(cur)]);
+
+  // ── where the money is today
+  const run = savedRun(cash.basis, cash.saved, cash.actual), below = cash.balance.total === null ? null : run.run.below(run.floor);
+  const shown = run.run.shown, verdict = cashVerdict({ balance: cash.balance.total, below: below ? { label: below.label, this_month: below.m === cur } : null,
+    last_label: shown[shown.length - 1].label, lowest: run.run.lowest ? { label: run.run.lowest.label, balance: run.run.lowest.balance } : null });
+  const week = addDays(today, 7), apWeek = fin.ap.open.filter(o => o.due <= week);
+  const offsets = r2(Object.values(cash.basis.offsets).reduce((s, v) => s + v, 0));
+  const stock = r2(fin.pricing.reduce((s, p) => s + Math.max(0, p.stock_value || 0), 0));
+  const closed = (fin.monthly as Array<{ m: string; sales: number; cogs: number; net: number }>).filter(m => String(m.m) < cur);
+  const cogs3 = closed.slice(-3), cogsAvg = cogs3.length ? cogs3.reduce((s, m) => s + m.cogs, 0) / cogs3.length : 0;
+  const cp = collectionPlan(fin.ar.open, cur, today);
+
+  // ── is the month on track
+  const budget = computeBudget({ today, monthSales: mon.kpi.sales, monthNet: mon.kpi.net, grossMarginPct: mon.plan.gm || null, fixedMonthly: mon.plan.monthly_fixed,
+    monthOpex: mon.kpi.opex, salesTarget: cash.targets.sales, profitTarget: cash.targets.profit });
+  const collect = collectionMeter({ done: receivedIn(inp.payments, `${cur}-01`, today), required: cp.totals.required, overdue: cp.totals.overdue,
+    yesterday: receivedIn(inp.payments, addDays(today, -1), addDays(today, -1)), due_today: r2(fin.ar.open.filter(o => o.due === today).reduce((s, o) => s + o.unpaid, 0)) });
+
+  // ── today's list
+  const pending = !supply.approved && supply.order.count > 0 && Number(today.slice(8, 10)) <= 10;
+  const vatNow = Object.entries(cash.basis.vat_open).filter(([m]) => vatDue(m, cash.basis.vat_filing) === cur).reduce((s, [, v]) => s + v, 0);
+  const next = addMonths(cur, 1), vatNext = Object.entries(cash.basis.vat_open).filter(([m]) => vatDue(m, cash.basis.vat_filing) === next).reduce((s, [, v]) => s + v, 0);
+  const all = buildActions({
+    today, month_label: supply.label,
+    overdue: cp.groups.filter(g => g.overdue > 0).map(g => ({ key: g.key, party: g.party, overdue: g.overdue, oldest: g.oldest })),
+    ap_week: apWeek.map(o => ({ party: o.party, unpaid: o.unpaid, late: o.due < today })),
+    order: pending ? { total: supply.order.total, count: supply.order.count, cash_ok: supply.cash?.ok ?? null, pay_month: supply.cash?.month ?? null } : null,
+    cash_below: below ? { label: below.label, balance: below.balance, floor: run.floor, months_away: shown.findIndex(r => r.m === below.m) } : null,
+    below_cost: { lines: mon.price_guard.below_cost, loss: mon.price_guard.real_loss },
+    deals: deals.filter(d => d.state === "behind").map(d => ({ id: d.deal.id, title: d.deal.title || d.deal.client_name, progress: d.progress, at_stake: d.cost_max })),
+    samples,
+    vat: vatNow > 0 ? { amount: r2(vatNow), label: monthLabel(cur), this_month: true } : vatNext > 0 ? { amount: r2(vatNext), label: monthLabel(next), this_month: false } : null,
+    sync_error: sync?.ok === false ? sync.message || "" : null,
+    cost_coverage: fin.kpi.cost_coverage,
+  });
+  const actions = visibleActions(all, hidden, today);
+
+  const money = {
+    cash: { total: cash.balance.total, source: cash.balance.source, floor: run.floor, ok: verdict.ok, verdict: verdict.text },
+    ar: { total: r2(fin.ar.total), overdue: r2(cp.totals.overdue), overdue_parties: cp.totals.overdue_parties },
+    ap: { total: r2(fin.ap.total), offsets, net: r2(Math.max(0, fin.ap.total - offsets)), week: r2(apWeek.reduce((s, o) => s + o.unpaid, 0)) },
+    stock: { value: stock, cover: cogsAvg > 0 && stock > 0 ? Math.round(stock / cogsAvg * 10) / 10 : null,
+      order: { label: supply.label, total: supply.approved ? supply.approved.total : supply.order.total, count: supply.approved ? supply.approved.lines.length : supply.order.count, approved: !!supply.approved } },
+  };
+  const month = { label: supply.label, sales: mon.kpi.sales, net: mon.kpi.net, targets: cash.targets };
+  return {
+    today, money, month, budget, collect, actions,
+    health: health(fin.monthly as Array<{ m: string; sales: number; net: number }>, today, fin.plan.break_even_sales),
+    chart: [...closed.slice(-5), ...(fin.monthly as Array<{ m: string; sales: number; cogs: number; net: number }>).filter(m => String(m.m) === cur)].map(m => ({ m: String(m.m), sales: Math.round(m.sales), net: Math.round(m.net) })),
+    briefing: briefingText({ today, cash: { total: money.cash.total, verdict: verdict.text }, ar: money.ar, ap: money.ap, collect,
+      month: { sales: mon.kpi.sales, net: mon.kpi.net, sales_target: cash.targets.sales }, actions: actions.list }),
+  };
+}
+export type TodayData = Awaited<ReturnType<typeof loadToday>>;
