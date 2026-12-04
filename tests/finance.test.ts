@@ -80,7 +80,10 @@ describe("planning", () => {
     const B = { months_count: 6, sales: 100000, sales_gross: 115000, cogs: 50000, gross: 50000, opex: 30000, other: 0, net: 20000, gm: 0.5 };
     const p = planning(B, 0, { target_gross_margin: 45, target_net_margin: 15 });
     expect(p.break_even_sales).toBe(60000); expect(p.target_sales).toBe(85714.29); expect(p.allowed_opex).toBe(35000);
-    expect(planning(B, 40000, { target_gross_margin: 45, target_net_margin: 15 }).break_even_sales).toBe(80000);
+    // expenses recorded in the app (not in Daftra) are added to Daftra's usual monthly expenses
+    expect(planning(B, 10000, { target_gross_margin: 45, target_net_margin: 15 })).toMatchObject({ monthly_fixed: 40000, break_even_sales: 80000, usual_source: "daftra" });
+    // the owner's own figure for the usual expenses replaces Daftra's average
+    expect(planning(B, 10000, { target_gross_margin: 45, target_net_margin: 15, usual_opex: 20000 })).toMatchObject({ monthly_fixed: 30000, break_even_sales: 60000, usual_source: "owner" });
   });
   it("buckets days past due", () => { expect([bucket(0), bucket(5), bucket(45), bucket(75), bucket(200)]).toEqual(["current", "1-30", "31-60", "61-90", "90+"]); });
 });

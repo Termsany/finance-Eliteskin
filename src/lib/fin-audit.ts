@@ -157,7 +157,7 @@ export function runAudit(inp: Input, fin: ReturnType<typeof computeFinance>, dis
   // 18. overdue to suppliers
   add({ id: "ap_overdue", severity: "medium", title: "مستحقات موردين تجاوزت موعدها",
     why: "التأخر في السداد للموردين يُفقد الشركة خصوماتهم وثقتهم، وقد يؤدي إلى إيقاف التوريد.",
-    fix: "ضع جدول سداد يبدأ بالأقدم، ووازنه مع التحصيل في تبويب السيولة." },
+    fix: "ضع جدول سداد يبدأ بالأقدم، ووازنه مع التحصيل في توقع السيولة بصفحة «الأرباح والسيولة»." },
     fin.ap.open.filter(o => o.days > 0).map(o => ({ key: `ap:${o.id}`, title: `شراء ${o.no} — ${o.party}`, detail: `متأخر ${o.days} يوم — المتبقي ${o.unpaid} ر.س`, amount: o.unpaid, date: o.date, link: { kind: "purchase", id: o.id } as Link })));
 
   return checks;

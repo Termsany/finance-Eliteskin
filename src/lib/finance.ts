@@ -15,7 +15,9 @@ export type Entry = { id: number; kind: "expense" | "income"; date: string; amou
 export type Account = { id: number; code: string; name: string };
 export type Treatment = "opex" | "cogs" | "exclude";
 export type Fixed = { id: string; name: string; category: string; monthly_amount: number; start_month: string; end_month: string | null; notes: string; type: "fixed" | "temp" };
-export type Settings = { target_gross_margin: number; target_net_margin: number; books_start?: string | null };
+export type Settings = { target_gross_margin: number; target_net_margin: number; books_start?: string | null;
+  /** the owner's figure for the usual monthly operating expenses (saved with the cash forecast); null = Daftra's recent average */
+  usual_opex?: number | null };
 /** P&L, advice and audits only count from the books start date; receivables/payables keep every open document. */
 export function clampRange(inp: Pick<Input, "settings">, from: string, to: string): [string, string] {
   const st = inp.settings.books_start || "";
@@ -249,8 +251,8 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const stock_alerts = pricing.filter(p => ["negative", "out", "low"].includes(p.stock_status)).sort((a, b) => STOCK_RANK[a.stock_status] - STOCK_RANK[b.stock_status] || (a.months_cover ?? 0) - (b.months_cover ?? 0));
 
   // ── planning & advice
-  const fixedMonthly = inp.fixed.filter(f => `${curM}-01` >= f.start_month.slice(0, 10) && (!f.end_month || `${curM}-01` <= f.end_month.slice(0, 10))).reduce((s, f) => s + f.monthly_amount, 0);
-  const plan = planning(B, fixedMonthly, inp.settings);
+  const additions = inp.fixed.filter(f => `${curM}-01` >= f.start_month.slice(0, 10) && (!f.end_month || `${curM}-01` <= f.end_month.slice(0, 10))).reduce((s, f) => s + f.monthly_amount, 0);
+  const plan = planning(B, additions, inp.settings);
   const advice = adviseAll({ B, plan, ar, ap, pricing, price_guard, stock_alerts, clients: [...clients.values()], salesNet, inp, opexRatio, coverage: lineNet ? knownNet / lineNet : 1, entries, monthly });
 
   const gross = salesNet - cogs, net = gross - opex + other;
@@ -272,11 +274,18 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     entries: entries.sort((a, b) => b.date.localeCompare(a.date)),
     sales: sales.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, city: d.city, branch: d.branch, status: d.payment_status, net: r2(d.net * keep(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid, refund: d.refund })).sort((a, b) => b.date.localeCompare(a.date)),
     purchases: purchases.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, status: d.payment_status, net: r2(d.net * keep(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid })).sort((a, b) => b.date.localeCompare(a.date)),
-    pricing, price_guard, stock_alerts, fixed: inp.fixed, fixed_monthly: r2(fixedMonthly), settings: inp.settings, baseline: B && { ...B, months: base, provisional }, books_start: booksStart, plan, advice,
+    pricing, price_guard, stock_alerts, fixed: inp.fixed, fixed_monthly: plan.monthly_fixed, settings: inp.settings, baseline: B && { ...B, months: base, provisional }, books_start: booksStart, plan, advice,
   };
 }
 
 function shiftMonth(m: string, n: number) { let [y, mo] = m.split("-").map(Number); mo += n; while (mo < 1) { mo += 12; y--; } while (mo > 12) { mo -= 12; y++; } return `${y}-${String(mo).padStart(2, "0")}`; }
+
+function readSettings(r: (Settings & { forecast?: string | null }) | undefined): Settings {
+  if (!r) return { target_gross_margin: 45, target_net_margin: 15 };
+  let usual: number | null = null;
+  try { const v = r.forecast ? JSON.parse(r.forecast)?.opex : null; usual = typeof v === "number" && v >= 0 ? v : null; } catch { /* no saved forecast */ }
+  return { target_gross_margin: r.target_gross_margin, target_net_margin: r.target_net_margin, books_start: r.books_start, usual_opex: usual };
+}
 
 /** Monthly averages over a window (used for the advisor baseline). */
 function computeCore(inp: Input, from: string, to: string, monthsOverride?: number) {
@@ -293,16 +302,20 @@ function computeCore(inp: Input, from: string, to: string, monthsOverride?: numb
     gm: sales ? (sales - cogs) / sales : 0 };
 }
 
-/** Break-even and target sales; allowed spending. Pure, also reproduced on the client for the interactive slider. */
-export function planning(B: ReturnType<typeof computeCore> | null, fixedPlanned: number, s: Settings) {
+/**
+ * The company's expected monthly expenses — ONE definition used by break-even, the sales targets, the cash forecast and its safe floor:
+ * the usual operating expenses from Daftra (the recent monthly average, or the owner's own figure) + the expenses the owner records in
+ * this app because they are not in Daftra (those active this month). Plus break-even and target sales. Pure.
+ */
+export function planning(B: ReturnType<typeof computeCore> | null, additions: number, s: Settings) {
   const gm = B?.gm || 0, nm = s.target_net_margin / 100;
-  // نعتمد القائمة اللي حددها المستخدم فقط لو مكتملة تقريباً (≥ نص المصروف الفعلي)، غير كده نخطط على الفعلي عشان الهدف ما يطلعش أقل من الحقيقة
-  const actual = B?.opex || 0, usePlanned = fixedPlanned > 0 && fixedPlanned >= actual * 0.5;
-  const monthlyFixed = usePlanned ? fixedPlanned : actual;
+  const ownUsual = s.usual_opex !== null && s.usual_opex !== undefined && s.usual_opex >= 0;
+  const usual = ownUsual ? s.usual_opex! : B?.opex || 0;
+  const monthlyFixed = usual + additions;
   const breakEven = gm > 0 ? monthlyFixed / gm : null;
   const target = gm > nm ? monthlyFixed / (gm - nm) : null;
   const allowedOpex = B ? Math.max(0, B.sales * (gm - nm)) : null;
-  return { gm: r2(gm * 100), monthly_fixed: r2(monthlyFixed), fixed_source: usePlanned ? "planned" : "actual", fixed_planned: r2(fixedPlanned), break_even_sales: breakEven === null ? null : r2(breakEven),
+  return { gm: r2(gm * 100), monthly_fixed: r2(monthlyFixed), usual_opex: r2(usual), usual_source: ownUsual ? "owner" as const : "daftra" as const, additions: r2(additions), break_even_sales: breakEven === null ? null : r2(breakEven),
     target_sales: target === null ? null : r2(target), target_annual: target === null ? null : r2(target * 12), allowed_opex: allowedOpex === null ? null : r2(allowedOpex),
     current_sales: B?.sales ?? null, current_opex: B?.opex ?? null, gap: target !== null && B ? r2(target - B.sales) : null };
 }
@@ -321,7 +334,6 @@ function adviseAll(a: { monthly: Array<{ m: string; sales: number; opex: number 
   const out: Advice[] = []; const { B, plan } = a;
   const gaps = a.monthly.filter(m => m.m < a.inp.today.slice(0, 7) && m.sales > 0 && m.opex <= 0).map(m => m.m); // closed months only
   if (gaps.length) out.push({ level: "warn", title: `${gaps.length} شهر فيها مبيعات دون مصروفات مسجّلة`, text: `${gaps.join("، ")} — غالبًا لم تُسجَّل الرواتب والإيجار في دفترة لهذه الأشهر، فيظهر ربحها أعلى من الحقيقة. سجّل مصروفات كل شهر في الشهر نفسه.`, tab: "audit" });
-  if (plan.fixed_planned > 0 && plan.fixed_source === "actual") out.push({ level: "info", title: `المصروفات الثابتة المسجّلة (${fmt(plan.fixed_planned)}) أقل بكثير من المصروف الفعلي`, text: `متوسط المصروف الشهري الفعلي في دفترة ${fmt(plan.monthly_fixed)}، لذا احتُسبت الأهداف على أساسه تجنبًا للمفاجآت. أكمل قائمة المصروفات الثابتة (رواتب، إيجار، تسويق…) لتُعتمد بدلًا منه.`, tab: "pnl" });
   if (B && B.sales > 0) {
     const nm = B.net / B.sales * 100, tgt = a.inp.settings.target_net_margin;
     if (B.net < 0) out.push({ level: "danger", title: `الشركة تخسر ${fmt(-B.net)} شهرياً في المتوسط`, text: `متوسط المبيعات ${fmt(B.sales)} شهرياً، والمصروفات التشغيلية ${fmt(B.opex)}. يلزم بيع ${plan.break_even_sales ? fmt(plan.break_even_sales) : "—"} شهرياً لتغطية المصروفات (نقطة التعادل)، أو خفض المصروفات.`, tab: "advisor" });
@@ -369,7 +381,7 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT id, code, name FROM daftra_accounts"),
     query("SELECT account_id, treatment FROM fin_account_overrides"),
     query("SELECT id, name, cat, amount::float8, type, start, \"end\", stop, date::text, note FROM app_expenses ORDER BY amount DESC"),
-    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text FROM fin_settings WHERE id=1"),
+    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast FROM fin_settings WHERE id=1"),
     query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
@@ -380,5 +392,5 @@ export async function loadInput(today: string): Promise<Input> {
     entries: (entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })),
     accounts: (accounts.rows as Account[]).map(a => ({ ...a, id: Number(a.id) })),
     overrides: Object.fromEntries((overrides.rows as Array<{ account_id: string; treatment: Treatment }>).map(o => [Number(o.account_id), o.treatment])),
-    fixed: toFixed(app) as Fixed[], settings: (settings.rows[0] as Settings) || { target_gross_margin: 45, target_net_margin: 15 }, today };
+    fixed: toFixed(app) as Fixed[], settings: readSettings(settings.rows[0] as (Settings & { forecast?: string | null }) | undefined), today };
 }

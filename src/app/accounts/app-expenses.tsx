@@ -47,7 +47,7 @@ export function AppExpenses({ today, reload }: { today: string; reload: () => vo
   const period = (e: AppExpense) => e.type === "once" ? e.date : e.type === "temp" ? `${e.start} ← ${e.end}` : `من ${e.start}${e.stop ? ` · موقوف منذ ${e.stop}` : ""}`;
   const inp = "rounded-lg border border-[var(--border)] px-2.5 py-2 text-sm";
 
-  return <Card title="الالتزامات المتوقعة" hint="ليست مصروفات فعلية؛ المصروفات الفعلية تُقرأ من دفترة في صفحة المصروفات. مصروفات للتخطيط والتوقع فقط — المصاريف الفعلية تأتي من دفترة. تُحتسب المصروفات الثابتة في السيولة ونقطة التعادل. إذا كان المصروف مسجلاً في دفترة أيضاً، فلا تُضِفه هنا حتى لا يُحتسب مرتين."
+  return <Card title="مصروفات تضيفها أنت (غير مسجلة في دفترة)" hint="مصروفات تتوقعها وليست في دفترة: مصروف ثابت جديد من شهر معين، أو مؤقت لعدة أشهر، أو دفعة واحدة. تُضاف إلى المصروفات المعتادة من دفترة في التوقع ونقطة التعادل — فلا تسجّل هنا ما يُسجَّل أصلاً في دفترة حتى لا يُحسب مرتين."
     right={<button type="button" onClick={() => setForm(blank)} className="flex items-center gap-1 rounded-full bg-[var(--navy)] px-3.5 py-1.5 text-xs font-bold text-white"><Icon name="new-visit" size={14} />إضافة مصروف</button>}>
     <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
       <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-bold text-[var(--muted)]">مصروفات هذا الشهر</div><div className="text-lg font-extrabold tabular-nums">{sar(monthTotal)}</div></div>
@@ -70,7 +70,7 @@ export function AppExpenses({ today, reload }: { today: string; reload: () => vo
 
     <div className="mb-2 flex gap-1 rounded-xl bg-[var(--bg)] p-1 text-xs font-bold">{([["month", "المستحق هذا الشهر"], ["all", "كل البنود"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setView(k)} className={`flex-1 rounded-lg px-3 py-1.5 ${view === k ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)]"}`}>{l}</button>)}</div>
     {list === null ? <div className="h-20 animate-pulse rounded-xl bg-[var(--bg)]" />
-      : !rows.length ? <div className="py-6 text-center text-sm text-[var(--muted)]">{view === "month" ? "لا توجد مصروفات على هذا الشهر." : "لم تُضَف أي مصروفات بعد — أضف الرواتب والإيجار لتكون التوقعات والسيولة دقيقة."}</div>
+      : !rows.length ? <div className="py-6 text-center text-sm text-[var(--muted)]">{view === "month" ? "لا توجد مصروفات على هذا الشهر." : "لا توجد مصروفات مضافة. أضف هنا فقط ما لن يُسجَّل في دفترة، مثل مصروف جديد قادم أو دفعة واحدة كبيرة."}</div>
       : <div className="divide-y divide-[var(--border)]">{rows.map(e => <div key={e.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
         <div className="min-w-0 flex-1"><b>{e.name}</b> <span className="text-[11px] text-[var(--muted)]">· {e.cat} · {period(e)}{e.note ? ` · ${e.note}` : ""}</span></div>
         <Pill text={TYPE_LABEL[e.type]} cls={TYPE_CLS[e.type]} />

@@ -7,8 +7,7 @@ import type { AccData, Tab } from "./AccountsHub";
 import { sar, pct, short, C, Card, Hint } from "./kit";
 import { Tile } from "./summary";
 import { Pnl } from "./books";
-import { CashTab, type CashData } from "./cash";
-import { SalesForecast } from "./forecast";
+import { CashSection, type CashNow } from "./forecast";
 
 type ExpData = { today: string; entries: XEntry[]; sales: SalesByMonth };
 const sign = (n: number) => `${n < 0 ? "−" : "+"}${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
@@ -20,11 +19,11 @@ const LEVEL: Record<ProdLine["level"], [string, string]> = {
 /* ═══════════════ الأرباح والسيولة ═══════════════ */
 export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMonth: (m: string) => void; go: (t: Tab) => void; focusCash?: boolean }) {
   const [ex, setEx] = useState<ExpData | null>(null);
-  const [cash, setCash] = useState<CashData | null>(null);
+  const [cash, setCash] = useState<CashNow | null>(null);
   const cashRef = useRef<HTMLDivElement>(null);
   useEffect(() => { void fetch("/api/admin/finance/expenses", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => j?.entries && setEx(j)).catch(() => null); }, []);
   useEffect(() => { if (focusCash) setTimeout(() => cashRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 300); }, [focusCash]);
-  const onCash = useCallback((c: CashData) => setCash(c), []);
+  const onCash = useCallback((c: CashNow) => setCash(c), []);
 
   const k = d.kpi, from = d.period.from, to = d.period.to;
   const a = useMemo(() => ex ? analyze(ex.entries, from, to, ex.today, ex.sales) : null, [ex, from, to]);
@@ -34,8 +33,8 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
   const why = useMemo(() => d.prev ? profitChange(pl, d.prev, a?.delta === null ? [] : cats) : null, [d.prev, pl.net, cats, a]); // eslint-disable-line react-hooks/exhaustive-deps
   const prods = useMemo(() => productProfit(d.salesByProduct, d.pricing, k.opex, k.sales), [d.salesByProduct, d.pricing, k.opex, k.sales]);
   const stock = useMemo(() => d.pricing.reduce((s, p) => s + Math.max(0, p.stock_value || 0), 0), [d.pricing]);
-  const cashNow = cash ? cash.daftra_balance ? cash.daftra_balance.total : cash.cash_balance : null;
-  const money = moneyNow({ cash: cashNow, ar: k.ar, ar_overdue: k.ar_overdue, stock, ap: k.ap, offsets: d.offsets?.open || 0, vat: cash?.vat_period ?? Math.max(0, k.vat_payable) });
+  const cashNow = cash ? cash.balance.total : null;
+  const money = moneyNow({ cash: cashNow, ar: k.ar, ar_overdue: k.ar_overdue, stock, ap: k.ap, offsets: d.offsets?.open || 0, vat: cash?.vat_due ?? Math.max(0, k.vat_payable) });
   const dNet = why ? why.delta : null;
 
   return <div className="space-y-4">
@@ -46,7 +45,7 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
       <Tile label="صافي الربح" value={sar(k.net)} tone={k.net < 0 ? "bad" : dNet !== null && dNet < 0 ? "warn" : dNet !== null && dNet > 0 ? "good" : undefined}
         sub={dNet !== null ? `${sign(dNet)} ر.س عن الفترة السابقة` : `هامش ${pct(k.net_margin)}`} />
       <Tile label="البنك والخزينة اليوم" value={cashNow === null ? cash ? "لم يُسجَّل" : "…" : sar(cashNow)} tone={cashNow !== null && cashNow < 0 ? "bad" : undefined} onClick={() => cashRef.current?.scrollIntoView({ behavior: "smooth" })}
-        sub={cash?.daftra_balance ? `بنك ${short(cash.daftra_balance.bank)} · خزينة ${short(cash.daftra_balance.treasury)}` : cash ? "أدخل الرصيد في قسم السيولة" : undefined} />
+        sub={cash?.balance.source === "daftra" ? `بنك ${short(cash.balance.bank ?? 0)} · خزينة ${short(cash.balance.treasury ?? 0)}` : cash?.balance.source === "manual" ? `أدخلته يدوياً${cash.balance.as_of ? ` في ${cash.balance.as_of}` : ""}` : cash ? "أدخل الرصيد في قسم السيولة" : undefined} />
     </div>
     {k.cost_coverage < 95 && <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-amber-200">تكلفة {Math.round(k.cost_coverage)}% فقط من المبيعات معروفة من فواتير الشراء؛ إذ تُحسب الأصناف التي ليست لها تكلفة كأن تكلفتها صفر، لذا يظهر الربح هنا أعلى من الحقيقي.</div>}
 
@@ -70,10 +69,8 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
     <div ref={cashRef} className="scroll-mt-4 pt-2">
       <div className="mb-3 flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--sky-light)] text-[var(--navy)]"><Icon name="time" size={17} /></span>
         <div><h2 className="text-lg font-extrabold text-[var(--navy)]">السيولة من اليوم فصاعداً</h2>
-          <p className="text-[12px] text-[var(--muted)]">لا تتأثر بالفترة المختارة أعلاه — تبدأ من رصيدك اليوم: توقّع مبيعاتك لستة أشهر لترى السيولة شهراً بشهر، وأضف ضخاً إن لزم</p></div></div>
-      <SalesForecast />
-      <h3 className="mb-2 mt-6 font-extrabold text-[var(--navy)]">الأسابيع الثلاثة عشر القادمة بالتفصيل</h3>
-      <CashTab go={go} embedded onData={onCash} />
+          <p className="text-[12px] text-[var(--muted)]">لا تتأثر بالفترة المختارة أعلاه — تبدأ من رصيد البنك والخزينة اليوم: اكتب المبيعات والمصروفات المتوقعة لترى الرصيد شهراً بشهر، وأضف ضخاً إن لزم</p></div></div>
+      <CashSection go={go} onNow={onCash} />
     </div>
   </div>;
 }

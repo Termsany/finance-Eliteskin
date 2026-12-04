@@ -38,7 +38,7 @@ export async function GET(req: Request) {
   const curFin = cm === fin.period.from.slice(0, 7) && to === today ? fin : computeFinance(inp, `${cm}-01`, today);
   const bt = (await query<{ monthly_sales_target: number | null; monthly_profit_target: number | null }>("SELECT monthly_sales_target::float8, monthly_profit_target::float8 FROM fin_settings WHERE id=1").catch(() => ({ rows: [] as never[] }))).rows[0];
   const budget = computeBudget({ today, monthSales: curFin.kpi.sales, monthNet: curFin.kpi.net,
-    grossMarginPct: curFin.kpi.gross_margin ?? inp.settings.target_gross_margin, fixedMonthly: curFin.fixed_monthly, monthOpex: curFin.kpi.opex,
+    grossMarginPct: curFin.plan.gm || null, fixedMonthly: curFin.plan.monthly_fixed, monthOpex: curFin.kpi.opex,
     salesTarget: bt?.monthly_sales_target ?? null, profitTarget: bt?.monthly_profit_target ?? null });
   // supplier offsets owed to us (price differences not yet deducted) — used to show the real net on the supplier pages
   const offOrders = await loadOrders().catch(() => []);
