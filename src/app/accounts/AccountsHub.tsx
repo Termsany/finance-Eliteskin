@@ -5,7 +5,6 @@ import { tabLabel } from "@/lib/nav";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { FinData } from "./types";
-import type { Attention } from "@/lib/fin-books";
 import { ExcelBtn, sar } from "./kit";
 import { Summary } from "./summary";
 import { StatementDrawer, type PartyKind } from "./parties";
@@ -19,7 +18,7 @@ import { StatementsTab } from "./statements";
 import { SamplesTab } from "./samples";
 import { DealsTab } from "./deals";
 
-export type AccData = FinData & { attention?: Attention[] };
+export type AccData = FinData;
 /** Old tab names ("ar", "ap", "pricing") still work so restored links keep opening the right place. */
 export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "deals" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
 export type Open = (kind: PartyKind, name: string, id?: number | null) => void;
@@ -27,10 +26,10 @@ const ALIAS: Partial<Record<Tab, Tab>> = { collections: "clients", offsets: "sup
 const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["clients", "العملاء والتحصيل", "doctors"], ["suppliers", "الموردون", "send"], ["expenses", "المصروفات", "wallet"],
   ["pnl", "الأرباح والسيولة", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["samples", "العينات والدعاية", "samples"], ["deals", "اتفاقيات العيادات", "signature"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
 const EXCEL: Partial<Record<Tab, string>> = { summary: "summary", clients: "ar", suppliers: "ap", expenses: "pnl", pnl: "pnl", vat: "summary", products: "pricing" };
-const SUB: Partial<Record<Tab, string>> = { summary: "نظرة سريعة على أموال الشركة — من دفترة", clients: "مستحقاتك لدى العملاء: ما يحين موعده، وما تأخر، ومن تبدأ به", suppliers: "ما عليك للموردين في دفترة بعد خصم المقاصة المستحقة لك — ومتابعة أوامر المقاصة حتى تُخصم", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "أين تذهب أموال الشركة — من قيود المصروفات في دفترة",
+const SUB: Partial<Record<Tab, string>> = { summary: "أين أموالك اليوم، وهل الشهر على المسار، وما الذي ينتظرك", clients: "مستحقاتك لدى العملاء: ما يحين موعده، وما تأخر، ومن تبدأ به", suppliers: "ما عليك للموردين في دفترة بعد خصم المقاصة المستحقة لك — ومتابعة أوامر المقاصة حتى تُخصم", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "أين تذهب أموال الشركة — من قيود المصروفات في دفترة",
   pnl: "أين تربح وأين تخسر، ورصيد البنك والخزينة، والسيولة المتوقعة — من دفترة", statements: "قائمة الدخل والمركز المالي والتدفقات النقدية وميزان المراجعة — من دفتر الأستاذ في دفترة", vat: "ضريبة القيمة المضافة شهراً بشهر", cash: "التدفقات النقدية الداخلة والخارجة خلال الأسابيع الـ 13 القادمة",
   samples: "متابعة عينات المندوبين ومصروفات الدعاية", deals: "الحوافز المقدَّمة للعيادات والتزامها الشرائي شهراً بشهر من فواتيرها في دفترة", products: "الأسعار والتكلفة والمخزون", audit: "فحوصات تلقائية على قيود دفترة" };
-const NO_RANGE: Partial<Record<Tab, boolean>> = { collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true, deals: true };
+const NO_RANGE: Partial<Record<Tab, boolean>> = { summary: true, collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true, deals: true };
 
 const tz = "Asia/Riyadh";
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
@@ -108,7 +107,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     {d?.docs && d.docs.before_start > 0 && tab !== "clients" && tab !== "suppliers" && <div className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900 ring-1 ring-amber-200">
       {d.docs.before_start} من {d.docs.total} فاتورة بيع تاريخها قبل بداية الحسابات ({d.books_start}) لذا فهي غير محتسبة في الربح والمصروفات{d.docs.in_period === 0 ? " — ولا توجد أي فاتورة في الفترة المختارة" : ""}.
       <button type="button" onClick={() => setEditStart(d.books_start || "")} className="mr-1 underline">غيّر بداية الحسابات</button></div>}
-    {d?.sync?.ok === false && <div className="rounded-xl bg-red-50 p-3 text-xs text-red-800 ring-1 ring-red-200">فشل آخر تحديث من دفترة: {d.sync.message}</div>}
+    {d?.sync?.ok === false && tab !== "summary" && <div className="rounded-xl bg-red-50 p-3 text-xs text-red-800 ring-1 ring-red-200">فشل آخر تحديث من دفترة: {d.sync.message}</div>}
 
     {/* period */}
     {!NO_RANGE[tab] && <div className="flex flex-wrap items-center gap-2">
@@ -119,7 +118,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
 
     {!d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
       : <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
-        {tab === "summary" && <Summary d={d} go={go} open={open} pickMonth={pickMonth} />}
+        {tab === "summary" && <Summary go={go} open={open} pickMonth={pickMonth} stamp={d.sync?.finished_at || ""} excel={x("summary")} />}
         {tab === "clients" && <Receivables d={d} kind="client" subdomain={subdomain} open={open} x={x} />}
         {tab === "suppliers" && <Receivables d={d} kind="supplier" subdomain={subdomain} open={open} x={x} />}
         {tab === "expenses" && <Expenses d={d} range={range} reload={load} pickMonth={pickMonth} subdomain={subdomain} />}

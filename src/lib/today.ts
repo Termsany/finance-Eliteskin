@@ -1,0 +1,153 @@
+/**
+ * The owner's daily summary («الملخص»), pure. One builder feeds both the summary page and the morning report, so the two never differ.
+ * Every figure is handed in by the server from the engines the rest of the app runs on (cash balance, cash forecast, collection plan,
+ * budget, the month's order, clinic agreements, samples, VAT): nothing is recalculated here, only read, ranked and worded.
+ */
+export type Level = "danger" | "warn" | "info";
+export type Action = {
+  id: string; level: Level; title: string; text: string;
+  /** the money at stake, used to rank the list (null: no figure) */
+  amount: number | null;
+  tab: string; cta: string; party?: string; kind?: "client" | "supplier"; href?: string;
+};
+/** action id → the first day it shows again */
+export type Hidden = Record<string, string>;
+
+const k = (n: number) => Math.round(n).toLocaleString("en-US");
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const DAY = 864e5;
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+
+export type ActionsIn = {
+  today: string; month_label: string;
+  /** customers with overdue money, as the collection plan groups them */
+  overdue: Array<{ key: string; party: string; overdue: number; oldest: number }>;
+  /** supplier invoices due within a week (overdue included), after nothing: the gross amounts */
+  ap_week: Array<{ party: string; unpaid: number; late: boolean }>;
+  /** the month's order when it is still to be approved */
+  order: { total: number; count: number; cash_ok: boolean | null; pay_month: string | null } | null;
+  /** the first forecast month under the safe floor */
+  cash_below: { label: string; balance: number; floor: number; months_away: number } | null;
+  below_cost: { lines: number; loss: number };
+  deals: Array<{ id: number; title: string; progress: number; at_stake: number }>;
+  samples: Array<{ level: Level; title: string }>;
+  vat: { amount: number; label: string; this_month: boolean } | null;
+  sync_error: string | null;
+  cost_coverage: number;
+};
+
+/** Everything that needs the owner today: one list, the most serious first and, within a level, the biggest amount first. */
+export function buildActions(x: ActionsIn): Action[] {
+  const out: Action[] = [];
+  if (x.sync_error !== null) out.push({ id: "sync", level: "danger", title: "فشل آخر تحديث من دفترة", text: x.sync_error || "الأرقام المعروضة قد تكون قديمة.", amount: null, tab: "summary", cta: "الإعدادات", href: "/settings" });
+
+  const late = [...x.overdue].filter(p => p.overdue > 0).sort((a, b) => b.overdue - a.overdue);
+  // the two biggest by name (three when only one would be left over), the rest in one line
+  const named = late.length === 3 ? 3 : 2;
+  for (const p of late.slice(0, named))
+    out.push({ id: `ar:${p.key}`, level: p.oldest > 60 ? "danger" : "warn", title: `${p.party}: ${k(p.overdue)} ر.س متأخرة`, text: `أقدم فاتورة متأخرة منذ ${p.oldest} يوماً.`, amount: r2(p.overdue), tab: "clients", cta: "افتح الكشف", party: p.party, kind: "client" });
+  if (late.length > named) {
+    const rest = late.slice(named), sum = rest.reduce((s, p) => s + p.overdue, 0);
+    out.push({ id: "ar:rest", level: rest.some(p => p.oldest > 60) ? "danger" : "warn", title: `${rest.length} عملاء آخرون متأخرون بمبلغ ${k(sum)} ر.س`, text: rest.slice(0, 3).map(p => `${p.party} ${k(p.overdue)}`).join("، "), amount: r2(sum), tab: "clients", cta: "افتح التحصيل" });
+  }
+
+  if (x.ap_week.length) {
+    const by = new Map<string, number>(); for (const o of x.ap_week) by.set(o.party, (by.get(o.party) || 0) + o.unpaid);
+    const top = [...by.entries()].sort((a, b) => b[1] - a[1]), sum = x.ap_week.reduce((s, o) => s + o.unpaid, 0);
+    out.push({ id: "ap:week", level: x.ap_week.some(o => o.late) ? "danger" : "warn", title: `${k(sum)} ر.س للموردين مستحقة حتى ${addDays(x.today, 7)}`, text: top.slice(0, 3).map(([n, v]) => `${n} ${k(v)}`).join("، "),
+      amount: r2(sum), tab: "suppliers", cta: "افتح الموردين", ...(top.length === 1 ? { party: top[0][0], kind: "supplier" as const } : {}) });
+  }
+
+  if (x.cash_below) {
+    const c = x.cash_below;
+    out.push({ id: `cash:${c.label}`, level: c.balance < 0 || c.months_away <= 1 ? "danger" : "warn", title: `الرصيد ينزل عن الحد الآمن في ${c.label}`,
+      text: `المتوقع ${k(c.balance)} ر.س والحد الآمن ${k(c.floor)} ر.س.`, amount: r2(c.floor - c.balance), tab: "cash", cta: "افتح توقع النقد" });
+  }
+
+  if (x.order && x.order.count > 0)
+    out.push({ id: `order:${x.month_label}`, level: "warn", title: `طلب ${x.month_label}: ${x.order.count} صنف بقيمة ${k(x.order.total)} ر.س`,
+      text: x.order.cash_ok === null ? "راجع الكميات المقترحة واعتمدها." : x.order.cash_ok ? `الرصيد المتوقع في ${x.order.pay_month} يتحمّله — راجع الكميات واعتمدها.` : `يُنزل الرصيد المتوقع في ${x.order.pay_month} عن الحد الآمن — راجع الكميات قبل الاعتماد.`,
+      amount: r2(x.order.total), tab: "products", cta: "راجع الطلب" });
+
+  if (x.below_cost.lines > 0)
+    out.push({ id: "below-cost", level: "danger", title: `${x.below_cost.lines} سطر بيع بأقل من التكلفة هذا الشهر`, text: `خسارة فعلية ${k(x.below_cost.loss)} ر.س.`, amount: r2(x.below_cost.loss), tab: "products", cta: "افتح حارس الأسعار" });
+
+  for (const d of x.deals.slice(0, 2))
+    out.push({ id: `deal:${d.id}`, level: "warn", title: `اتفاقية ${d.title} متأخرة عن الخطة`, text: `المنفَّذ ${Math.round(d.progress)}% مما يُفترض حتى اليوم.`, amount: d.at_stake > 0 ? r2(d.at_stake) : null, tab: "deals", cta: "افتح الاتفاقية" });
+
+  const sm = x.samples.filter(s => s.level !== "info");
+  if (sm.length)
+    out.push({ id: "samples", level: sm.some(s => s.level === "danger") ? "danger" : "warn", title: sm.length === 1 ? sm[0].title : `${sm.length} تنبيهات في العينات والدعاية`,
+      text: sm.length === 1 ? "راجع صفحة العينات والدعاية." : sm.slice(0, 2).map(s => s.title).join("، "), amount: null, tab: "samples", cta: "افتح العينات" });
+
+  if (x.vat && x.vat.amount > 0)
+    out.push({ id: `vat:${x.vat.label}`, level: x.vat.this_month ? "warn" : "info", title: `إقرار ضريبي يُدفع في ${x.vat.label}: ${k(x.vat.amount)} ر.س تقريباً`, text: x.vat.this_month ? "احجز المبلغ قبل موعد الإقرار." : "يُدفع الشهر القادم — احسب حسابه في السيولة.", amount: r2(x.vat.amount), tab: "vat", cta: "افتح الضريبة" });
+
+  if (x.cost_coverage < 90)
+    out.push({ id: "coverage", level: "info", title: `تكلفة ${Math.round(x.cost_coverage)}% فقط من المبيعات معروفة`, text: "قد يظهر الربح أعلى من حقيقته: أصناف بيعت دون فاتورة شراء لها في دفترة.", amount: null, tab: "products", cta: "افتح المنتجات" });
+
+  const rank = { danger: 0, warn: 1, info: 2 } as const;
+  // a failed sync comes first: every other figure depends on it
+  return out.sort((a, b) => Number(b.id === "sync") - Number(a.id === "sync") || rank[a.level] - rank[b.level] || (b.amount ?? -1) - (a.amount ?? -1));
+}
+
+/** The actions still to show today (at most `max`) and how many the owner put aside. */
+export function visibleActions(all: Action[], hidden: Hidden, today: string, max = 6) {
+  const shown = all.filter(a => !(hidden[a.id] && hidden[a.id] > today));
+  return { list: shown.slice(0, max), more: Math.max(0, shown.length - max), hidden: all.length - shown.length };
+}
+/** Put an action aside: «غداً» until tomorrow, «تم» for a week (it comes back only if it is still true then). Expired entries are dropped. */
+export function hideAction(hidden: Hidden, id: string, mode: "snooze" | "done" | "restore", today: string): Hidden {
+  const out: Hidden = {};
+  for (const [key, until] of Object.entries(hidden)) if (until > today && key !== id) out[key] = until;
+  if (mode !== "restore") out[id] = addDays(today, mode === "snooze" ? 1 : 7);
+  return out;
+}
+
+/** The forecast in one line under today's balance. */
+export function cashVerdict(x: { balance: number | null; below: { label: string; this_month: boolean } | null; last_label: string; lowest: { label: string; balance: number } | null }) {
+  if (x.balance === null) return { ok: null, text: "لم يُسجَّل رصيد بعد — أدخله من «توقع النقد»" };
+  if (x.below) return { ok: false, text: x.below.this_month ? "ينزل عن الحد الآمن هذا الشهر" : `ينزل عن الحد الآمن في ${x.below.label}` };
+  return { ok: true, text: `آمن حتى ${x.last_label}${x.lowest ? ` · أدناه ${k(x.lowest.balance)} في ${x.lowest.label}` : ""}` };
+}
+
+/** The company in one sentence: the average monthly result of the last closed months against the break-even sales. */
+export function health(months: Array<{ m: string; sales: number; net: number }>, today: string, breakEven: number | null) {
+  const done = months.filter(m => m.m < today.slice(0, 7)).slice(-3);
+  if (!done.length) return null;
+  const net = done.reduce((s, m) => s + m.net, 0) / done.length, sales = done.reduce((s, m) => s + m.sales, 0) / done.length;
+  const span = done.length === 1 ? "الشهر الماضي" : `آخر ${done.length} أشهر`;
+  const be = breakEven && breakEven > 0 ? breakEven : null;
+  const text = net < 0
+    ? `الشركة تخسر ${k(-net)} ر.س شهرياً في المتوسط (${span})${be ? ` — التعادل عند مبيعات ${k(be)} ر.س شهرياً ومتوسطك ${k(sales)} ر.س` : ""}.`
+    : `الشركة تربح ${k(net)} ر.س شهرياً في المتوسط (${span})${be ? ` — متوسط مبيعاتك ${k(sales)} ر.س ${sales >= be ? "فوق" : "دون"} نقطة التعادل ${k(be)} ر.س` : ""}.`;
+  return { ok: net >= 0, avg_net: r2(net), avg_sales: r2(sales), break_even: be, text };
+}
+
+/** Collection this month: what came in against everything that should (collected + still required). */
+export function collectionMeter(x: { done: number; required: number; overdue: number; yesterday: number; due_today: number }) {
+  const target = x.done + x.required;
+  return { ...x, target: r2(target), pct: target > 0 ? r2(x.done / target * 100) : null };
+}
+
+export type TodayText = {
+  today: string;
+  cash: { total: number | null; verdict: string };
+  ar: { total: number; overdue: number; overdue_parties: number };
+  ap: { net: number; week: number };
+  collect: { yesterday: number; due_today: number; done: number };
+  month: { sales: number; net: number; sales_target: number | null };
+  actions: Action[];
+};
+/** The morning report: the same figures and the same list as the summary page, as plain text. */
+export function briefingText(x: TodayText) {
+  const p: string[] = [`☀️ صباح الخير — ملخص ${x.today}`];
+  if (x.cash.total !== null) p.push(`• الرصيد اليوم: ${k(x.cash.total)} ر.س (${x.cash.verdict})`);
+  p.push(`• لك لدى العملاء: ${k(x.ar.total)} ر.س${x.ar.overdue > 0 ? ` · متأخر ${k(x.ar.overdue)} ر.س لدى ${x.ar.overdue_parties} عميل` : ""}`);
+  p.push(`• عليك للموردين بعد المقاصة: ${k(x.ap.net)} ر.س${x.ap.week > 0 ? ` · منها ${k(x.ap.week)} ر.س هذا الأسبوع` : ""}`);
+  p.push(`• التحصيل: أمس ${k(x.collect.yesterday)} ر.س · المطلوب اليوم ${k(x.collect.due_today)} ر.س · منذ بداية الشهر ${k(x.collect.done)} ر.س`);
+  p.push(`• الشهر: مبيعات ${k(x.month.sales)} ر.س${x.month.sales_target && x.month.sales_target > 0 ? ` (${Math.round(x.month.sales / x.month.sales_target * 100)}% من الهدف)` : ""} · صافي الربح ${k(x.month.net)} ر.س`);
+  if (x.actions.length) p.push(`\n🔔 قائمة اليوم:\n${x.actions.map(a => `- ${a.title}`).join("\n")}`);
+  else p.push("\n✅ لا توجد أمور عاجلة اليوم.");
+  return { title: `ملخص ${x.today}`, text: p.join("\n") };
+}

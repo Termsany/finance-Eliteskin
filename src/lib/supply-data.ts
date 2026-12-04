@@ -1,6 +1,6 @@
 import { getSetting, setSetting } from "@/lib/settings";
-import { computeFinance, costBasis, loadInput, riyadhToday } from "@/lib/finance";
-import { basisRange, loadCashBasis } from "@/lib/cash-basis";
+import { computeFinance, costBasis, loadInput, riyadhToday, type Input } from "@/lib/finance";
+import { basisRange, loadCashBasis, type CashBasisData } from "@/lib/cash-basis";
 import { addMonths, monthLabel, savedRun } from "@/lib/forecast";
 import { loadDeals } from "@/lib/deals-data";
 import { loadBudgets } from "@/lib/budgets";
@@ -23,24 +23,19 @@ export async function writeSupply(s: SupplyStore) {
   await setSetting("supply", JSON.stringify(s));
 }
 
-/** In the first ten days of a month, until the month's order is approved: the daily summary reminds the owner to review it. */
-export async function orderPending(today: string) {
-  if (Number(today.slice(8, 10)) > 10) return false;
-  return !(await readSupply().catch(() => null))?.orders[today.slice(0, 7)];
-}
-
 /**
  * The month's order with everything it is built from, all read from the rest of the app: the product rows of the finance engine,
  * next month's sales in the owner's cash forecast (growth), the clinics' committed quantities (agreements), the planned samples
  * (sample budgets), and the forecast balance of the month the order is paid (cash effect).
+ * `pre`: what the caller already loaded (the daily summary), so nothing is read twice.
  */
-export async function loadSupply() {
-  const today = riyadhToday(), cur = today.slice(0, 7);
-  const inp = await loadInput(today);
-  const fin = computeFinance(inp, ...basisRange(today));
+export async function loadSupply(pre?: { inp: Input; fin: ReturnType<typeof computeFinance>; cash: CashBasisData; deals: Awaited<ReturnType<typeof loadDeals>> }) {
+  const today = pre?.inp.today ?? riyadhToday(), cur = today.slice(0, 7);
+  const inp = pre?.inp ?? await loadInput(today);
+  const fin = pre?.fin ?? computeFinance(inp, ...basisRange(today));
   const [cash, deals, budgets, store] = await Promise.all([
-    loadCashBasis({ inp, fin }),
-    loadDeals(today).catch(() => []),
+    pre?.cash ?? loadCashBasis({ inp, fin }),
+    pre?.deals ?? loadDeals(today).catch(() => []),
     loadBudgets(cur).catch(() => []),
     readSupply(),
   ]);

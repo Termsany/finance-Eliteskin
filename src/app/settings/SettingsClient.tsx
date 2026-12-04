@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -118,27 +119,19 @@ function Company() {
   </div>;
 }
 
-type BLine = { label: string; value: string; tone?: string };
 function Briefing() {
   const toast = useToast();
-  const [lines, setLines] = useState<BLine[] | null>(null);
   const [webhook, setWebhook] = useState(""); const [hour, setHour] = useState(8); const [last, setLast] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null); const [login, setLogin] = useState<string | null>(null);
   useEffect(() => {
-    fetch("/api/admin/briefing", { cache: "no-store" }).then(r => r.json()).then(j => setLines(j.lines || [])).catch(() => setLines([]));
     fetch("/api/admin/briefing?config=1", { cache: "no-store" }).then(r => r.json()).then(j => { setWebhook(j.webhook || ""); setHour(j.hour ?? 8); setLast(j.last_sent || null); setLogin(j.last_login || null); }).catch(() => {});
   }, []);
   async function save() { setBusy("save"); const r = await fetch("/api/admin/briefing", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ webhook, hour }) }); const j = await r.json().catch(() => null); setBusy(null); if (r.ok) toast("تم الحفظ", "success"); else toast(j?.error || "تعذر الحفظ", "error"); }
   async function test() { setBusy("test"); const r = await fetch("/api/admin/briefing", { method: "POST" }); const j = await r.json().catch(() => null); setBusy(null); if (r.ok) toast("تم الإرسال — راجع القناة التي ربطتها", "success"); else toast(j?.error || "تعذر الإرسال", "error"); }
-  const tone = (t?: string) => t === "good" ? "text-emerald-700" : t === "bad" ? "text-red-700" : t === "warn" ? "text-amber-700" : "text-[var(--ink)]";
   return <div className={`${box} lg:col-span-2`}>
     <div className="text-sm font-extrabold">التقرير الصباحي</div>
-    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">ملخص يومي سريع للوضع المالي. يمكنك الاطلاع عليه هنا، أو إرساله تلقائياً كل يوم إلى واتساب أو سلاك أو أي خدمة تستقبل Webhook.</p>
-    <div className="mt-3 grid gap-4 lg:grid-cols-2">
-      <div className="rounded-2xl bg-[var(--sky-light)] p-3">
-        <div className="mb-1.5 text-xs font-bold text-[var(--muted)]">ملخص اليوم</div>
-        {!lines ? <div className="h-24 animate-pulse rounded-xl bg-[var(--card)]" /> : <div className="space-y-1">{lines.map((l, i) => <div key={i} className="flex justify-between gap-2 text-[13px]"><span className="text-[var(--muted)]">{l.label}</span><b className={`tabular-nums ${tone(l.tone)}`}>{l.value}</b></div>)}</div>}
-      </div>
+    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">نص «الملخص» نفسه — الرصيد والتحصيل والموردين والشهر وقائمة اليوم — يُرسَل تلقائياً كل يوم إلى واتساب أو سلاك أو أي خدمة تستقبل Webhook. <Link href="/" className="font-bold text-[var(--navy)] hover:underline">افتح الملخص ‹</Link></p>
+    <div className="mt-3 max-w-xl">
       <div className="space-y-3">
         <label className="block"><span className={lbl}>رابط الإرسال التلقائي (Webhook)</span><input dir="ltr" value={webhook} onChange={e => setWebhook(e.target.value)} placeholder="https://..." className={inp} /></label>
         <label className="block"><span className={lbl}>ساعة الإرسال (بتوقيت الرياض)</span><select value={hour} onChange={e => setHour(Number(e.target.value))} className={inp}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>)}</select></label>
@@ -146,7 +139,7 @@ function Briefing() {
           <button type="button" disabled={busy === "save"} onClick={() => void save()} className={btn}>{busy === "save" ? "جارٍ الحفظ…" : "حفظ"}</button>
           <button type="button" disabled={busy === "test" || !webhook} onClick={() => void test()} className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--navy)] disabled:opacity-60">{busy === "test" ? "جارٍ الإرسال…" : "إرسال تجريبي الآن"}</button>
         </div>
-        <div className="text-[11px] text-[var(--muted)]">{webhook ? `يُرسَل يومياً الساعة ${String(hour).padStart(2, "0")}:00${last ? ` · آخر إرسال ${last}` : ""}` : "لم يُحدَّد رابط — يظهر التقرير هنا فقط."}{login && ` · آخر دخول ${login}`}</div>
+        <div className="text-[11px] text-[var(--muted)]">{webhook ? `يُرسَل يومياً الساعة ${String(hour).padStart(2, "0")}:00${last ? ` · آخر إرسال ${last}` : ""}` : "لم يُحدَّد رابط — يظهر الملخص في الصفحة الرئيسية فقط."}{login && ` · آخر دخول ${login}`}</div>
       </div>
     </div>
   </div>;

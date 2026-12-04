@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aging, statementPeriod, statement, attention } from "@/lib/fin-books";
+import { aging, statementPeriod, statement } from "@/lib/fin-books";
 
 const d = (o: Partial<Parameters<typeof statement>[1][number]>) => ({ id: 1, no: "1", date: "2026-10-01", due_days: 30, status: 0, total: 0, paid: 0, unpaid: 0, refund: 0, ...o });
 
@@ -17,20 +17,6 @@ describe("party statement", () => {
   });
   it("skips refunded-status documents", () => {
     expect(statement("client", [d({ status: 3, total: 500 })], [], "2026-10-10").lines).toHaveLength(0);
-  });
-});
-
-describe("attention list", () => {
-  const empty = { parties: [], open: [] };
-  it("puts supplier money due this week and sales below cost first", () => {
-    const a = attention({ ar: empty, ap: { parties: [], open: [{ party: "مورد", unpaid: 5000, due: "2026-11-18", days: -3 }] }, monthly: [],
-      price_guard: { below_cost: 2, real_loss: 300 }, stock_alerts: [], cost_coverage: 100, today: "2026-11-15" });
-    expect(a.map(x => x.tab)).toEqual(["products", "suppliers"]);
-  });
-  it("flags an expense month 30% over the average", () => {
-    const a = attention({ ar: empty, ap: empty, monthly: [{ m: "2026-08", opex: 10000, sales: 0, cogs: 0 }, { m: "2026-09", opex: 10000, sales: 0, cogs: 0 }, { m: "2026-10", opex: 15000, sales: 0, cogs: 0 }],
-      price_guard: { below_cost: 0, real_loss: 0 }, stock_alerts: [], cost_coverage: 100, today: "2026-11-15" });
-    expect(a[0].tab).toBe("expenses");
   });
 });
 
