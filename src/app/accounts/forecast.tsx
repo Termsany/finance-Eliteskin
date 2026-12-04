@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { CashBasisData } from "@/lib/cash-basis";
-import { accuracy, annuity, compareTerms, defaultOpts, expensesOf, extraSalesNeeded, forecast, forecastMonths, monthLabel, SCENARIOS, suggestInjection,
+import { avgSales, defaultFloor, accuracy, annuity, compareTerms, defaultOpts, expensesOf, extraSalesNeeded, forecast, forecastMonths, monthLabel, SCENARIOS, suggestInjection,
   type FcRow, type Injection, type Scenario } from "@/lib/forecast";
 import type { Tab } from "./AccountsHub";
 import { sar, short, C, Card, Hint } from "./kit";
@@ -46,12 +46,7 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
   const b = d?.basis;
   const months = useMemo(() => b ? forecastMonths(b.today) : [], [b]);
   // the starting figure for each month: the average of the last three closed months
-  const avg = useMemo(() => {
-    if (!d) return 0;
-    const cur = d.basis.today.slice(0, 7);
-    const last = Object.entries(d.actual).filter(([m, v]) => m < cur && v > 0).sort().slice(-3).map(([, v]) => v);
-    return last.length ? Math.round(last.reduce((s, v) => s + v, 0) / last.length / 1000) * 1000 : 0;
-  }, [d]);
+  const avg = useMemo(() => d ? avgSales(d.actual, d.basis.today) : 0, [d]);
   const o = useMemo(() => {
     if (!d) return null;
     const x = defaultOpts(d.basis, { opex: blank(opex) ? null : n(opex) });
@@ -62,7 +57,7 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
   const fc = useMemo(() => b && o ? forecast(b, o, S, inj) : null, [b, o, S, inj]);
   const without = useMemo(() => b && o && inj.length ? forecast(b, o, S, []) : null, [b, o, S, inj]);
   // the safe floor: one month of the expected expenses, unless the owner set one
-  const defFloor = b && o ? Math.round(expensesOf(b, o, months[1] || months[0]) / 1000) * 1000 : 0;
+  const defFloor = b && o ? defaultFloor(b, o) : 0;
   const fl = blank(floor) ? defFloor : n(floor);
   const alt = useMemo(() => b && o ? extraSalesNeeded(b, o, S, inj, fl) : null, [b, o, S, inj, fl]);
   const acc = useMemo(() => d ? accuracy(d.saved.sales, d.actual, d.basis.today) : [], [d]);

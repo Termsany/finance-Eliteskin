@@ -69,6 +69,22 @@ export const expensesOf = (b: CashBasis, o: Opts, m: string) =>
  * sales: expected net sales (before VAT) per month, this month's figure being the whole month (what Daftra has so far is taken off).
  * H > 7 extends the horizon (repeating the last month's sales) to follow a financing to its last instalment.
  */
+/** The starting sales figure of a forecast month: the average of the last three closed months (rounded to a thousand). */
+export function avgSales(actual: Record<string, number>, today: string) {
+  const cur = today.slice(0, 7);
+  const last = Object.entries(actual).filter(([m, v]) => m < cur && v > 0).sort().slice(-3).map(([, v]) => v);
+  return last.length ? Math.round(last.reduce((s, v) => s + v, 0) / last.length / 1000) * 1000 : 0;
+}
+/** The safe floor unless the owner set one: one month of the expected expenses. */
+export const defaultFloor = (b: CashBasis, o: Opts) => { const ms = forecastMonths(b.today); return Math.round(expensesOf(b, o, ms[1] || ms[0]) / 1000) * 1000; };
+/** The owner's saved forecast as it runs on the page in the base scenario: typed months, the average elsewhere. */
+export function savedRun(b: CashBasis, saved: Saved, actual: Record<string, number>) {
+  const o = defaultOpts(b, saved), avg = avgSales(actual, b.today);
+  const sales = Object.fromEntries(forecastMonths(b.today).map(m => [m, saved.sales[m] ?? avg]));
+  const floor = saved.floor ?? defaultFloor(b, o);
+  return { o, sales, floor, avg, run: forecast(b, o, sales, saved.injections) };
+}
+
 export function forecast(b: CashBasis, o: Opts, sales: Record<string, number>, injections: Injection[], H = MONTHS_AHEAD + 1) {
   const cur = b.today.slice(0, 7), ms = Array.from({ length: H }, (_, t) => addMonths(cur, t));
   const z = () => Array<number>(H).fill(0);

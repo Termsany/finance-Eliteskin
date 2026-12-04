@@ -4,6 +4,7 @@ import { addDays } from "@/lib/fmt";
 import { getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
+import { orderPending } from "@/lib/supply-data";
 import { attention } from "@/lib/fin-books";
 import { collectionPlan, receivedIn } from "@/lib/collections";
 import { buildBriefing, type BriefingInput } from "@/lib/briefing";
@@ -19,7 +20,7 @@ export async function buildTodayBriefing() {
   const due_today = fin.ar.open.filter(o => o.due === today).reduce((s, o) => s + o.unpaid, 0);
   const week = addDays(today, 7);
   const ap_week = fin.ap.open.filter(o => o.due <= week).reduce((s, o) => s + o.unpaid, 0);
-  const todo = attention({ ar: fin.ar, ap: fin.ap, monthly: fin.monthly as Array<{ m: string; opex: number; sales: number; cogs: number }>, price_guard: fin.price_guard, stock_alerts: fin.stock_alerts, cost_coverage: fin.kpi.cost_coverage, today });
+  const todo = attention({ ar: fin.ar, ap: fin.ap, monthly: fin.monthly as Array<{ m: string; opex: number; sales: number; cogs: number }>, price_guard: fin.price_guard, stock_alerts: fin.stock_alerts, cost_coverage: fin.kpi.cost_coverage, today, order_pending: await orderPending(today) });
   const bal = await cashBalance().catch(() => null);
   const snap: BriefingInput = {
     today,

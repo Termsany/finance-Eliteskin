@@ -3,6 +3,7 @@ import { toFixed, type AppExpense } from "@/lib/app-expenses";
 
 import { riyadhToday } from "@/lib/riyadh-day";
 import { addDays } from "@/lib/fmt";
+import { ladder, neededMargin, type ProductPrefs } from "@/lib/pricing";
 export { riyadhToday };
 
 /* ───────────────────────── Types ───────────────────────── */
@@ -17,7 +18,11 @@ export type Treatment = "opex" | "cogs" | "exclude";
 export type Fixed = { id: string; name: string; category: string; monthly_amount: number; start_month: string; end_month: string | null; notes: string; type: "fixed" | "temp" };
 export type Settings = { target_gross_margin: number; target_net_margin: number; books_start?: string | null;
   /** the owner's figure for the usual monthly operating expenses (saved with the cash forecast); null = Daftra's recent average */
-  usual_opex?: number | null };
+  usual_opex?: number | null;
+  /** product data counts from this date: older products are only sold until their stock runs out (never reordered) */
+  products_start?: string | null;
+  /** per product: shipping/customs %, rep commission %, max customer discount %, pack size (saved from the products page) */
+  prefs?: Record<string, ProductPrefs> };
 /** P&L, advice and audits only count from the books start date; receivables/payables keep every open document. */
 export function clampRange(inp: Pick<Input, "settings">, from: string, to: string): [string, string] {
   const st = inp.settings.books_start || "";
@@ -211,48 +216,68 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     if (days >= 7) { B = computeCore(inp, booksStart, inp.today, days / 30.44); base = [curM]; provisional = true; }
   }
 
-  // ── products & pricing
-  const lastSale = new Map<string, string>();
-  for (const d of inp.sales) for (const l of d.lines) { const k = cb.keyOf(l); if (!lastSale.has(k) || lastSale.get(k)! < d.date) lastSale.set(k, d.date); }
-  const opexRatio = B && B.sales > 0 ? Math.min(0.6, B.opex / B.sales) : 0;
-  const tgtNet = inp.settings.target_net_margin / 100, tgtGross = inp.settings.target_gross_margin / 100;
+  // ── planning first: the expected monthly expenses set every product's share of them
+  const additions = inp.fixed.filter(f => `${curM}-01` >= f.start_month.slice(0, 10) && (!f.end_month || `${curM}-01` <= f.end_month.slice(0, 10))).reduce((s, f) => s + f.monthly_amount, 0);
+  const plan = planning(B, additions, inp.settings);
+
+  // ── products & pricing. Product data counts from the products start date: a product with no sale or purchase since then is
+  //    old — kept only while it still has stock (sold off, never reordered) and dropped once it runs out.
+  const pStart = inp.settings.products_start || null;
+  const lastSale = new Map<string, string>(), firstMove = new Map<string, string>();
+  const since = new Map<string, { qty: number; gross: number }>();
+  const mark = (k: string, d: string) => { if (!firstMove.has(k) || firstMove.get(k)! > d) firstMove.set(k, d); };
+  for (const d of inp.sales) for (const l of d.lines) {
+    const k = cb.keyOf(l); if (!lastSale.has(k) || lastSale.get(k)! < d.date) lastSale.set(k, d.date);
+    if (pStart && d.date < pStart) continue;
+    mark(k, d.date); const f = keep(d), u = cb.cost(l), x = since.get(k) || { qty: 0, gross: 0 };
+    x.qty += l.quantity * f; x.gross += l.net * f - (u ?? 0) * l.quantity * f; since.set(k, x);
+  }
+  for (const d of inp.purchases) if (!pStart || d.date >= pStart) for (const l of d.lines) if (l.quantity > 0) mark(cb.keyOf(l), d.date);
+  // the expenses share of each sale: expected monthly expenses ÷ usual monthly sales
+  const opexRatio = B && B.sales > 0 ? Math.min(0.6, plan.monthly_fixed / B.sales) : 0;
+  const targets = { gross: inp.settings.target_gross_margin, net: inp.settings.target_net_margin };
+  const { needed } = neededMargin(opexRatio, targets);
   const keys = new Set<string>([...inp.products.filter(p => p.active).map(p => `p${p.id}`), ...prod.keys(), ...pprod.keys()]);
-  const d90 = addDays(inp.today, -90), sold90 = new Map<string, number>();
-  for (const d of inp.sales) if (d.date > d90 && d.date <= inp.today) { const f = keep(d); for (const l of d.lines) if (l.quantity > 0) { const k = cb.keyOf(l); sold90.set(k, (sold90.get(k) || 0) + l.quantity * f); } }
+  // selling pace over the last 90 days, or since the products start when that is more recent
+  const paceFrom = pStart && pStart > addDays(inp.today, -90) ? pStart : addDays(inp.today, -90);
+  const paceDays = Math.max(1, daysBetween(paceFrom, inp.today) + 1), sold90 = new Map<string, number>();
+  for (const d of inp.sales) if (d.date >= paceFrom && d.date <= inp.today) { const f = keep(d); for (const l of d.lines) if (l.quantity > 0) { const k = cb.keyOf(l); sold90.set(k, (sold90.get(k) || 0) + l.quantity * f); } }
   const pricing = [...keys].map(k => {
     const pid = k.startsWith("p") ? Number(k.slice(1)) : null; const p = pid ? inp.products.find(x => x.id === pid) : undefined;
     const s = prod.get(k), pu = pprod.get(k), pc = cb.byKey.get(k);
     const unit = cb.cost({ product_id: pid, item: p?.name || s?.name || pu?.name || "", quantity: 1, net: 0, tax: 0 });
+    const stock = p?.stock || 0, legacy = !!pStart && !firstMove.has(k);
+    if (legacy && stock <= 0) return null;   // an old product whose stock ran out is no longer worked with
     const realized = s && s.qty > 0 ? s.net / s.qty : null;
-    const breakeven = unit !== null ? unit / (1 - opexRatio) : null;
-    const suggested = unit !== null ? unit / Math.max(0.1, 1 - Math.max(tgtGross, opexRatio + tgtNet)) : null;
+    const L = unit === null ? null : ladder(unit, opexRatio, targets, inp.settings.prefs?.[k]);
     const margin = s && s.net > 0 && s.costKnown ? (s.net - s.cogs) / s.net : null;
-    const last = lastSale.get(k) || null; const stock = p?.stock || 0;
-    const status = unit === null ? "no_cost" : realized !== null && realized < unit ? "loss" : realized !== null && breakeven !== null && realized < breakeven ? "below_breakeven"
-      : realized !== null && suggested !== null && realized >= suggested ? "healthy" : realized !== null ? "thin" : stock > 0 && (!last || daysBetween(last, inp.today) > 90) ? "dead_stock" : "no_sales";
+    const last = lastSale.get(k) || null;
+    const status = legacy ? "legacy" : unit === null ? "no_cost" : realized !== null && realized < L!.landed ? "loss" : realized !== null && L!.breakeven !== null && realized < L!.breakeven ? "below_breakeven"
+      : realized !== null && L!.target !== null && realized >= L!.target - 0.005 ? "healthy" : realized !== null ? "thin" : stock > 0 && (!last || daysBetween(last, inp.today) > 90) ? "dead_stock" : "no_sales";
+    const lastCost = pc?.last ? r2(pc.last.unit) : null;
     return { key: k, product_id: pid, name: p?.name || s?.name || pu?.name || "", code: p?.code || "", list_price: p?.list_price || 0, min_price: p?.min_price ?? null,
-      avg_cost: unit === null ? null : r2(unit), last_cost: pc?.last ? r2(pc.last.unit) : null, last_cost_date: pc?.last?.date || null, last_supplier: pc?.last?.supplier || "",
+      avg_cost: unit === null ? null : r2(unit), last_cost: lastCost, last_cost_date: pc?.last?.date || null, last_supplier: pc?.last?.supplier || "",
+      cost_rise: lastCost !== null && unit ? r2((lastCost / unit - 1) * 100) : null,
       qty_sold: r2(s?.qty || 0), revenue: r2(s?.net || 0), cogs: r2(s?.cogs || 0), gross: r2((s?.net || 0) - (s?.cogs || 0)), margin: margin === null ? null : r2(margin * 100),
-      realized_price: realized === null ? null : r2(realized), breakeven_price: breakeven === null ? null : r2(breakeven), suggested_price: suggested === null ? null : r2(suggested),
+      realized_price: realized === null ? null : r2(realized), landed_cost: L?.landed ?? null, breakeven_price: L?.breakeven ?? null, floor_price: L?.floor ?? null,
+      suggested_price: L?.target ?? null, list_suggested: L?.list ?? null,
       qty_purchased: r2(pu?.qty || 0), purchased_value: r2(pu?.net || 0), stock, stock_value: unit === null ? null : r2(stock * unit), last_sale: last, status,
-      ...stockCover(stock, sold90.get(k) || 0, p?.active !== false) };
-  }).filter(x => x.name).sort((a, b) => b.revenue - a.revenue || b.purchased_value - a.purchased_value);
+      legacy, first_move: firstMove.get(k) || null, qty_since: r2(since.get(k)?.qty || 0), gross_since: r2(since.get(k)?.gross || 0),
+      ...stockCover(stock, sold90.get(k) || 0, p?.active !== false && !legacy, paceDays) };
+  }).filter((x): x is NonNullable<typeof x> => !!x && !!x.name).sort((a, b) => b.revenue - a.revenue || b.purchased_value - a.purchased_value);
 
-  // ── price guard: real Daftra sales below break-even / below cost (break-even = cost ÷ (1 − opex share))
-  // floor = the price that keeps the target gross margin (admin-set, default 45%); below cost = selling at a loss
+  // ── price guard: sales below the floor price (the target gross margin) / below cost, since the products start date
   const floorM = Math.min(0.9, Math.max(0, inp.settings.target_gross_margin / 100));
-  const guard = sold.filter(x => x.cost !== null && x.cost > 0 && x.price < x.cost / (1 - floorM) - 0.005).map(x => {
+  const guard = sold.filter(x => x.cost !== null && x.cost > 0 && (!pStart || x.date >= pStart) && x.price < x.cost / (1 - floorM) - 0.005).map(x => {
     const be = x.cost! / (1 - floorM);
     return { id: x.id, no: x.no, date: x.date, party: x.party, key: x.key, item: x.item, qty: r2(x.qty), price: r2(x.price), cost: r2(x.cost!), breakeven: r2(be),
       below_cost: x.price < x.cost!, gap: r2(be - x.price), lost: r2((be - x.price) * x.qty) };
   }).sort((a, b) => b.date.localeCompare(a.date) || b.lost - a.lost);
   const real_loss = r2(guard.filter(g => g.below_cost).reduce((s, g) => s + (g.cost - g.price) * g.qty, 0));
   const price_guard = { lines: guard, below_cost: guard.filter(g => g.below_cost).length, below_breakeven: guard.filter(g => !g.below_cost).length, lost: r2(guard.reduce((s, g) => s + g.lost, 0)), real_loss, floor_margin: r2(floorM * 100) };
-  const stock_alerts = pricing.filter(p => ["negative", "out", "low"].includes(p.stock_status)).sort((a, b) => STOCK_RANK[a.stock_status] - STOCK_RANK[b.stock_status] || (a.months_cover ?? 0) - (b.months_cover ?? 0));
+  const stock_alerts = pricing.filter(p => !p.legacy && ["negative", "out", "low"].includes(p.stock_status)).sort((a, b) => STOCK_RANK[a.stock_status] - STOCK_RANK[b.stock_status] || (a.months_cover ?? 0) - (b.months_cover ?? 0));
 
-  // ── planning & advice
-  const additions = inp.fixed.filter(f => `${curM}-01` >= f.start_month.slice(0, 10) && (!f.end_month || `${curM}-01` <= f.end_month.slice(0, 10))).reduce((s, f) => s + f.monthly_amount, 0);
-  const plan = planning(B, additions, inp.settings);
+  // ── advice
   const advice = adviseAll({ B, plan, ar, ap, pricing, price_guard, stock_alerts, clients: [...clients.values()], salesNet, inp, opexRatio, coverage: lineNet ? knownNet / lineNet : 1, entries, monthly });
 
   const gross = salesNet - cogs, net = gross - opex + other;
@@ -274,17 +299,21 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     entries: entries.sort((a, b) => b.date.localeCompare(a.date)),
     sales: sales.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, city: d.city, branch: d.branch, status: d.payment_status, net: r2(d.net * keep(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid, refund: d.refund })).sort((a, b) => b.date.localeCompare(a.date)),
     purchases: purchases.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, status: d.payment_status, net: r2(d.net * keep(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid })).sort((a, b) => b.date.localeCompare(a.date)),
-    pricing, price_guard, stock_alerts, fixed: inp.fixed, fixed_monthly: plan.monthly_fixed, settings: inp.settings, baseline: B && { ...B, months: base, provisional }, books_start: booksStart, plan, advice,
+    pricing, price_guard, stock_alerts, pricing_basis: { expense_share: r2(opexRatio * 100), needed: r2(needed * 100), products_start: pStart, pace_from: paceFrom, pace_days: paceDays }, fixed: inp.fixed, fixed_monthly: plan.monthly_fixed, settings: inp.settings, baseline: B && { ...B, months: base, provisional }, books_start: booksStart, plan, advice,
   };
 }
 
 function shiftMonth(m: string, n: number) { let [y, mo] = m.split("-").map(Number); mo += n; while (mo < 1) { mo += 12; y--; } while (mo > 12) { mo -= 12; y++; } return `${y}-${String(mo).padStart(2, "0")}`; }
 
-function readSettings(r: (Settings & { forecast?: string | null }) | undefined): Settings {
-  if (!r) return { target_gross_margin: 45, target_net_margin: 15 };
+export const PRODUCTS_START = "2026-11-01";
+function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null }) | undefined): Settings {
+  if (!r) return { target_gross_margin: 45, target_net_margin: 15, products_start: PRODUCTS_START, prefs: {} };
+  let prefs: Record<string, ProductPrefs> = {};
+  try { const v = r.supply ? JSON.parse(r.supply)?.prefs : null; if (v && typeof v === "object") prefs = v; } catch { /* none saved */ }
+  const pstart = r.pstart === undefined || r.pstart === null ? PRODUCTS_START : /^\d{4}-\d{2}-\d{2}$/.test(r.pstart) ? r.pstart : null;
   let usual: number | null = null;
   try { const v = r.forecast ? JSON.parse(r.forecast)?.opex : null; usual = typeof v === "number" && v >= 0 ? v : null; } catch { /* no saved forecast */ }
-  return { target_gross_margin: r.target_gross_margin, target_net_margin: r.target_net_margin, books_start: r.books_start, usual_opex: usual };
+  return { target_gross_margin: r.target_gross_margin, target_net_margin: r.target_net_margin, books_start: r.books_start, usual_opex: usual, products_start: pstart, prefs };
 }
 
 /** Monthly averages over a window (used for the advisor baseline). */
@@ -322,9 +351,9 @@ export function planning(B: ReturnType<typeof computeCore> | null, additions: nu
 
 type Advice = { level: "danger" | "warn" | "good" | "info"; title: string; text: string; tab?: string };
 const STOCK_RANK: Record<string, number> = { negative: 0, out: 1, low: 2, watch: 3, ok: 4, idle: 5 };
-/** Months of stock left at the last-90-days selling pace; reorder up to 2 months of cover. */
-export function stockCover(stock: number, sold90: number, active = true) {
-  const monthly = sold90 / 3;
+/** Months of stock left at the recent selling pace (`sold` over `days`); reorder up to 2 months of cover. */
+export function stockCover(stock: number, sold90: number, active = true, days = 90) {
+  const monthly = sold90 / (days / 30);
   const months_cover = monthly > 0 ? Math.max(0, Math.round(stock / monthly * 10) / 10) : null;
   const stock_status = stock < 0 ? "negative" : !active || monthly <= 0 ? "idle" : stock === 0 ? "out" : months_cover! < 1 ? "low" : months_cover! < 2 ? "watch" : "ok";
   return { sold_90: Math.round(sold90 * 100) / 100, monthly_pace: Math.round(monthly * 10) / 10, months_cover, stock_status, reorder_qty: monthly > 0 ? Math.max(0, Math.ceil(monthly * 2 - Math.max(0, stock))) : 0 };
@@ -381,7 +410,7 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT id, code, name FROM daftra_accounts"),
     query("SELECT account_id, treatment FROM fin_account_overrides"),
     query("SELECT id, name, cat, amount::float8, type, start, \"end\", stop, date::text, note FROM app_expenses ORDER BY amount DESC"),
-    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast FROM fin_settings WHERE id=1"),
+    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply FROM fin_settings WHERE id=1"),
     query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
@@ -392,5 +421,5 @@ export async function loadInput(today: string): Promise<Input> {
     entries: (entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })),
     accounts: (accounts.rows as Account[]).map(a => ({ ...a, id: Number(a.id) })),
     overrides: Object.fromEntries((overrides.rows as Array<{ account_id: string; treatment: Treatment }>).map(o => [Number(o.account_id), o.treatment])),
-    fixed: toFixed(app) as Fixed[], settings: readSettings(settings.rows[0] as (Settings & { forecast?: string | null }) | undefined), today };
+    fixed: toFixed(app) as Fixed[], settings: readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null }) | undefined), today };
 }

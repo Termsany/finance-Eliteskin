@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { getCurrentUser } from "@/lib/session";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
+import { loadSupply } from "@/lib/supply-data";
 
 const DAY = /^20\d\d-\d\d-\d\d$/;
 const STATUS: Record<number, string> = { 0: "غير مدفوعة", 1: "مدفوعة جزئياً", 2: "مدفوعة", 3: "مرتجعة" };
 const BK: Record<string, string> = { current: "لم تستحق", "1-30": "1-30 يوم", "31-60": "31-60 يوم", "61-90": "61-90 يوم", "90+": "+90 يوم" };
 const TREAT: Record<string, string> = { opex: "مصروف تشغيلي", cogs: "تكلفة مبيعات", exclude: "مستبعد (ليس مصروفًا)", other_income: "إيراد آخر" };
-const PRICE: Record<string, string> = { loss: "يُباع بخسارة", below_breakeven: "أقل من الهامش المستهدف", thin: "هامش ضعيف", healthy: "هامش جيد", no_cost: "بدون تكلفة", dead_stock: "مخزون راكد", no_sales: "بدون مبيعات" };
+const PRICE: Record<string, string> = { loss: "يُباع بخسارة", below_breakeven: "أقل من الهامش المستهدف", thin: "هامش ضعيف", healthy: "هامش جيد", no_cost: "بدون تكلفة", dead_stock: "مخزون راكد", legacy: "صنف قديم — يُباع حتى نفاد رصيده", no_sales: "بدون مبيعات" };
 type Col = [header: string, key: string, width?: number, money?: boolean];
 
 /** Excel workbook of any (or every) section of the finance hub. */
@@ -75,8 +76,10 @@ export async function GET(req: Request) {
   if (want("pricing")) {
     sheet("حماية السعر", [["التاريخ", "date", 12], ["الفاتورة", "no", 10], ["العميل", "party", 40], ["الصنف", "item", 36], ["الكمية", "qty", 9], ["سعر البيع", "price", 12, true], ["التكلفة", "cost", 12, true], ["أقل سعر مسموح", "breakeven", 13, true], ["تحت التكلفة؟", "bc", 11], ["الفرق عن أقل سعر", "lost", 14, true]],
       f.price_guard.lines.map(l => ({ ...l, bc: l.below_cost ? "نعم" : "" })), ["qty", "lost"]);
-    sheet("تنبيه المخزون", [["الصنف", "name", 40], ["الرصيد", "stock", 10], ["بيع آخر 90 يوم", "sold_90", 14], ["المعدل الشهري", "monthly_pace", 13], ["يكفي (شهر)", "months_cover", 11], ["الحالة", "st", 14], ["كمية مقترحة للطلب", "reorder_qty", 16]],
-      f.pricing.filter(p => p.stock_status !== "idle").map(p => ({ ...p, st: ({ negative: "رصيد سالب", out: "نفد", low: "أقل من شهر", watch: "أقل من شهرين", ok: "جيد" } as Record<string, string>)[p.stock_status] || p.stock_status })), ["reorder_qty"]);
+    // the month's order: the same figures as the products page (one calculation, `loadSupply`)
+    const sp = await loadSupply();
+    sheet(`طلب ${sp.label}`, [["المورد", "supplier", 28], ["الصنف", "name", 40], ["الرصيد", "stock", 10], ["يُباع شهرياً", "pace", 12], ["الطلب الشهري المتوقع", "demand", 16], ["الكمية المقترحة", "qty", 14], ["سعر الوحدة", "unit", 12, true], ["القيمة", "total", 14, true], ["السبب", "why", 60]],
+      sp.order.lines.filter(l => l.qty > 0).sort((x, y) => x.supplier.localeCompare(y.supplier, "ar") || y.total - x.total), ["qty", "total"]);
   }
 
   if (want("advisor")) {

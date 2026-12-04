@@ -89,7 +89,9 @@ type Book = { parties: Array<{ name: string; unpaid: number; overdue: number; ol
 type Mon = { m: string; opex: number; sales: number; cogs: number };
 
 /** What the owner should look at today, most urgent first (at most `max`). */
-export function attention(x: { ar: Book; ap: Book; monthly: Mon[]; price_guard: { below_cost: number; real_loss: number }; stock_alerts: Array<{ name: string; stock_status: string }>; cost_coverage: number; today: string }, max = 8): Attention[] {
+export function attention(x: { ar: Book; ap: Book; monthly: Mon[]; price_guard: { below_cost: number; real_loss: number }; stock_alerts: Array<{ name: string; stock_status: string }>; cost_coverage: number; today: string;
+  /** the month's purchase order is not approved yet (first ten days of the month) */
+  order_pending?: boolean }, max = 8): Attention[] {
   const out: Attention[] = [];
   const k = (n: number) => Math.round(n).toLocaleString("en-US");
   for (const p of x.ar.parties.filter(p => p.oldestDue > 60 && p.overdue > 0).slice(0, 3))
@@ -109,6 +111,7 @@ export function attention(x: { ar: Book; ap: Book; monthly: Mon[]; price_guard: 
   }
   const out0 = x.stock_alerts.filter(s => s.stock_status === "out" || s.stock_status === "negative");
   if (out0.length) out.push({ level: "warn", title: `${out0.length} صنف نفد من المخزون`, text: out0.slice(0, 4).map(s => s.name).join("، "), tab: "products" });
+  if (x.order_pending) out.push({ level: "warn", title: "طلب الشهر جاهز للمراجعة", text: "راجع الكميات المقترحة لكل مورد واعتمدها من صفحة «المنتجات والأسعار».", tab: "products" });
   if (x.cost_coverage < 90) out.push({ level: "info", title: `تكلفة ${Math.round(x.cost_coverage)}% فقط من المبيعات معروفة`, text: "قد يظهر الربح أعلى من حقيقته: أصناف بيعت دون فاتورة شراء لها في دفترة.", tab: "products" });
   if (done.length >= 3) {
     const last3 = done.slice(-3);

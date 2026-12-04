@@ -1,6 +1,6 @@
 import { query } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
-import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
+import { computeFinance, loadInput, riyadhToday, type Input } from "@/lib/finance";
 import { activeIn, type AppExpense } from "@/lib/app-expenses";
 import { openAmount } from "@/lib/offsets";
 import { loadOrders } from "@/lib/offsets-data";
@@ -22,10 +22,12 @@ export async function readSaved(): Promise<Saved> {
  * the cash balance (`cashBalance`), the open invoices (the collections and suppliers pages' aging), the open offsets keyed like the
  * suppliers page, the usual gross margin and monthly expenses (finance `planning`, as break-even), the app's expected expenses, VAT from Daftra.
  */
-export async function loadCashBasis() {
-  const today = riyadhToday(), cur = today.slice(0, 7);
-  const inp = await loadInput(today);
-  const fin = computeFinance(inp, `${addMonths(cur, -12)}-01`, today);
+export const basisRange = (today: string) => [`${addMonths(today.slice(0, 7), -12)}-01`, today] as const;
+/** `pre`: the input and the finance of `basisRange` when the caller already has them (so nothing is loaded twice). */
+export async function loadCashBasis(pre?: { inp: Input; fin: ReturnType<typeof computeFinance> }) {
+  const today = pre?.inp.today ?? riyadhToday(), cur = today.slice(0, 7);
+  const inp = pre?.inp ?? await loadInput(today);
+  const fin = pre?.fin ?? computeFinance(inp, ...basisRange(today));
   const [balance, orders, app, st, saved] = await Promise.all([
     cashBalance(),
     loadOrders().catch(() => []),

@@ -10,7 +10,8 @@ import { ExcelBtn, sar } from "./kit";
 import { Summary } from "./summary";
 import { StatementDrawer, type PartyKind } from "./parties";
 import { Receivables } from "./receivables";
-import { Vat, Products } from "./books";
+import { Vat } from "./books";
+import { Products } from "./products";
 import { ProfitCash } from "./profit";
 import { Expenses } from "./expenses";
 import { AuditTab } from "./audit";
@@ -126,7 +127,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
         {tab === "vat" && <Vat d={d} />}
         {tab === "samples" && <SamplesTab />}
         {tab === "deals" && <DealsTab />}
-        {tab === "products" && <Products d={d} reload={load} subdomain={subdomain} x={x} />}
+        {tab === "products" && <Products d={d} reload={load} subdomain={subdomain} x={x} go={go} />}
         {tab === "statements" && <StatementsTab range={range} />}
         {tab === "audit" && <AuditTab range={range} subdomain={subdomain} go={go} />}
       </div>}
