@@ -93,7 +93,6 @@ export async function GET(req: Request) {
       { label: "هدف المبيعات السنوي", value: p.target_annual, note: "" },
       { label: "المصروفات المسموحة شهرياً", value: p.allowed_opex, note: "على مستوى المبيعات الحالي" },
     ]);
-    sheet("التوصيات", [["الأولوية", "level", 10], ["التوصية", "title", 50], ["التفاصيل", "text", 90]], f.advice.map(a => ({ ...a, level: { danger: "عاجل", warn: "مهم", good: "ممتاز", info: "للعلم" }[a.level] })));
   }
   const buf = await wb.xlsx.writeBuffer();
   return new NextResponse(new Uint8Array(buf as ArrayBuffer), { headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": `attachment; filename="elite-finance-${section}-${from}_${to}.xlsx"` } });
