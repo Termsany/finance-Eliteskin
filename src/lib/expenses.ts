@@ -37,7 +37,7 @@ export function suggestCategory(text: string): CatKey {
 }
 
 export type XEntry = { id: number; date: string; amount: number; tax: number; account_id: number | null; account: string; code: string;
-  vendor: string; note: string; treatment: Treatment; cat: CatKey };
+  vendor: string; note: string; treatment: Treatment; cat: CatKey; part?: number; parts?: number };
 export type Filter = { cat?: CatKey; vendor?: string; account?: number | null; ids?: number[] };
 export type Alert = { kind: "spike" | "duplicate" | "new" | "missing" | "review"; level: "danger" | "warn" | "info"; title: string; text: string; filter?: Filter; amount: number };
 export type Recurring = { account_id: number | null; account: string; cat: CatKey; monthly: number; day: number; months: number };

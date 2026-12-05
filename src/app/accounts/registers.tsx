@@ -5,7 +5,9 @@ import { useToast } from "@/components/Toast";
 
 type Asset = { id: number; name: string; cost: number; salvage: number; life_months: number; start: string; monthly: number; charge: number; accumulated: number; book_value: number; done: boolean };
 type Staff = { id: number; name: string; salary: number; hired: string; years: number; amount: number };
-type Data = { assets: Asset[]; staff: Staff[]; totals: { cost: number; charge: number; accumulated: number; book_value: number; eosb: number };
+type Aging = { rows: Array<{ key: string; name: string; qty: number; unit: number; value: number; buckets: number[]; oldest_days: number; provision: number }>; buckets: number[]; value: number; provision: number; shelf_months: number; books_inventory: number };
+const BUCKETS = ["حتى ٦ أشهر", "٦–١٢ شهراً", "١٢–١٨ شهراً", "أكثر من ١٨ شهراً"];
+type Data = { aging: Aging; assets: Asset[]; staff: Staff[]; totals: { cost: number; charge: number; accumulated: number; book_value: number; eosb: number };
   books: { fixed_assets: number; accumulated: number; depreciation: number; eosb: number; zakat_booked: number };
   zakat: { additions: number; deductions: number; base: number; min_profit: boolean; rate: number; zakat: number; fy_start: string; equity: number; eosb: number; net_fixed_assets: number; net_profit: number } };
 const n = (x: number) => Math.round(x).toLocaleString("en-US");
@@ -80,6 +82,18 @@ export function Registers({ range }: { range: [string, string] }) {
         <button type="button" onClick={() => void save({ kind: "staff", name: s.name, salary: Number(s.salary), hired: s.hired }, () => setS({ name: "", salary: "", hired: "" }))} className="rounded-xl bg-[var(--navy)] px-3 py-2 text-xs font-bold text-white">أضف موظفاً</button>
       </div>
       {d.staff.length > 0 && <Gap label="مخصص نهاية الخدمة" register={d.totals.eosb} books={d.books.eosb} entry="من ح/ مصروف مكافأة نهاية الخدمة إلى ح/ مخصص مكافأة نهاية الخدمة" />}
+    </section>
+
+    <section className="space-y-2">
+      <h3 className="text-[14px] font-extrabold text-[var(--navy)]">تقادم المخزون ومخصص الصلاحية</h3>
+      <p className="text-[11.5px] text-[var(--muted)]">الكمية المتوفرة في دفترة تُنسب لأحدث فواتير الشراء أولاً (الوارد أولاً يصرف أولاً)، فيظهر عمر كل جزء منها. المقترح: مخصص كامل لما تجاوز عمر الصلاحية، ونصف القيمة لما دخل الربع الأخير منه.</p>
+      <label className="flex items-center gap-2 text-[12px] text-[var(--muted)]">عمر الصلاحية المعتاد للأصناف (بالأشهر)
+        <select value={d.aging.shelf_months} onChange={e => void save({ kind: "shelf", months: Number(e.target.value) }, () => {})} className={inp}>{[12, 18, 24, 30, 36, 48, 60].map(m => <option key={m} value={m}>{m}</option>)}</select></label>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{BUCKETS.map((b, i) => <div key={b} className={`rounded-xl p-2.5 ring-1 ring-[var(--border)] ${i === 3 && d.aging.buckets[3] > 0 ? "bg-red-50" : "bg-[var(--bg)]"}`}><div className="text-[11px] text-[var(--muted)]">{b}</div><b className="tabular-nums">{n(d.aging.buckets[i])}</b></div>)}</div>
+      {d.aging.rows.some(r => r.provision > 0) && <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[560px]"><thead><tr className="border-b border-[var(--border)] text-[11px]"><th className={th}>الصنف</th><th className={th}>الكمية</th><th className={th}>القيمة</th><th className={th}>أقدم جزء (يوم)</th><th className={th}>المخصص المقترح</th></tr></thead>
+        <tbody>{d.aging.rows.filter(r => r.provision > 0).map(r => <tr key={r.key} className="border-b border-[var(--border)]"><td className="p-1.5">{r.name}</td><td className={td}>{n(r.qty)}</td><td className={td}>{n(r.value)}</td><td className={td}>{r.oldest_days}</td><td className={`${td} font-bold text-red-700`}>{n(r.provision)}</td></tr>)}</tbody></table></div>}
+      <div className={`rounded-xl p-2.5 text-[12px] font-bold ring-1 ${d.aging.provision > 0 ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-emerald-50 text-emerald-800 ring-emerald-200"}`}>
+        قيمة المخزون {n(d.aging.value)} (في الدفاتر {n(d.aging.books_inventory)}) · {d.aging.provision > 0 ? `المخصص المقترح ${n(d.aging.provision)} — القيد: من ح/ خسائر انخفاض قيمة المخزون إلى ح/ مخصص تقادم المخزون` : "لا يوجد مخزون قارب انتهاء صلاحيته ✓"}</div>
     </section>
 
     <section className="space-y-2">

@@ -8,6 +8,15 @@ type Acc = { id: number; code: string; name: string; balance: number };
 type Res = BankMatch & { book_balance: number; adjusted: number; closing: number | null; diff: number | null };
 const n = (x: number) => x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+function List({ title, xs, hint }: { title: string; xs: Array<{ date: string; description: string; amount: number }>; hint: string }) {
+  return <div>
+    <h4 className="mb-1 text-[13px] font-extrabold text-[var(--navy)]">{title} <span className="text-[11px] font-normal text-[var(--muted)]">({xs.length}) — {hint}</span></h4>
+    {xs.length === 0 ? <p className="text-[12px] text-emerald-700">لا شيء ✓</p> : <table className="w-full text-[12px]"><tbody>{xs.map((x, i) => <tr key={i} className="border-b border-[var(--border)]">
+      <td className="w-24 p-1.5 text-[var(--muted)]" dir="ltr">{x.date}</td><td className="p-1.5">{x.description || "—"}</td>
+      <td className={`w-28 p-1.5 text-left tabular-nums ${x.amount < 0 ? "text-red-700" : ""}`} dir="ltr">{n(x.amount)}</td></tr>)}</tbody></table>}
+  </div>;
+}
+
 /** Bank reconciliation: the bank's CSV statement against the bank account's journal movements for the period. Nothing is saved. */
 export function BankRec({ range }: { range: [string, string] }) {
   const toast = useToast();
@@ -29,12 +38,6 @@ export function BankRec({ range }: { range: [string, string] }) {
     setBusy(false); const j = await r.json().catch(() => null);
     if (!r.ok) toast(j?.error || "تعذرت المطابقة", "error"); else setRes(j);
   }
-  const List = ({ title, xs, hint }: { title: string; xs: Array<{ date: string; description: string; amount: number }>; hint: string }) => <div>
-    <h4 className="mb-1 text-[13px] font-extrabold text-[var(--navy)]">{title} <span className="text-[11px] font-normal text-[var(--muted)]">({xs.length}) — {hint}</span></h4>
-    {xs.length === 0 ? <p className="text-[12px] text-emerald-700">لا شيء ✓</p> : <table className="w-full text-[12px]"><tbody>{xs.map((x, i) => <tr key={i} className="border-b border-[var(--border)]">
-      <td className="w-24 p-1.5 text-[var(--muted)]" dir="ltr">{x.date}</td><td className="p-1.5">{x.description || "—"}</td>
-      <td className={`w-28 p-1.5 text-left tabular-nums ${x.amount < 0 ? "text-red-700" : ""}`} dir="ltr">{n(x.amount)}</td></tr>)}</tbody></table>}
-  </div>;
   return <div className="space-y-4">
     <p className="text-[12px] leading-6 text-[var(--muted)]">صدّر كشف الحساب من البنك بصيغة CSV للفترة نفسها ({range[0]} → {range[1]})، ثم اختر حساب البنك في دفترة. تُطابَق كل حركة في الكشف مع قيد بالمبلغ نفسه خلال ٥ أيام، ويظهر ما بقي في كل جانب. لا يُحفظ شيء.</p>
     <div className="flex flex-wrap items-end gap-3">

@@ -2,7 +2,9 @@ import { query } from "@/lib/db";
 import { finSettings } from "@/lib/fin-settings";
 import { riyadhToday } from "@/lib/riyadh-day";
 import { treatment, type Account, type Treatment } from "@/lib/finance";
-import { suggestCategory, isCat, type CatKey, type XEntry } from "@/lib/expenses";
+import { suggestCategory, isCat, CAT_KEYS, type CatKey, type XEntry } from "@/lib/expenses";
+import { parseSpread, spreadEntries } from "@/lib/period-tools";
+import { getSetting, setSetting } from "@/lib/settings";
 
 /** A Daftra invoice counts net of its returns (a fully returned invoice counts as nothing) — as in the P&L. */
 const FACTOR = `CASE WHEN payment_status = 3 OR (total > 0 AND refund >= total) THEN 0
@@ -11,7 +13,7 @@ const FACTOR = `CASE WHEN payment_status = 3 OR (total > 0 AND refund >= total) 
 /** Every Daftra expense since the books start, with how it counts and its heading; plus net sales by month. */
 export async function loadExpenses(today = riyadhToday()) {
   const st = (await finSettings())?.books_start || null;
-  const [entries, accounts, overrides, cats, sales] = await Promise.all([
+  const [entries, accounts, overrides, cats, sales, spreadRaw, budgetRaw] = await Promise.all([
     query<{ id: string; date: string; amount: number; tax: number; account_id: string | null; vendor: string; note: string }>(
       `SELECT id, entry_date::text date, amount::float8, tax::float8, account_id, vendor, note FROM daftra_cash_entries
        WHERE kind = 'expense' AND ($1::date IS NULL OR entry_date >= $1) AND entry_date <= $2 ORDER BY entry_date`, [st, today]),
@@ -20,18 +22,35 @@ export async function loadExpenses(today = riyadhToday()) {
     query<{ account_id: string; category: string }>("SELECT account_id, category FROM fin_account_categories").catch(() => ({ rows: [] as Array<{ account_id: string; category: string }> })),
     query<{ m: string; net: number }>(`SELECT to_char(invoice_date, 'YYYY-MM') m, sum(net * ${FACTOR})::float8 net FROM daftra_invoices
        WHERE ($1::date IS NULL OR invoice_date >= $1) AND invoice_date <= $2 GROUP BY 1`, [st, today]),
+    getSetting("prepaid_spread"), getSetting("opex_budget"),
   ]);
+  const spread = parseSpread(spreadRaw);
   const acc = new Map(accounts.rows.map(a => [Number(a.id), { ...a, id: Number(a.id) }]));
   const ov = Object.fromEntries(overrides.rows.map(o => [Number(o.account_id), o.treatment])) as Record<number, Treatment>;
   const chosen = new Map(cats.rows.filter(c => isCat(c.category)).map(c => [Number(c.account_id), c.category as CatKey]));
   const catOf = (id: number | null, a: Account | undefined, text: string): CatKey => id !== null && chosen.has(id) ? chosen.get(id)! : suggestCategory(a ? a.name : text);
-  const list: XEntry[] = entries.rows.map(e => {
+  const list: XEntry[] = spreadEntries(entries.rows.map(e => {
     const id = e.account_id === null ? null : Number(e.account_id), a = id === null ? undefined : acc.get(id);
     return { id: Number(e.id), date: e.date, amount: Number(e.amount) || 0, tax: Number(e.tax) || 0, account_id: id, account: a?.name || "بدون حساب", code: a?.code || "",
       vendor: (e.vendor || "").trim(), note: (e.note || "").trim(), treatment: treatment(a, ov), cat: catOf(id, a, `${e.note} ${e.vendor}`) };
-  });
+  }), spread);
   return { today, books_start: st, entries: list, sales: Object.fromEntries(sales.rows.map(s => [s.m, Math.round(s.net * 100) / 100])),
-    chosen: Object.fromEntries(chosen) as Record<number, CatKey> };
+    chosen: Object.fromEntries(chosen) as Record<number, CatKey>, spread, budget: parseBudget(budgetRaw) };
+}
+
+/** Monthly budget per heading (riyals). */
+export function parseBudget(v: string | null): Partial<Record<CatKey, number>> {
+  const out: Partial<Record<CatKey, number>> = {};
+  try { const o = v ? JSON.parse(v) : null; if (o && typeof o === "object") for (const k of CAT_KEYS) if (Number(o[k]) > 0) out[k] = Number(o[k]); } catch { /* none saved */ }
+  return out;
+}
+export async function setBudget(b: Partial<Record<CatKey, number>>) { await setSetting("opex_budget", JSON.stringify(parseBudget(JSON.stringify(b)))); }
+
+/** Spreads an expense entry over `months` (1 or less removes it). */
+export async function setSpread(entryId: number, months: number) {
+  const all = parseSpread(await getSetting("prepaid_spread"));
+  if (months >= 2) all[entryId] = Math.min(Math.round(months), 60); else delete all[entryId];
+  await setSetting("prepaid_spread", JSON.stringify(all));
 }
 
 /** Puts an account under a heading (null goes back to the app's suggestion). */

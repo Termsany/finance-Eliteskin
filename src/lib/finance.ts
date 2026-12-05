@@ -1,3 +1,4 @@
+import { parseSpread, spreadEntries } from "@/lib/period-tools";
 import { query } from "@/lib/db";
 import { toFixed, type AppExpense } from "@/lib/app-expenses";
 
@@ -556,17 +557,19 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT id, code, name FROM daftra_accounts"),
     query("SELECT account_id, treatment FROM fin_account_overrides"),
     query("SELECT id, name, cat, amount::float8, type, start, \"end\", stop, date::text, note FROM app_expenses ORDER BY amount DESC"),
-    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fx_rates') fx FROM fin_settings WHERE id=1"),
+    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fx_rates') fx, (SELECT value FROM app_settings WHERE key='prepaid_spread') spread FROM fin_settings WHERE id=1"),
     query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
     loadCredits(),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
-  const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null }) | undefined);
+  const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; spread?: string | null }) | undefined);
+  const spread = parseSpread((settings.rows[0] as { spread?: string | null } | undefined)?.spread);
   return { sales: toRiyals(sales, S.fx_rates), purchases: toRiyals(purchases, S.fx_rates), credits,
     products: (products.rows as Product[]).map(p => ({ ...p, id: Number(p.id) })),
     payments: payments.rows as Payment[], returns: returns.rows as Payment[],
     // Only actual Daftra entries in P&L — app_expenses are for forecasting/planning, not actual opex
-    entries: (entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })),
+    // a payment the owner marked as covering several months (prepaid rent, insurance…) counts a part in each of them
+    entries: spreadEntries((entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })), spread),
     accounts: (accounts.rows as Account[]).map(a => ({ ...a, id: Number(a.id) })),
     overrides: Object.fromEntries((overrides.rows as Array<{ account_id: string; treatment: Treatment }>).map(o => [Number(o.account_id), o.treatment])),
     fixed: toFixed(app) as Fixed[], settings: S, today };

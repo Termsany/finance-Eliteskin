@@ -5,6 +5,9 @@ import { balanceSheet, fyStartOf, trialBalance } from "@/lib/ledger";
 import { loadLedger } from "@/lib/ledger-data";
 import { depreciate, eosb, zakatEstimate } from "@/lib/registers";
 import { r2 } from "@/lib/fmt";
+import { costBasis, loadInput } from "@/lib/finance";
+import { stockAging } from "@/lib/period-tools";
+import { getSetting, setSetting } from "@/lib/settings";
 
 const DAY = /^20\d\d-\d\d-\d\d$/;
 
@@ -13,11 +16,16 @@ export async function GET(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
   const sp = new URL(req.url).searchParams, from = sp.get("from") || "", to = sp.get("to") || "";
   if (!DAY.test(from) || !DAY.test(to) || from > to) return NextResponse.json({ error: "فترة غير صحيحة" }, { status: 400 });
-  const [a, e, L] = await Promise.all([
+  const [a, e, L, inp, shelfRaw] = await Promise.all([
     query<{ id: number; name: string; cost: number; salvage: number; life_months: number; start: string }>("SELECT id, name, cost::float8, salvage::float8, life_months, start_date::text start FROM fixed_assets ORDER BY start_date, id"),
     query<{ id: number; name: string; salary: number; hired: string }>("SELECT id, name, salary::float8, hired::text FROM staff_eosb ORDER BY hired, id"),
-    loadLedger(to),
+    loadLedger(to), loadInput(to), getSetting("shelf_months"),
   ]);
+  // stock on hand (Daftra's quantity) aged first-in-first-out against the purchase lines, at the moving-average cost
+  const shelf = Math.min(Math.max(Math.round(Number(shelfRaw)) || 24, 3), 120);
+  const cb = costBasis(inp.purchases, inp.products, to, undefined, { sales: inp.sales });
+  const aging = stockAging(inp.products.filter(p => p.stock > 0).map(p => ({ key: `p${p.id}`, name: p.name, qty: p.stock, unit: cb.cost({ product_id: p.id, item: p.name, quantity: 1, net: 0, tax: 0 }) })),
+    inp.purchases.flatMap(d => d.lines.map(l => ({ key: cb.keyOf(l), date: d.date, qty: l.quantity }))), to, shelf);
   const assets = a.rows.map(x => ({ ...x, ...depreciate(x, from, to) }));
   const staff = e.rows.map(x => ({ ...x, ...eosb(x, to) }));
   const tb = trialBalance(L.accounts, L.lines, from, to, L.map);
@@ -33,6 +41,7 @@ export async function GET(req: Request) {
       cost: sum(assets, x => x.cost), charge: sum(assets, x => x.charge), accumulated: sum(assets, x => x.accumulated), book_value: sum(assets, x => x.book_value),
       eosb: sum(staff, x => x.amount),
     },
+    aging: { ...aging, rows: aging.rows.slice(0, 40), shelf_months: shelf, books_inventory: closing("inventory") },
     books: { fixed_assets: closing("fixed_assets"), accumulated: r2(-closing("accumulated_depreciation")), depreciation: moved("depreciation"), eosb: r2(-closing("eosb")), zakat_booked: moved("zakat") },
     zakat: { ...zakat, fy_start: fyStart, equity: bs.equity, eosb: bs.lines.eosb.amount, net_fixed_assets: netFixed, net_profit: bs.current_profit },
   });
@@ -44,12 +53,16 @@ export async function PUT(req: Request) {
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   if (!b) return NextResponse.json({ error: "طلب غير صحيح" }, { status: 400 });
   const id = b.id ? Number(b.id) : null, name = String(b.name || "").trim().slice(0, 200);
-  if (!name || (id !== null && !Number.isSafeInteger(id))) return NextResponse.json({ error: "أدخل الاسم" }, { status: 400 });
+  if ((!name && b.kind !== "shelf") || (id !== null && !Number.isSafeInteger(id))) return NextResponse.json({ error: "أدخل الاسم" }, { status: 400 });
   if (b.kind === "asset") {
     const cost = Number(b.cost), salvage = Number(b.salvage || 0), life = Math.round(Number(b.life_months)), start = String(b.start || "");
     if (!(cost > 0) || !(salvage >= 0) || salvage >= cost || !(life >= 1 && life <= 600) || !DAY.test(start)) return NextResponse.json({ error: "أدخل التكلفة والعمر بالأشهر وتاريخ الشراء" }, { status: 400 });
     if (id) await query("UPDATE fixed_assets SET name=$2, cost=$3, salvage=$4, life_months=$5, start_date=$6 WHERE id=$1", [id, name, cost, salvage, life, start]);
     else await query("INSERT INTO fixed_assets (name, cost, salvage, life_months, start_date) VALUES ($1,$2,$3,$4,$5)", [name, cost, salvage, life, start]);
+  } else if (b.kind === "shelf") {
+    const m = Math.round(Number(b.months));
+    if (!(m >= 3 && m <= 120)) return NextResponse.json({ error: "عمر غير صحيح" }, { status: 400 });
+    await setSetting("shelf_months", String(m)); return NextResponse.json({ ok: true });
   } else if (b.kind === "staff") {
     const salary = Number(b.salary), hired = String(b.hired || "");
     if (!(salary > 0) || !DAY.test(hired)) return NextResponse.json({ error: "أدخل الراتب وتاريخ التعيين" }, { status: 400 });
