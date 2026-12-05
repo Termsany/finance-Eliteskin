@@ -1,0 +1,66 @@
+"use client";
+import { useEffect, useState } from "react";
+import { sendJson } from "@/lib/send-json";
+import { useToast } from "@/components/Toast";
+import { parseStatement, type BankMatch, type StRow } from "@/lib/bank-rec";
+
+type Acc = { id: number; code: string; name: string; balance: number };
+type Res = BankMatch & { book_balance: number; adjusted: number; closing: number | null; diff: number | null };
+const n = (x: number) => x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function List({ title, xs, hint }: { title: string; xs: Array<{ date: string; description: string; amount: number }>; hint: string }) {
+  return <div>
+    <h4 className="mb-1 text-[13px] font-extrabold text-[var(--navy)]">{title} <span className="text-[11px] font-normal text-[var(--muted)]">({xs.length}) — {hint}</span></h4>
+    {xs.length === 0 ? <p className="text-[12px] text-emerald-700">لا شيء ✓</p> : <table className="w-full text-[12px]"><tbody>{xs.map((x, i) => <tr key={i} className="border-b border-[var(--border)]">
+      <td className="w-24 p-1.5 text-[var(--muted)]" dir="ltr">{x.date}</td><td className="p-1.5">{x.description || "—"}</td>
+      <td className={`w-28 p-1.5 text-left tabular-nums ${x.amount < 0 ? "text-red-700" : ""}`} dir="ltr">{n(x.amount)}</td></tr>)}</tbody></table>}
+  </div>;
+}
+
+/** Bank reconciliation: the bank's CSV statement against the bank account's journal movements for the period. Nothing is saved. */
+export function BankRec({ range }: { range: [string, string] }) {
+  const toast = useToast();
+  const [accs, setAccs] = useState<Acc[] | null>(null); const [acc, setAcc] = useState("");
+  const [rows, setRows] = useState<StRow[]>([]); const [note, setNote] = useState(""); const [closing, setClosing] = useState("");
+  const [res, setRes] = useState<Res | null>(null); const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void fetch(`/api/admin/finance/bank-rec?to=${range[1]}`, { cache: "no-store" }).then(r => r.json()).then(j => { setAccs(j.accounts || []); if (j.accounts?.length === 1) setAcc(String(j.accounts[0].id)); }).catch(() => setAccs([]));
+  }, [range]);
+  async function readFile(f: File | undefined) {
+    if (!f) return;
+    const p = parseStatement(await f.text()); setRes(null);
+    if (p.error) { setRows([]); setNote(p.error); return; }
+    setRows(p.rows); setNote(`قُرئ ${p.rows.length} سطراً${p.skipped ? ` · تُجوهل ${p.skipped} سطراً بلا تاريخ أو مبلغ` : ""}`);
+  }
+  async function run() {
+    setBusy(true);
+    const r = await sendJson("/api/admin/finance/bank-rec", { account_id: Number(acc), from: range[0], to: range[1], rows, closing: closing.trim() === "" ? null : Number(closing.replace(/,/g, "")) }, "POST");
+    setBusy(false); const j = await r.json().catch(() => null);
+    if (!r.ok) toast(j?.error || "تعذرت المطابقة", "error"); else setRes(j);
+  }
+  return <div className="space-y-4">
+    <p className="text-[12px] leading-6 text-[var(--muted)]">صدّر كشف الحساب من البنك بصيغة CSV للفترة نفسها ({range[0]} → {range[1]})، ثم اختر حساب البنك في دفترة. تُطابَق كل حركة في الكشف مع قيد بالمبلغ نفسه خلال ٥ أيام، ويظهر ما بقي في كل جانب. لا يُحفظ شيء.</p>
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="text-xs text-[var(--muted)]">حساب البنك في دفترة<br />
+        <select value={acc} onChange={e => { setAcc(e.target.value); setRes(null); }} className="mt-1 rounded-lg border border-[var(--border)] px-2 py-1.5 text-sm">
+          <option value="">— اختر —</option>{accs?.map(a => <option key={a.id} value={a.id}>{a.code} {a.name} ({n(a.balance)})</option>)}</select></label>
+      <label className="text-xs text-[var(--muted)]">كشف البنك (CSV)<br /><input type="file" accept=".csv,.txt,text/csv" onChange={e => void readFile(e.target.files?.[0])} className="mt-1 text-xs" /></label>
+      <label className="text-xs text-[var(--muted)]">الرصيد الختامي حسب الكشف<br /><input value={closing} onChange={e => setClosing(e.target.value)} inputMode="decimal" dir="ltr" className="mt-1 w-36 rounded-lg border border-[var(--border)] px-2 py-1.5 text-sm" /></label>
+      <button type="button" disabled={!acc || !rows.length || busy} onClick={() => void run()} className="rounded-xl bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">طابِق</button>
+    </div>
+    {note && <p className="text-[12px] text-[var(--ink-soft)]">{note}</p>}
+    {accs && accs.length === 0 && <p className="text-[12px] text-amber-800">لا يوجد حساب في بند «النقدية وما في حكمها» في ميزان المراجعة. اربط حساب البنك بهذا البند من تبويب ميزان المراجعة.</p>}
+    {res && <>
+      <table className="w-full max-w-lg text-[13px]"><tbody>
+        <tr className="border-b border-[var(--border)]"><td className="p-1.5">رصيد الحساب في الدفاتر في {range[1]}</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.book_balance)}</td></tr>
+        <tr className="border-b border-[var(--border)]"><td className="p-1.5">+ في البنك وليس في الدفاتر</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.totals.only_bank)}</td></tr>
+        <tr className="border-b border-[var(--border)]"><td className="p-1.5">− في الدفاتر ولم يظهر في البنك</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(-res.totals.only_books)}</td></tr>
+        <tr className="border-t-2 border-[var(--navy)] font-extrabold"><td className="p-1.5">الرصيد المعدَّل (يجب أن يساوي رصيد البنك)</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.adjusted)}</td></tr>
+        {res.closing !== null && <tr className={`font-extrabold ${Math.abs(res.diff || 0) < 0.05 ? "text-emerald-700" : "text-red-700"}`}><td className="p-1.5">{Math.abs(res.diff || 0) < 0.05 ? "✓ مطابق لرصيد الكشف" : "فرق غير مفسَّر عن رصيد الكشف"}</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.diff || 0)}</td></tr>}
+      </tbody></table>
+      <p className="text-[12px] text-[var(--muted)]">طوبقت {res.matched.length} حركة من {res.matched.length + res.only_bank.length}.</p>
+      <List title="في البنك وليس في الدفاتر" xs={res.only_bank} hint="رسوم بنكية أو تحويلات لم تُقيَّد بعد — تُسجَّل في دفترة" />
+      <List title="في الدفاتر ولم يظهر في البنك" xs={res.only_books} hint="شيكات لم تُصرف أو إيداعات في الطريق، أو قيد خاطئ" />
+    </>}
+  </div>;
+}

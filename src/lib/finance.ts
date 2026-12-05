@@ -1,3 +1,4 @@
+import { parseSpread, spreadEntries } from "@/lib/period-tools";
 import { query } from "@/lib/db";
 import { toFixed, type AppExpense } from "@/lib/app-expenses";
 
@@ -9,7 +10,9 @@ export { riyadhToday };
 /* ───────────────────────── Types ───────────────────────── */
 export type Line = { product_id: number | null; item: string; quantity: number; net: number; tax: number };
 export type Doc = { id: number; no: string; date: string; due_days: number; party_id: number | null; party: string; city: string; branch: string;
-  payment_status: number; net: number; tax: number; total: number; paid: number; unpaid: number; refund: number; lines: Line[] };
+  payment_status: number; net: number; tax: number; total: number; paid: number; unpaid: number; refund: number; lines: Line[];
+  /** the document's currency when not riyals (amounts already converted with `fx`); `fx` null = no rate known, left unconverted */
+  currency?: string; fx?: number | null };
 export type Product = { id: number; name: string; code: string; list_price: number; buy_price: number; average_cost: number; min_price: number | null; stock: number; active: boolean };
 export type Payment = { date: string; amount: number; client_id: number | null };
 export type Entry = { id: number; kind: "expense" | "income"; date: string; amount: number; tax: number; account_id: number | null; vendor: string; note: string };
@@ -22,7 +25,9 @@ export type Settings = { target_gross_margin: number; target_net_margin: number;
   /** product data counts from this date: older products are only sold until their stock runs out (never reordered) */
   products_start?: string | null;
   /** per product: shipping/customs %, rep commission %, max customer discount %, pack size (saved from the products page) */
-  prefs?: Record<string, ProductPrefs> };
+  prefs?: Record<string, ProductPrefs>;
+  /** riyals per unit of a foreign currency, used when Daftra gave no rate on the document (the dollar is pegged at 3.75) */
+  fx_rates?: Record<string, number> };
 /** P&L and audits only count from the books start date; receivables/payables keep every open document. */
 export function clampRange(inp: Pick<Input, "settings">, from: string, to: string): [string, string] {
   const st = inp.settings.books_start || "";
@@ -86,50 +91,92 @@ export function returnsByDoc(docs: Doc[], credits: Credit[]): Returns {
 }
 const NO_RETURNS: Returns = { f: keep, credits: [], byDoc: () => false };
 
+/** Costs of bringing goods in (freight, customs, clearance) booked to cost-of-sales accounts: they belong to the stock they came with. */
+export const LANDED = /شحن|جمارك|جمرك|تخليص|نقل|رسوم استيراد|freight|customs|shipping|clearance/i;
+/** VAT paid at customs on imported goods: input tax the company reclaims, not a cost. */
+export const IMPORT_VAT = /ضريبة[^,،]*(استيراد|جمرك|جمارك)|(استيراد|جمرك|جمارك)[^,،]*ضريبة|import vat|vat[^,]*(import|customs)/i;
 /**
- * Purchase cost per product (net of VAT, after discounts and returns), as a moving weighted average: `costOn(line, day)` is the
- * average of everything bought up to that day, so a later purchase at another price never changes the profit of earlier sales.
- * A sale before the first recorded purchase (opening stock) takes the first purchase's cost; without purchases, the product card.
- * `cost(line)` is the average up to `upTo` (pricing and stock value). Also the last purchase of each product.
+ * Spreads each landed-cost payment over the purchases it most likely belongs to: those of the same month by value, else the
+ * latest purchase in the 60 days before it. A payment with no purchase to go to stays a cost of the month it was paid.
  */
-export function costBasis(purchases: Doc[], products: Product[], upTo: string, R: Returns = NO_RETURNS) {
+export function allocateLanded(inp: Pick<Input, "purchases" | "entries" | "accounts" | "overrides">) {
+  const accById = new Map(inp.accounts.map(a => [a.id, a]));
+  const byDoc = new Map<number, number>(), used = new Set<number>();
+  const docs = inp.purchases.filter(d => d.net > 0).slice().sort((a, b) => a.date.localeCompare(b.date));
+  for (const e of inp.entries) {
+    if (e.kind !== "expense" || !(e.amount > 0)) continue;
+    const acc = e.account_id ? accById.get(e.account_id) : undefined;
+    const text = acc ? acc.name + " " + (e.note || "") : "";
+    if (!acc || treatment(acc, inp.overrides) !== "cogs" || !LANDED.test(text) || IMPORT_VAT.test(text)) continue;
+    let to = docs.filter(d => d.date.slice(0, 7) === e.date.slice(0, 7));
+    if (!to.length) { const prev = docs.filter(d => d.date <= e.date && d.date >= addDays(e.date, -60)); to = prev.length ? [prev[prev.length - 1]] : []; }
+    if (!to.length) continue;
+    const base = to.reduce((t, d) => t + d.net, 0);
+    for (const d of to) byDoc.set(d.id, (byDoc.get(d.id) || 0) + e.amount * d.net / base);
+    used.add(e.id);
+  }
+  return { byDoc, used };
+}
+
+/**
+ * Cost per product (net of VAT, after discounts and returns, with landed costs), as a perpetual moving average like Daftra's:
+ * each purchase is averaged with the stock still on hand, and each sale takes units out at the average of its day — so a
+ * later purchase never changes the cost of earlier sales, and stock sold before a purchase doesn't dilute the new price.
+ * A sale before the first recorded purchase (opening stock) takes the first purchase's cost; without purchases, the product card.
+ * `costOn(line, day)` is the average on that day; `cost(line)` the average at `upTo` (pricing and stock value).
+ */
+export function costBasis(purchases: Doc[], products: Product[], upTo: string, R: Returns = NO_RETURNS,
+  opt: { sales?: Doc[]; RS?: Returns; landed?: Map<number, number> } = {}) {
   const byKey = new Map<string, { qty: number; net: number; last?: { date: string; unit: number; supplier: string } }>();
-  const hist = new Map<string, Array<{ date: string; qty: number; net: number }>>();
+  const hist = new Map<string, Array<{ date: string; avg: number }>>();
+  const stock = new Map<string, { qty: number; avg: number }>();
   const nameToId = new Map<string, number>(); for (const p of products) nameToId.set(norm(p.name), p.id);
   const keyOf = (l: Line) => l.product_id ? `p${l.product_id}` : nameToId.has(norm(l.item)) ? `p${nameToId.get(norm(l.item))}` : `n${norm(l.item)}`;
-  const events = [...purchases.map(d => ({ date: d.date, d, c: null as Credit | null })), ...R.credits.map(c => ({ date: c.date, d: null as Doc | null, c }))]
-    .filter(e => e.date <= upTo).sort((a, b) => a.date.localeCompare(b.date) || (a.d ? -1 : 1));
-  const after = (k: string, date: string, x: { qty: number; net: number }) => {
+  const RS = opt.RS || NO_RETURNS;
+  type Ev = { date: string; o: number; run: () => void };
+  const ev: Ev[] = [];
+  const st = (k: string) => stock.get(k) || stock.set(k, { qty: 0, avg: 0 }).get(k)!;
+  const mark = (k: string, date: string, avg: number) => {
     const h = hist.get(k) || hist.set(k, []).get(k)!;
-    if (h.length && h[h.length - 1].date === date) h[h.length - 1] = { date, qty: x.qty, net: x.net }; else h.push({ date, qty: x.qty, net: x.net });
+    if (h.length && h[h.length - 1].date === date) h[h.length - 1].avg = avg; else h.push({ date, avg });
   };
-  for (const { date, d, c } of events) {
-    if (d) {
-      const f = R.f(d);
-      for (const l of d.lines) {
-        if (!(l.quantity > 0)) continue;
-        const k = keyOf(l); const x = byKey.get(k) || { qty: 0, net: 0 };
-        x.qty += l.quantity * f; x.net += l.net * f; x.last = { date, unit: l.net / l.quantity, supplier: d.party }; byKey.set(k, x); after(k, date, x);
-      }
-    } else for (const l of c!.lines) {
-      const k = keyOf(l), x = byKey.get(k); if (!x || !(l.quantity > 0)) continue;
-      x.qty = Math.max(0, x.qty - l.quantity); x.net = Math.max(0, x.net - l.net); after(k, date, x);
+  for (const d of purchases) ev.push({ date: d.date, o: 0, run: () => {
+    const f = R.f(d), extra = opt.landed?.get(d.id) || 0, base = d.lines.reduce((t, l) => t + (l.quantity > 0 ? l.net : 0), 0);
+    for (const l of d.lines) {
+      if (!(l.quantity > 0)) continue;
+      const k = keyOf(l), q = l.quantity * f, v = l.net * f + (base > 0 ? extra * l.net / base : 0);
+      const b = byKey.get(k) || { qty: 0, net: 0 }; b.qty += q; b.net += l.net * f; b.last = { date: d.date, unit: l.net / l.quantity, supplier: d.party }; byKey.set(k, b);
+      if (!(q > 0)) continue;
+      const s = st(k);
+      s.avg = s.qty > 0 ? (s.qty * s.avg + v) / (s.qty + q) : v / q; s.qty += q; mark(k, d.date, s.avg);
     }
-  }
+  } });
+  for (const c of R.credits) ev.push({ date: c.date, o: 1, run: () => {
+    for (const l of c.lines) {
+      const k = keyOf(l), s = stock.get(k); if (!s || !(l.quantity > 0)) continue;
+      const left = s.qty - l.quantity;
+      if (left > 0) s.avg = Math.max(0, (s.qty * s.avg - l.net) / left);
+      s.qty = left; mark(k, c.date, s.avg);
+    }
+  } });
+  for (const d of opt.sales || []) ev.push({ date: d.date, o: 2, run: () => { const f = RS.f(d); for (const l of d.lines) if (l.quantity > 0) st(keyOf(l)).qty -= l.quantity * f; } });
+  for (const c of RS.credits) ev.push({ date: c.date, o: 3, run: () => { for (const l of c.lines) if (l.quantity > 0) st(keyOf(l)).qty += l.quantity; } });
+  for (const e of ev.filter(x => x.date <= upTo).sort((a, b) => a.date.localeCompare(b.date) || a.o - b.o)) e.run();
+
   const card = (l: Line): number | null => {
     const p = l.product_id ? products.find(q => q.id === l.product_id) : products.find(q => norm(q.name) === norm(l.item));
     if (p && p.average_cost > 0) return p.average_cost; if (p && p.buy_price > 0) return p.buy_price; return null;
   };
-  const cost = (l: Line): number | null => { const x = byKey.get(keyOf(l)); return x && x.qty > 0 && x.net > 0 ? x.net / x.qty : card(l); };
+  const cost = (l: Line): number | null => { const h = hist.get(keyOf(l)); const x = h && [...h].reverse().find(p => p.avg > 0); return x ? x.avg : card(l); };
   const costOn = (l: Line, date: string): number | null => {
     const h = hist.get(keyOf(l)); if (!h?.length) return card(l);
     let lo = 0, hi = h.length - 1, at = 0;   // the last point on or before `date` (the first one when the sale came earlier)
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (h[mid].date <= date) { at = mid; lo = mid + 1; } else hi = mid - 1; }
-    for (let i = at; i >= 0; i--) if (h[i].qty > 0 && h[i].net > 0) return h[i].net / h[i].qty;
-    for (const x of h) if (x.qty > 0 && x.net > 0) return x.net / x.qty;
+    for (let i = at; i >= 0; i--) if (h[i].avg > 0) return h[i].avg;
+    for (const x of h) if (x.avg > 0) return x.avg;
     return card(l);
   };
-  return { byKey, keyOf, cost, costOn };
+  return { byKey, keyOf, cost, costOn, onHand: (l: Line) => stock.get(keyOf(l))?.qty ?? 0 };
 }
 
 /* ───────────────────────── Main engine ───────────────────────── */
@@ -139,7 +186,8 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const months = monthsBetween(from, to);
   const accById = new Map(inp.accounts.map(a => [a.id, a]));
   const RS = returnsByDoc(inp.sales, inp.credits?.sale || []), RP = returnsByDoc(inp.purchases, inp.credits?.purchase || []);
-  const cb = costBasis(inp.purchases, inp.products, to, RP);
+  const landed = allocateLanded(inp);
+  const cb = costBasis(inp.purchases, inp.products, to, RP, { sales: inp.sales, RS, landed: landed.byDoc });
   const saleDate = new Map(inp.sales.map(d => [d.id, d.date]));
   const M = new Map(months.map(m => [m, { m, sales: 0, cogs: 0, opex: 0, other: 0, purchases: 0, collected: 0, invoices: 0, vat_out: 0, vat_in: 0 }]));
 
@@ -202,7 +250,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
   // ── expenses / other income (Daftra), classified by chart of accounts
   const accAgg = new Map<string, { account_id: number | null; code: string; name: string; treatment: Treatment; amount: number; n: number }>();
-  let opex = 0, cogsExtra = 0, other = 0, expTax = 0;
+  let opex = 0, cogsExtra = 0, other = 0, expTax = 0, importVat = 0, expStd = 0;
   const entries = inp.entries.filter(e => inR(e.date)).map(e => {
     const acc = e.account_id ? accById.get(e.account_id) : undefined;
     if (e.kind === "income") {
@@ -210,13 +258,21 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       if (isOther) { other += e.amount; const mm = M.get(month(e.date)); if (mm) mm.other += e.amount; }
       return { ...e, account: acc?.name || "—", code: acc?.code || "", treatment: (isOther ? "other_income" : "exclude") as string };
     }
+    const mm0 = M.get(month(e.date));
+    if (IMPORT_VAT.test((acc?.name || "") + " " + (e.note || ""))) {
+      importVat += e.amount + e.tax; if (mm0) mm0.vat_in += e.amount + e.tax;
+      return { ...e, account: acc?.name || "بدون حساب", code: acc?.code || "", treatment: "import_vat" as string };
+    }
     const t = treatment(acc, inp.overrides);
+    if (e.tax > 0 && t !== "exclude") expStd += e.amount;
     const key = String(e.account_id ?? "none");
     const a = accAgg.get(key) || { account_id: e.account_id, code: acc?.code || "", name: acc?.name || "بدون حساب", treatment: t, amount: 0, n: 0 };
     a.amount += e.amount; a.n++; accAgg.set(key, a);
     const mm = M.get(month(e.date));
     if (t === "opex") { opex += e.amount; expTax += e.tax; if (mm) { mm.opex += e.amount; mm.vat_in += e.tax; } }
-    if (t === "cogs") { cogsExtra += e.amount; expTax += e.tax; if (mm) { mm.cogs += e.amount; mm.vat_in += e.tax; } }
+    // landed costs went into the stock they came with (cost of goods follows the sale); the rest is a cost of this month
+    if (t === "cogs" && !landed.used.has(e.id)) { cogsExtra += e.amount; if (mm) mm.cogs += e.amount; }
+    if (t === "cogs") { expTax += e.tax; if (mm) mm.vat_in += e.tax; }
     // a taxed payment kept out of the P&L (an asset bought, a prepayment…) still carries input VAT the company reclaims
     if (t === "exclude" && e.tax > 0) { expTax += e.tax; if (mm) mm.vat_in += e.tax; }
     return { ...e, account: acc?.name || "بدون حساب", code: acc?.code || "", treatment: t as string };
@@ -353,13 +409,31 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const stock_alerts = pricing.filter(p => !p.legacy && ["negative", "out", "low"].includes(p.stock_status)).sort((a, b) => STOCK_RANK[a.stock_status] - STOCK_RANK[b.stock_status] || (a.months_cover ?? 0) - (b.months_cover ?? 0));
 
   const gross = salesNet - cogs, net = gross - opex + other;
+
+  // ── the VAT return as ZATCA lays it out: sales at the standard rate vs zero-rated/exempt, purchases local vs imported
+  const split = (d: { lines: Line[]; net: number; tax: number }, f: number) => d.lines.length
+    ? d.lines.reduce((a, l) => { if (l.tax > 0) a.std += l.net * f; else a.zero += l.net * f; return a; }, { std: 0, zero: 0 })
+    : d.tax > 0 ? { std: d.net * f, zero: 0 } : { std: 0, zero: d.net * f };
+  const vr = { sales_std: 0, sales_zero: 0, pur_std: expStd, pur_import: 0, pur_zero: 0 };
+  for (const d of sales) { const x = split(d, RS.f(d)); vr.sales_std += x.std; vr.sales_zero += x.zero; }
+  for (const r of RS.credits) if (inR(r.date)) { const x = split(r, 1); vr.sales_std -= x.std; vr.sales_zero -= x.zero; }
+  for (const d of purchases) { const f = RP.f(d); if (d.currency) vr.pur_import += d.net * f; else { const x = split(d, f); vr.pur_std += x.std; vr.pur_zero += x.zero; } }
+  for (const r of RP.credits) if (inR(r.date)) { const x = split(r, 1); vr.pur_std -= x.std; vr.pur_zero -= x.zero; }
+  const vatIn = purTax + expTax + importVat;
+  const vat_return = { sales_standard: r2(vr.sales_std), sales_zero: r2(vr.sales_zero), vat_out: r2(salesTax),
+    purchases_standard: r2(vr.pur_std), imports: r2(vr.pur_import), import_vat: r2(importVat), purchases_zero: r2(vr.pur_zero), vat_in: r2(vatIn), net: r2(salesTax - vatIn) };
+  // documents in a foreign currency, and those Daftra gave no rate for (left unconverted until the owner sets one)
+  const foreign = [...inp.sales, ...inp.purchases].filter(d => d.currency);
+  const fxInfo = { foreign: foreign.length, missing: Object.entries(foreign.filter(d => !d.fx).reduce((a, d) => { a[d.currency!] = (a[d.currency!] || 0) + 1; return a; }, {} as Record<string, number>)).map(([currency, n]) => ({ currency, n })),
+    rates: inp.settings.fx_rates || {} };
   return {
+    vat_return, fx: fxInfo,
     period: { from, to, months },
     kpi: { sales: r2(salesNet), sales_tax: r2(salesTax), sales_total: r2(salesTotal), refunds: r2(refunds), invoices: sales.length, clients: clients.size,
       cogs: r2(cogs), gross: r2(gross), gross_margin: salesNet ? r2(gross / salesNet * 100) : null, opex: r2(opex), marketing: r2(marketing), net_before_marketing: r2(net + marketing), other_income: r2(other), net: r2(net), net_margin: salesNet ? r2(net / salesNet * 100) : null,
       purchases: r2(purNet), purchases_tax: r2(purTax), purchases_total: r2(purTotal), purchase_invoices: purchases.length, collected: r2(collected),
       ar: ar.total, ar_overdue: ar.overdue, ap: ap.total, ap_overdue: ap.overdue,
-      vat_out: r2(salesTax), vat_in: r2(purTax + expTax), vat_payable: r2(salesTax - purTax - expTax), cost_coverage: lineNet ? r2(knownNet / lineNet * 100) : 100 },
+      vat_out: r2(salesTax), vat_in: r2(vatIn), vat_payable: r2(salesTax - vatIn), cost_coverage: lineNet ? r2(knownNet / lineNet * 100) : 100 },
     monthly: monthly.map(m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === "number" ? r2(v) : v]))),
     salesByProduct: [...prod.values()].map(p => ({ name: p.name, qty: r2(p.qty), net: r2(p.net), cogs: r2(p.cogs), gross: r2(p.net - p.cogs), margin: p.net > 0 && p.costKnown ? r2((p.net - p.cogs) / p.net * 100) : null, invoices: p.invoices.size, cost_known: p.costKnown })).sort((a, b) => b.net - a.net),
     salesByClient: [...clients.values()].map(c => ({ name: c.name, city: c.city, n: c.n, last: c.last, net: r2(c.net), share: salesNet ? r2(c.net / salesNet * 100) : 0,
@@ -377,21 +451,21 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
 
 export const PRODUCTS_START = "2026-11-01";
-function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null }) | undefined): Settings {
-  if (!r) return { target_gross_margin: 45, target_net_margin: 15, products_start: PRODUCTS_START, prefs: {} };
+function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null }) | undefined): Settings {
+  if (!r) return { target_gross_margin: 45, target_net_margin: 15, products_start: PRODUCTS_START, prefs: {}, fx_rates: parseFx(null) };
   let prefs: Record<string, ProductPrefs> = {};
   try { const v = r.supply ? JSON.parse(r.supply)?.prefs : null; if (v && typeof v === "object") prefs = v; } catch { /* none saved */ }
   const pstart = r.pstart === undefined || r.pstart === null ? PRODUCTS_START : /^\d{4}-\d{2}-\d{2}$/.test(r.pstart) ? r.pstart : null;
   let usual: number | null = null;
   try { const v = r.forecast ? JSON.parse(r.forecast)?.opex : null; usual = typeof v === "number" && v >= 0 ? v : null; } catch { /* no saved forecast */ }
-  return { target_gross_margin: r.target_gross_margin, target_net_margin: r.target_net_margin, books_start: r.books_start, usual_opex: usual, products_start: pstart, prefs };
+  return { target_gross_margin: r.target_gross_margin, target_net_margin: r.target_net_margin, books_start: r.books_start, usual_opex: usual, products_start: pstart, prefs, fx_rates: parseFx(r.fx ?? null) };
 }
 
 /** Monthly averages over a window (used for the advisor baseline). */
 function computeCore(inp: Input, from: string, to: string, monthsOverride?: number) {
   const inR = (d: string) => d >= from && d <= to; const n = monthsOverride || monthsBetween(from, to).length || 1;
-  const RS = returnsByDoc(inp.sales, inp.credits?.sale || []);
-  const cb = costBasis(inp.purchases, inp.products, to, returnsByDoc(inp.purchases, inp.credits?.purchase || [])); const accById = new Map(inp.accounts.map(a => [a.id, a]));
+  const RS = returnsByDoc(inp.sales, inp.credits?.sale || []), landed = allocateLanded(inp);
+  const cb = costBasis(inp.purchases, inp.products, to, returnsByDoc(inp.purchases, inp.credits?.purchase || []), { sales: inp.sales, RS, landed: landed.byDoc }); const accById = new Map(inp.accounts.map(a => [a.id, a]));
   const saleDate = new Map(inp.sales.map(d => [d.id, d.date]));
   let sales = 0, salesGross = 0, cogs = 0, opex = 0, other = 0;
   for (const d of inp.sales) if (inR(d.date)) { const f = RS.f(d); sales += d.net * f; salesGross += d.total * f; for (const l of d.lines) { const u = cb.costOn(l, d.date); if (u !== null) cogs += l.quantity * f * u; } }
@@ -399,7 +473,7 @@ function computeCore(inp: Input, from: string, to: string, monthsOverride?: numb
   for (const e of inp.entries) if (inR(e.date)) {
     const acc = e.account_id ? accById.get(e.account_id) : undefined;
     if (e.kind === "income") { if (acc?.code.startsWith("42")) other += e.amount; continue; }
-    const t = treatment(acc, inp.overrides); if (t === "opex") opex += e.amount; if (t === "cogs") cogs += e.amount;
+    const t = treatment(acc, inp.overrides); if (t === "opex") opex += e.amount; if (t === "cogs" && !landed.used.has(e.id)) cogs += e.amount;
   }
   return { months_count: n, sales: r2(sales / n), sales_gross: r2(salesGross / n), cogs: r2(cogs / n), gross: r2((sales - cogs) / n), opex: r2(opex / n), other: r2(other / n), net: r2((sales - cogs - opex + other) / n),
     gm: sales ? (sales - cogs) / sales : 0 };
@@ -448,9 +522,28 @@ async function loadCredits(): Promise<{ sale: Credit[]; purchase: Credit[] }> {
     net: r.net, tax: r.tax, total: r.total, lines: by.get(`${r.kind}:${r.id}`) || [] });
   return out;
 }
+/** Riyals per unit: the owner's rates over the pegged defaults. */
+export function parseFx(v: string | null): Record<string, number> {
+  const out: Record<string, number> = { USD: 3.75 };
+  try { const o = v ? JSON.parse(v) : null; if (o && typeof o === "object") for (const [k, x] of Object.entries(o)) if (/^[A-Z]{3}$/.test(k) && Number(x) > 0) out[k] = Number(x); } catch { /* none saved */ }
+  return out;
+}
+/** Converts foreign-currency documents to riyals: Daftra's rate on the document, else the owner's rate for that currency. */
+export function toRiyals(docs: Doc[], rates: Record<string, number> = {}): Doc[] {
+  return docs.map(d => {
+    const cur = String(d.currency || "SAR").toUpperCase();
+    if (cur === "SAR" || cur === "") return { ...d, currency: undefined, fx: undefined };
+    const fx = (d.fx && d.fx > 0 ? d.fx : rates[cur]) || null;
+    if (!fx) return { ...d, currency: cur, fx: null };
+    const m = (n: number) => r2(n * fx);
+    return { ...d, currency: cur, fx, net: m(d.net), tax: m(d.tax), total: m(d.total), paid: m(d.paid), unpaid: m(d.unpaid), refund: m(d.refund),
+      lines: d.lines.map(l => ({ ...l, net: m(l.net), tax: m(l.tax) })) };
+  });
+}
+
 export async function loadInput(today: string): Promise<Input> {
   const docs = async (table: string, items: string, fk: string, party: string, city: string, branch: string) => {
-    const head = await query(`SELECT id, no, invoice_date::text date, due_days, ${party}_id party_id, ${party}_name party, ${city} city, ${branch} branch, payment_status, net::float8, tax::float8, total::float8, paid::float8, unpaid::float8, refund::float8 FROM ${table}`);
+    const head = await query(`SELECT id, no, invoice_date::text date, due_days, ${party}_id party_id, ${party}_name party, ${city} city, ${branch} branch, payment_status, net::float8, tax::float8, total::float8, paid::float8, unpaid::float8, refund::float8, currency, fx_rate::float8 fx FROM ${table}`);
     const lines = await query(`SELECT ${fk} doc, product_id, item, quantity::float8, net::float8, tax::float8 FROM ${items} ORDER BY ${fk}, line`);
     const by = new Map<number, Line[]>(); for (const l of lines.rows as Array<Line & { doc: string }>) { const k = Number(l.doc); (by.get(k) || by.set(k, []).get(k)!).push({ product_id: l.product_id === null ? null : Number(l.product_id), item: l.item, quantity: l.quantity, net: l.net, tax: l.tax }); }
     return (head.rows as Array<Omit<Doc, "lines">>).map(d => ({ ...d, id: Number(d.id), party_id: d.party_id === null ? null : Number(d.party_id), lines: by.get(Number(d.id)) || [] }));
@@ -464,17 +557,20 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT id, code, name FROM daftra_accounts"),
     query("SELECT account_id, treatment FROM fin_account_overrides"),
     query("SELECT id, name, cat, amount::float8, type, start, \"end\", stop, date::text, note FROM app_expenses ORDER BY amount DESC"),
-    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply FROM fin_settings WHERE id=1"),
+    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fx_rates') fx, (SELECT value FROM app_settings WHERE key='prepaid_spread') spread FROM fin_settings WHERE id=1"),
     query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
     loadCredits(),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
-  return { sales, purchases, credits,
+  const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; spread?: string | null }) | undefined);
+  const spread = parseSpread((settings.rows[0] as { spread?: string | null } | undefined)?.spread);
+  return { sales: toRiyals(sales, S.fx_rates), purchases: toRiyals(purchases, S.fx_rates), credits,
     products: (products.rows as Product[]).map(p => ({ ...p, id: Number(p.id) })),
     payments: payments.rows as Payment[], returns: returns.rows as Payment[],
     // Only actual Daftra entries in P&L — app_expenses are for forecasting/planning, not actual opex
-    entries: (entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })),
+    // a payment the owner marked as covering several months (prepaid rent, insurance…) counts a part in each of them
+    entries: spreadEntries((entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })), spread),
     accounts: (accounts.rows as Account[]).map(a => ({ ...a, id: Number(a.id) })),
     overrides: Object.fromEntries((overrides.rows as Array<{ account_id: string; treatment: Treatment }>).map(o => [Number(o.account_id), o.treatment])),
-    fixed: toFixed(app) as Fixed[], settings: readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null }) | undefined), today };
+    fixed: toFixed(app) as Fixed[], settings: S, today };
 }

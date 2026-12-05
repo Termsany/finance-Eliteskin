@@ -19,6 +19,7 @@ import { AuditTab } from "./audit";
 import { StatementsTab } from "./statements";
 import { SamplesTab } from "./samples";
 import { DealsTab } from "./deals";
+import { FxAlert } from "./fx";
 
 export type AccData = FinData;
 /** Old tab names ("ar", "ap", "pricing") still work so restored links keep opening the right place. */
@@ -97,6 +98,8 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
         {d.sync?.running ? "جارٍ التحديث من دفترة…" : `آخر مزامنة ${ago(d.sync?.finished_at)}`}</span>
       <span title="نسبة المبيعات المعروفة تكلفتها من فواتير الشراء — كلما قلّت، قلّت دقة الربح المحسوب">تكلفة <b className={d.kpi.cost_coverage < 90 ? "text-amber-700" : "text-[var(--ink)]"}>{Math.round(d.kpi.cost_coverage)}%</b> من المبيعات معروفة</span>
       {d.docs && <span>{d.docs.total} فاتورة بيع في البرنامج</span>}
+      {d.docs?.returns && (d.docs.returns.docs > 0 || d.docs.returns.refunded > 0) && <span title="مستندات المرتجع (إشعارات الدائن وإيصالات الاسترداد) المجلوبة من دفترة ببنودها. إن وُجدت فواتير مستردة دون مستندات مرتجع، تُحسب مرتجعاتها بنسبة المبلغ المسترد."
+        className={d.docs.returns.docs === 0 ? "text-amber-700" : ""}>{d.docs.returns.docs ? `${d.docs.returns.docs} مستند مرتجع (${d.docs.returns.lines} بند)` : `${d.docs.returns.refunded} فاتورة مستردة دون مستند مرتجع مفصّل`}</span>}
       {editStart === null
         ? <button type="button" onClick={() => setEditStart(d.books_start || "")} className="font-bold text-[var(--navy)] hover:underline">الحسابات {d.books_start ? `من ${d.books_start}` : "من أول فاتورة"} · غيّر</button>
         : <span className="flex flex-wrap items-center gap-1.5"><span>الحسابات من</span>
@@ -108,6 +111,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     {d?.docs && d.docs.before_start > 0 && tab !== "clients" && tab !== "suppliers" && <div className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900 ring-1 ring-amber-200">
       {d.docs.before_start} من {d.docs.total} فاتورة بيع تاريخها قبل بداية الحسابات ({d.books_start}) لذا فهي غير محتسبة في الربح والمصروفات{d.docs.in_period === 0 ? " — ولا توجد أي فاتورة في الفترة المختارة" : ""}.
       <button type="button" onClick={() => setEditStart(d.books_start || "")} className="mr-1 underline">غيّر بداية الحسابات</button></div>}
+    {d?.fx && d.fx.missing.length > 0 && <FxAlert fx={d.fx} reload={() => void load()} />}
     {d?.sync?.ok === false && tab !== "summary" && <div className="rounded-xl bg-red-50 p-3 text-xs text-red-800 ring-1 ring-red-200">فشل آخر تحديث من دفترة: {d.sync.message}</div>}
 
     {/* period */}

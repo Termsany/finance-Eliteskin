@@ -7,7 +7,7 @@ import { analyze, CATS, CAT_KEYS, type Alert, type CatKey, type Filter, type Sal
 import { sar, mLabel, Card } from "./kit";
 import type { AccData } from "./AccountsHub";
 
-type Data = { today: string; books_start: string | null; entries: XEntry[]; sales: SalesByMonth; chosen: Record<number, CatKey> };
+type Data = { today: string; books_start: string | null; entries: XEntry[]; sales: SalesByMonth; chosen: Record<number, CatKey>; spread: Record<number, number>; budget: Partial<Record<CatKey, number>> };
 type Sort = "date" | "amount";
 
 const n = (x: number) => Math.round(x).toLocaleString("en-US");
@@ -27,6 +27,7 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
   const [hover, setHover] = useState<number | null>(null);
   const [allAlerts, setAllAlerts] = useState(false);
   const [allRows, setAllRows] = useState(false);
+  const [editBudget, setEditBudget] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -121,7 +122,9 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
                   <span className="flex items-baseline justify-between gap-2"><b className="truncate text-sm">{CATS[c.cat].label}</b><b className="shrink-0 tabular-nums">{sar(c.amount)}</b></span>
                   <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-[var(--bg)]"><span className="block h-full rounded-full transition-[width] duration-700" style={{ width: `${c.amount / max * 100}%`, background: CATS[c.cat].color }} /></span>
                   <span className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-[var(--muted)]"><span>{c.share}% من المصروفات</span>{c.of_sales !== null && <span>{c.of_sales}% من المبيعات</span>}
-                    {c.delta !== null && Math.abs(c.delta) >= 1 && <span className={c.delta > 0 ? "font-bold text-red-700" : "font-bold text-emerald-700"}>{c.delta > 0 ? "▲" : "▼"} {sar(Math.abs(c.delta))}</span>}</span>
+                    {c.delta !== null && Math.abs(c.delta) >= 1 && <span className={c.delta > 0 ? "font-bold text-red-700" : "font-bold text-emerald-700"}>{c.delta > 0 ? "▲" : "▼"} {sar(Math.abs(c.delta))}</span>}
+                    {d.budget[c.cat] ? (() => { const b = d.budget[c.cat]! * Math.max(a.months, 1), pct = c.amount / b * 100;
+                      return <span className={`font-bold ${pct > 100 ? "text-red-700" : pct > 85 ? "text-amber-700" : "text-emerald-700"}`}>الموازنة {sar(b)} · منفَّذ {pct.toFixed(0)}%</span>; })() : null}</span>
                 </span>
               </button>
               {on && <div className="space-y-1.5 px-2.5 pb-2.5">
@@ -140,6 +143,10 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
           {a.cogs > 0 && <span className="rounded-full bg-[var(--bg)] px-2.5 py-1">تكلفة مبيعات من المصروفات: <b className="text-[var(--ink)]">{sar(a.cogs)}</b></span>}
           {a.excluded > 0 && <span className="rounded-full bg-[var(--bg)] px-2.5 py-1">مستبعد (ليس مصروفاً): <b className="text-[var(--ink)]">{sar(a.excluded)}</b></span>}
         </div>}
+        <div className="mt-3 border-t border-[var(--border)] pt-3">
+          <button type="button" onClick={() => setEditBudget(!editBudget)} className="text-[12px] font-bold text-[var(--sky-deep)]">{editBudget ? "إغلاق الموازنة" : Object.keys(d.budget).length ? "تعديل الموازنة الشهرية للبنود" : "ضع موازنة شهرية لكل بند وقارنها بالفعلي"}</button>
+          {editBudget && <BudgetForm budget={d.budget} save={b => void put("/api/admin/finance/expenses", { budget: b }, "حُفظت الموازنة")} />}
+        </div>
       </Card>
 
       {/* ── per 100 riyals of sales ── */}
@@ -218,13 +225,15 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
         </div>
         <div className="mb-2 text-[11.5px] text-[var(--muted)]">{entryWord(rows.length)} · المصروف التشغيلي منها <b className="text-[var(--ink)]">{sar(rows.filter(e => e.treatment === "opex").reduce((s, e) => s + e.amount, 0))}</b></div>
         {!rows.length ? <div className="py-8 text-center text-sm text-[var(--muted)]">لا توجد قيود.</div>
-          : <div className="divide-y divide-[var(--border)]">{shown.map(e => <a key={e.id} href={`https://${subdomain}/owner/expenses/view/${e.id}`} target="_blank" rel="noreferrer"
-            className={`flex items-center gap-3 py-2.5 text-sm transition hover:bg-[var(--bg)] ${e.treatment !== "opex" ? "opacity-60" : ""}`}>
+          : <div className="divide-y divide-[var(--border)]">{shown.map(e => <div key={`${e.id}-${e.part || 0}`} className="flex items-center gap-2"><a href={`https://${subdomain}/owner/expenses/view/${e.id}`} target="_blank" rel="noreferrer"
+            className={`flex min-w-0 flex-1 items-center gap-3 py-2.5 text-sm transition hover:bg-[var(--bg)] ${e.treatment !== "opex" ? "opacity-60" : ""}`}>
             <span className="w-1 self-stretch rounded-full" style={{ background: CATS[e.cat].color }} />
             <span className="min-w-0 flex-1"><b className="block truncate">{e.note || e.vendor || e.account}</b>
               <span className="block truncate text-[11px] text-[var(--muted)]">{e.date} · {e.account}{e.vendor && e.note ? ` · ${e.vendor}` : ""} · {CATS[e.cat].label}{e.treatment !== "opex" ? ` · ${TREAT[e.treatment]}` : ""}</span></span>
             <b className={`shrink-0 tabular-nums ${e.treatment === "exclude" ? "line-through" : ""}`}>{sar(e.amount)}</b>
-          </a>)}</div>}
+          </a>{e.treatment !== "exclude" && (e.parts || e.amount >= 1000) && (!e.part || e.part === 1) && <button type="button" title="مصروف مدفوع مقدماً يغطي عدة أشهر (إيجار سنوي، تأمين، اشتراك)"
+            onClick={() => { const v = prompt("وزّع هذا المصروف على كم شهراً؟ (1 = يبقى في شهر دفعه)", String(e.parts || 12)); if (v !== null) void put("/api/admin/finance/expenses", { entry_id: e.id, months: Number(v) }, Number(v) >= 2 ? `وُزّع على ${Number(v)} شهراً` : "أُعيد إلى شهر دفعه"); }}
+            className={`shrink-0 rounded-full px-2 py-1 text-[10.5px] font-bold ${e.parts ? "bg-[var(--navy)] text-white" : "text-[var(--sky-deep)] ring-1 ring-[var(--border)]"}`}>{e.parts ? `موزّع ${e.parts} ش` : "وزّع"}</button>}</div>)}</div>}
         {rows.length > shown.length && <button type="button" onClick={() => setAllRows(true)} className="mt-2 w-full rounded-xl bg-[var(--bg)] py-2 text-xs font-bold text-[var(--navy)]">عرض الكل ({rows.length})</button>}
       </Card>
     </div>
@@ -241,5 +250,16 @@ function FixedRing({ pct, floor, avg }: { pct: number; floor: number; avg: numbe
       <text x="50" y="50" textAnchor="middle" dominantBaseline="central" transform="rotate(90 50 50)" fill="#fff" fontSize="21" fontWeight="800">{Math.round(pct)}%</text>
     </svg>
     <div className="min-w-0"><div className="text-[13px] font-bold">مصروفات ثابتة</div><div className="mt-0.5 text-[11.5px] leading-5 text-white/70">{sar(floor)} شهرياً من متوسط {sar(avg)}<br />تُدفع أياً كانت المبيعات</div></div>
+  </div>;
+}
+
+/** Monthly budget per heading; an empty field means no budget. */
+function BudgetForm({ budget, save }: { budget: Partial<Record<CatKey, number>>; save: (b: Partial<Record<CatKey, number>>) => void }) {
+  const [v, setV] = useState<Record<string, string>>(Object.fromEntries(CAT_KEYS.map(k => [k, budget[k] ? String(budget[k]) : ""])));
+  return <div className="mt-2 space-y-1.5">
+    <div className="grid gap-1.5 sm:grid-cols-2">{CAT_KEYS.map(k => <label key={k} className="flex items-center justify-between gap-2 text-[12px]"><span>{CATS[k].label}</span>
+      <input value={v[k]} onChange={e => setV({ ...v, [k]: e.target.value })} inputMode="decimal" dir="ltr" placeholder="شهرياً" className="w-28 rounded-lg border border-[var(--border)] px-2 py-1 text-[12px]" /></label>)}</div>
+    <button type="button" onClick={() => save(Object.fromEntries(CAT_KEYS.filter(k => Number(v[k].replace(/,/g, "")) > 0).map(k => [k, Number(v[k].replace(/,/g, ""))])))} className="rounded-xl bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white">احفظ الموازنة</button>
+    <p className="text-[11px] text-[var(--muted)]">تُضرب الموازنة الشهرية في عدد أشهر الفترة المختارة، وتُقارن بالمصروف الفعلي لكل بند.</p>
   </div>;
 }

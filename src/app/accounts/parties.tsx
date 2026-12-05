@@ -72,6 +72,7 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
                 <td className="p-2 text-center font-extrabold tabular-nums">{num(l.balance, 2)}</td></tr>; })}
                 {!lines.length && <tr><td colSpan={5} className="p-4 text-center text-[var(--muted)]">لا توجد حركة</td></tr>}</tbody></table></div>
             {isC && <ReconcilePanel customer={name} appBalance={s.totals.open} />}
+            {!isC && <SupplierConfirm supplier={name} appBalance={s.totals.open} />}
             {!isC && <div className="mt-1.5 text-[11px] text-[var(--muted)]">المدفوعات من دفترة. المقاصة المسوّاة تظهر للعلم فقط ولا تؤثر في الرصيد — ويتم الخصم الفعلي عبر إشعار دفترة.</div>}
           </div>
         </>}
@@ -123,5 +124,35 @@ function ReconcilePanel({ customer, appBalance }: { customer: string; appBalance
         <a href={`/api/admin/daftra/debug?name=${encodeURIComponent(customer)}`} className="inline-block rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">تنزيل بيانات العميل الخام من دفترة</a>
       </>}
     </div>}
+  </div>;
+}
+
+/** Supplier statement confirmation: the balance on the supplier's own statement, kept with its date, against the app's balance. */
+function SupplierConfirm({ supplier, appBalance }: { supplier: string; appBalance: number }) {
+  const toast = useToast();
+  const [c, setC] = useState<{ balance: number; date: string } | null>(null);
+  const [bal, setBal] = useState(""); const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  useEffect(() => {
+    fetch(`/api/admin/finance/supplier-confirm?name=${encodeURIComponent(supplier)}`, { cache: "no-store" }).then(r => r.json()).then(j => { if (j?.confirm) { setC(j.confirm); setBal(String(j.confirm.balance)); setDate(j.confirm.date); } }).catch(() => {});
+  }, [supplier]);
+  async function save(clear = false) {
+    const r = await fetch("/api/admin/finance/supplier-confirm", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: supplier, balance: clear ? null : Number(bal.replace(/,/g, "")), date }) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
+    setC(j.confirm); if (clear) setBal(""); toast(clear ? "حُذف التأكيد" : "حُفظ رصيد المورد", "success");
+  }
+  const diff = c ? Math.round((appBalance - c.balance) * 100) / 100 : null;
+  return <div className="mt-3 rounded-2xl border border-dashed border-[var(--border)] p-3 text-[12.5px]">
+    <div className="mb-2 text-sm font-extrabold">مطابقة كشف المورد</div>
+    <p className="mb-2 text-[11.5px] text-[var(--muted)]">اطلب من المورد كشف حسابه، وأدخل الرصيد الذي يطالبك به وتاريخه. يُحفظ للمراجعة الدورية.</p>
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="text-[var(--muted)]">الرصيد حسب كشف المورد<br /><input value={bal} onChange={e => setBal(e.target.value)} inputMode="decimal" dir="ltr" className="mt-1 w-32 rounded-lg border border-[var(--border)] px-2 py-1.5" /></label>
+      <label className="text-[var(--muted)]">بتاريخ<br /><input type="date" value={date} onChange={e => setDate(e.target.value)} className="mt-1 rounded-lg border border-[var(--border)] px-2 py-1.5" /></label>
+      <button type="button" disabled={!bal.trim()} onClick={() => void save()} className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-40">احفظ</button>
+      {c && <button type="button" onClick={() => void save(true)} className="rounded-full border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted)]">احذف</button>}
+    </div>
+    {c && diff !== null && (Math.abs(diff) < 1
+      ? <div className="mt-2 rounded-xl bg-emerald-50 p-2 text-emerald-900">✓ مطابق لكشف المورد في {c.date}.</div>
+      : <div className="mt-2 rounded-xl bg-amber-50 p-2 text-amber-900">الفرق {sar(Math.abs(diff))} — رصيدنا {diff > 0 ? "أعلى" : "أقل"} مما يطالب به المورد (كشفه في {c.date}). {diff > 0 ? "قد تكون دفعة سجّلها المورد ولم تُسجَّل في دفترة، أو إشعار خصم منه." : "قد تكون فاتورة من المورد لم تُسجَّل في دفترة بعد."}</div>)}
   </div>;
 }

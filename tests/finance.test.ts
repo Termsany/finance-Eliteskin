@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ query: vi.fn(), pool: { connect: vi.fn() } }));
-import { computeFinance, treatment, costBasis, planning, bucket, type Input, type Doc } from "@/lib/finance";
+import { computeFinance, treatment, costBasis, allocateLanded, planning, bucket, type Input, type Doc } from "@/lib/finance";
 import { mapCash } from "@/lib/daftra";
 
 const doc = (o: Partial<Doc>): Doc => ({ id: 1, no: "1", date: "2026-09-10", due_days: 30, party_id: 1, party: "عميل", city: "", branch: "", payment_status: 2, net: 0, tax: 0, total: 0, paid: 0, unpaid: 0, refund: 0, lines: [], ...o });
@@ -52,13 +52,13 @@ describe("profit and loss", () => {
   const f = computeFinance(inp, "2026-09-01", "2026-09-30");
   it("recognises net sales after refunds and costs only what was kept", () => {
     expect(f.kpi.sales).toBe(900); expect(f.kpi.sales_tax).toBe(135);
-    expect(f.kpi.cogs).toBe(3 * 100 + 50);             // 3 units × 100 avg cost + shipping booked to 51xx
-    expect(f.kpi.gross).toBe(550); expect(f.kpi.opex).toBe(200); expect(f.kpi.other_income).toBe(30);
-    expect(f.kpi.net).toBe(380);
+    expect(f.kpi.cogs).toBe(3 * 102.5);                // shipping (50) went into the 20 units bought → 102.5 each
+    expect(f.kpi.gross).toBe(592.5); expect(f.kpi.opex).toBe(200); expect(f.kpi.other_income).toBe(30);
+    expect(f.kpi.net).toBe(422.5);
   });
   it("profit per customer: net minus the cost of what they bought", () => {
     const c = f.salesByClient[0];
-    expect(c.net).toBe(900); expect(c.gross).toBe(600); expect(c.margin).toBe(66.67); expect(c.cost_known).toBe(true);
+    expect(c.net).toBe(900); expect(c.gross).toBe(592.5); expect(c.margin).toBe(65.83); expect(c.cost_known).toBe(true);
   });
   it("never counts treasury transfers or partner money as expense or revenue", () => {
     expect(f.expensesByAccount.find(a => a.account_id === 2)?.treatment).toBe("exclude");
@@ -70,7 +70,7 @@ describe("profit and loss", () => {
   });
   it("prices from cost: break-even covers overheads, suggestion hits the target margin", () => {
     const p = f.pricing.find(x => x.product_id === 15)!;
-    expect(p.avg_cost).toBe(100); expect(p.realized_price).toBe(300); expect(p.status).toBe("healthy");
+    expect(p.avg_cost).toBe(102.5); expect(p.realized_price).toBe(300); expect(p.status).toBe("healthy");
     expect(p.suggested_price).toBeGreaterThanOrEqual(p.avg_cost! / (1 - 0.45) - 0.01);
   });
 });
@@ -179,5 +179,50 @@ describe("dated cost and returns by document", () => {
     expect(f.kpi.purchases).toBe(1000);
     // 15 units left for 1000 → 66.67 each; sale of 3 kept 2 (refund share) → cogs 133.33
     expect(f.kpi.cogs).toBeCloseTo(133.33, 1);
+  });
+});
+
+describe("perpetual average and landed costs", () => {
+  const P = (id: number, date: string, qty: number, net: number) => doc({ id, date, net, total: net, lines: [{ product_id: 15, item: "AMI 200", quantity: qty, net, tax: 0 }] });
+  const S = (id: number, date: string, qty: number) => doc({ id, date, net: qty * 500, total: qty * 500, lines: [{ product_id: 15, item: "AMI 200", quantity: qty, net: qty * 500, tax: 0 }] });
+  const L = { product_id: 15, item: "", quantity: 1, net: 0, tax: 0 };
+  it("stock sold before a purchase does not dilute the new price", () => {
+    // 10 @100, sell 8, buy 10 @300 → (2×100 + 3000) / 12
+    const cb = costBasis([P(1, "2026-01-01", 10, 1000), P(2, "2026-03-01", 10, 3000)], base().products, "2026-12-31", undefined, { sales: [S(5, "2026-02-01", 8)] });
+    expect(cb.costOn(L, "2026-02-15")).toBe(100);
+    expect(cb.costOn(L, "2026-03-15")).toBeCloseTo(266.67, 2);
+    expect(cb.onHand(L)).toBe(12);
+  });
+  it("freight paid in a purchase's month goes into that purchase's units", () => {
+    const inp = base({ purchases: [P(1, "2026-01-05", 10, 1000)], entries: [{ id: 9, kind: "expense", date: "2026-01-20", amount: 200, tax: 0, account_id: 4, vendor: "", note: "شحن" }] });
+    const a = allocateLanded(inp);
+    expect(a.byDoc.get(1)).toBe(200); expect(a.used.has(9)).toBe(true);
+    expect(costBasis(inp.purchases, inp.products, "2026-12-31", undefined, { landed: a.byDoc }).cost(L)).toBe(120);
+  });
+});
+
+import { toRiyals, parseFx } from "@/lib/finance";
+describe("foreign currency and the VAT return", () => {
+  it("converts with Daftra's rate, else the owner's, else leaves it flagged", () => {
+    const d = (o: Partial<Doc>) => doc({ net: 100, tax: 0, total: 100, unpaid: 100, lines: [{ product_id: 15, item: "x", quantity: 1, net: 100, tax: 0 }], ...o });
+    const [a, b, c, e] = toRiyals([d({ currency: "EUR", fx: 4 }), d({ currency: "USD" }), d({ currency: "CNY" }), d({ currency: "SAR" })], parseFx(null));
+    expect(a.net).toBe(400); expect(a.lines[0].net).toBe(400);
+    expect(b.total).toBe(375);
+    expect(c.fx).toBe(null); expect(c.net).toBe(100);
+    expect(e.currency).toBeUndefined();
+    expect(parseFx('{"EUR":4.1,"bad":2,"CNY":-1}')).toEqual({ USD: 3.75, EUR: 4.1 });
+  });
+  it("splits the return: standard vs zero-rated sales, local vs imported purchases, customs VAT as input tax", () => {
+    const inp = base({
+      sales: [doc({ id: 1, date: "2026-09-02", net: 1100, tax: 150, total: 1250, lines: [{ product_id: 15, item: "a", quantity: 1, net: 1000, tax: 150 }, { product_id: 15, item: "b", quantity: 1, net: 100, tax: 0 }] })],
+      purchases: [doc({ id: 7, date: "2026-09-01", net: 500, tax: 75, total: 575, lines: [] }), doc({ id: 8, date: "2026-09-01", net: 3750, tax: 0, total: 3750, currency: "USD", fx: 3.75, lines: [] })],
+      accounts: [...base().accounts, { id: 6, code: "5105", name: "ضريبة استيراد جمركية" }],
+      entries: [{ id: 1, kind: "expense", date: "2026-09-03", amount: 562.5, tax: 0, account_id: 6, vendor: "", note: "" },
+        { id: 2, kind: "expense", date: "2026-09-04", amount: 200, tax: 30, account_id: 1, vendor: "", note: "" }],
+    });
+    const f = computeFinance(inp, "2026-09-01", "2026-09-30");
+    expect(f.vat_return).toMatchObject({ sales_standard: 1000, sales_zero: 100, vat_out: 150, purchases_standard: 700, imports: 3750, import_vat: 562.5, vat_in: 75 + 30 + 562.5 });
+    expect(f.kpi.opex).toBe(200);            // customs VAT is not an expense
+    expect(f.kpi.vat_payable).toBe(150 - 667.5);
   });
 });

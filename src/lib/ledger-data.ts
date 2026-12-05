@@ -26,7 +26,7 @@ export type Ledger = Awaited<ReturnType<typeof loadLedger>>;
 
 /** What the books say for the finance page's period, next to the invoice view: profit and its bridge, VAT, inventory and provisions. */
 export function booksView(L: Ledger, from: string, to: string, today: string, months: string[], inv: InvPL,
-  extra: { stock_value: number; ar_open: Array<{ unpaid: number; days: number }>; vat_months: Array<{ m: string; vat_out: number; vat_in: number }> }) {
+  extra: { stock_value: number; samples_cost?: number; ar_open: Array<{ unpaid: number; days: number }>; vat_months: Array<{ m: string; vat_out: number; vat_in: number }> }) {
   if (!L.lines.length) return null;
   const pl = bookPL(L.accounts, L.lines, from, to, L.map);
   const bridge = profitBridge(inv, pl);
@@ -42,17 +42,21 @@ export function booksView(L: Ledger, from: string, to: string, today: string, mo
   const year = trialBalance(L.accounts, L.lines, addDays(to, -364), to, L.map);
   const first = L.lines.reduce((m, l) => l.date < m ? l.date : m, to);
   const ageMonths = Math.floor((Date.parse(to) - Date.parse(first)) / 2.63e9);
-  const isPL = (r: typeof tb[number]) => !!r.line && ["cogs", "selling", "admin", "other_expense", "finance_cost", "zakat"].includes(r.line);
+  const isExpense = (r: typeof tb[number]) => !!r.line && ["cogs", "selling", "admin", "depreciation", "other_expense"].includes(r.line);
   const checks = provisionChecks({
     fixed_assets: closing(r => r.line === "fixed_assets" && r.closing > 0),
-    depreciation: moved(r => isPL(r) && /إهلاك|اهلاك|استهلاك/.test(r.name)),
-    staff_cost: moved(r => isPL(r) && /رواتب|أجور|اجور/.test(r.name)),
-    eosb: r2(tb.filter(r => /نهاية الخدمة/.test(r.name)).reduce((s, r) => s + Math.abs(r.closing), 0)),
+    depreciation: moved(r => r.line === "depreciation"),
+    staff_cost: moved(r => (r.line === "admin" || r.line === "selling" || r.line === "cogs") && /رواتب|أجور|اجور/.test(r.name)),
+    eosb: r2(tb.filter(r => r.line === "eosb").reduce((s, r) => s + Math.abs(r.closing), 0)),
     zakat: r2(year.filter(r => r.line === "zakat").reduce((s, r) => s + r.debit - r.credit, 0)),
     months: ageMonths, provision_needed: dd.total,
-    provision_booked: r2(-tb.filter(r => /مشكوك|مخصص.*ديون|ديون.*معدومة/.test(r.name) && !isPL(r)).reduce((s, r) => s + r.closing, 0)),
+    provision_booked: r2(-tb.filter(r => r.line === "ar_provision").reduce((s, r) => s + r.closing, 0)),
   });
-  return { lines: L.lines.length, pl, bridge, vat, inventory, provisions: { ...dd, checks } };
+  // samples leave the stock without an invoice: the books should carry them as a marketing expense
+  const sc = r2(extra.samples_cost || 0), booked = moved(r => isExpense(r) && /عين/.test(r.name));
+  if (sc > 500 && booked < sc * 0.5)
+    checks.push({ level: "warn", text: `عينات سُلّمت للمناديب في الفترة بتكلفة نحو ${sc.toLocaleString("en-US", { maximumFractionDigits: 0 })} ر.س، والمقيد في الدفاتر مصروفًا للعينات ${booked.toLocaleString("en-US", { maximumFractionDigits: 0 })} ر.س. القيد المقترح: من ح/ مصروف عينات (دعاية) إلى ح/ المخزون.` });
+  return { lines: L.lines.length, pl, bridge, vat, inventory, samples: { cost: sc, booked }, provisions: { ...dd, checks } };
 }
 export type BooksView = NonNullable<ReturnType<typeof booksView>>;
 

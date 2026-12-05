@@ -44,3 +44,17 @@ describe("books", () => {
     expect(provisionChecks({ fixed_assets: 50000, depreciation: 400, staff_cost: 10000, eosb: 900, zakat: 0, months: 6, provision_needed: 0, provision_booked: 0 })).toEqual([]);
   });
 });
+
+describe("explicit lines for year-end entries", () => {
+  it("recognises depreciation, accumulated depreciation, end-of-service and the doubtful-debt provision", () => {
+    expect(defaultLine({ id: 1, code: "5301", name: "مصروف إهلاك السيارات" })).toBe("depreciation");
+    expect(defaultLine({ id: 2, code: "1102", name: "مجمع إهلاك السيارات" })).toBe("accumulated_depreciation");
+    expect(defaultLine({ id: 3, code: "2301", name: "مخصص مكافأة نهاية الخدمة" })).toBe("eosb");
+    expect(defaultLine({ id: 4, code: "1205", name: "مخصص الديون المشكوك فيها" })).toBe("ar_provision");
+  });
+  it("depreciation is an operating expense in the books' profit", () => {
+    const acc = [...A, { id: 10, code: "5301", name: "مصروف إهلاك" }, { id: 11, code: "1102", name: "مجمع الإهلاك" }];
+    const l = [...lines, e(9, "2026-09-30", 10, 50, 0), e(9, "2026-09-30", 11, 0, 50)];
+    expect(bookPL(acc, l, "2026-09-01", "2026-09-30")).toMatchObject({ opex: 250, net: 250 });
+  });
+});

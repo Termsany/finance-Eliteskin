@@ -14,12 +14,15 @@ export type Flow = "operating" | "investing" | "financing";
 export const LINES = {
   cash: { label: "النقدية وما في حكمها", section: "asset", flow: null },
   receivables: { label: "العملاء (ذمم مدينة)", section: "asset", flow: "operating" },
+  ar_provision: { label: "مخصص الديون المشكوك فيها", section: "asset", flow: "operating" },
   inventory: { label: "المخزون", section: "asset", flow: "operating" },
   other_current_assets: { label: "عُهد وأرصدة مدينة أخرى", section: "asset", flow: "operating" },
   fixed_assets: { label: "الأصول الثابتة", section: "asset", flow: "investing" },
+  accumulated_depreciation: { label: "مجمع الإهلاك", section: "asset", flow: "operating" },
   payables: { label: "الموردون (ذمم دائنة)", section: "liability", flow: "operating" },
   vat: { label: "ضريبة القيمة المضافة (صافي)", section: "liability", flow: "operating" },
   other_current_liabilities: { label: "مستحقات وأرصدة دائنة أخرى", section: "liability", flow: "operating" },
+  eosb: { label: "مخصص مكافأة نهاية الخدمة", section: "liability", flow: "operating" },
   capital: { label: "رأس المال", section: "equity", flow: "financing" },
   partner: { label: "جاري الشريك", section: "equity", flow: "financing" },
   retained: { label: "أرباح مرحّلة", section: "equity", flow: "financing" },
@@ -31,6 +34,7 @@ export const LINES = {
   cogs: { label: "تكلفة المبيعات", section: "expense", flow: null },
   selling: { label: "مصروفات بيعية وتسويقية", section: "expense", flow: null },
   admin: { label: "مصروفات عمومية وإدارية", section: "expense", flow: null },
+  depreciation: { label: "الإهلاك", section: "expense", flow: null },
   other_expense: { label: "مصروفات وخسائر أخرى", section: "expense", flow: null },
   finance_cost: { label: "تكاليف التمويل", section: "expense", flow: null },
   zakat: { label: "الزكاة", section: "expense", flow: null },
@@ -43,6 +47,11 @@ const SELLING = /تسويق|دعاي|إعلان|اعلان|عمول|شحن|هد�
 /** Statement line from the chart-of-accounts code (1 assets · 2 liabilities · 3 equity · 4 revenue · 5 expenses). null = can't tell. */
 export function defaultLine(a: LAccount): LineKey | null {
   const c = a.code.trim(), n = a.name;
+  const dep = /إهلاك|اهلاك|استهلاك/.test(n);
+  if (c.startsWith("1") && dep && /مجمع|متراكم/.test(n)) return "accumulated_depreciation";
+  if (c.startsWith("1") && /مشكوك|مخصص[^،]*ديون|ديون[^،]*معدوم/.test(n)) return "ar_provision";
+  if (c.startsWith("2") && /نهاية الخدمة/.test(n)) return "eosb";
+  if (c.startsWith("5") && dep) return "depreciation";
   if (c.startsWith("1201") || c.startsWith("1202")) return "cash";
   if (c.startsWith("1203")) return "inventory";
   if (c.startsWith("1204")) return "receivables";
@@ -110,7 +119,7 @@ export function incomeStatement(rows: TbRow[]) {
   const v = (k: LineKey) => g[k].amount;
   const net_revenue = r2(v("revenue") + v("sales_returns"));   // returns carry a debit balance, so they come in negative
   const gross = r2(net_revenue - v("cogs"));
-  const operating = r2(gross - v("selling") - v("admin"));
+  const operating = r2(gross - v("selling") - v("admin") - v("depreciation"));
   const before_zakat = r2(operating + v("other_income") - v("other_expense") - v("finance_cost"));
   const net = r2(before_zakat - v("zakat"));
   const pct = (x: number) => net_revenue ? r2(x / net_revenue * 100) : null;
