@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { finSettings } from "@/lib/fin-settings";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
+import { setSetting } from "@/lib/settings";
 
 const DAY = /^20\d\d-\d\d-\d\d$/;
 
@@ -10,10 +11,10 @@ export async function GET() {
   return NextResponse.json((await finSettings()) || {});
 }
 
-/** Any of: target margins (both together), books start (a date, or null for "count everything"). */
+/** Any of: exchange rates ({ USD: 3.75, … }), target margins (both together), books start (a date, or null for "count everything"). */
 export async function PUT(req: Request) {
   const u = await getCurrentUser(); if (!u) return forbidden();
-  const b = await req.json().catch(() => null) as { target_gross_margin?: unknown; target_net_margin?: unknown; books_start?: unknown; monthly_sales_target?: unknown; monthly_profit_target?: unknown; sample_pct?: unknown; promo_pct?: unknown } | null;
+  const b = await req.json().catch(() => null) as { target_gross_margin?: unknown; target_net_margin?: unknown; books_start?: unknown; monthly_sales_target?: unknown; monthly_profit_target?: unknown; sample_pct?: unknown; promo_pct?: unknown; fx_rates?: unknown } | null;
   if (!b) return NextResponse.json({ error: "طلب غير صحيح" }, { status: 400 });
   if (b.monthly_sales_target !== undefined || b.monthly_profit_target !== undefined) {
     const parse = (v: unknown) => { if (v === null || v === "") return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : NaN; };
@@ -39,6 +40,12 @@ export async function PUT(req: Request) {
     if (b.promo_pct !== undefined && (!(pp >= 0 && pp <= 100))) return NextResponse.json({ error: "يجب أن تكون نسبة الدعاية بين 0 و100" }, { status: 400 });
     if (b.sample_pct !== undefined) await query("UPDATE fin_settings SET sample_pct=$1, updated_at=now() WHERE id=1", [sp]);
     if (b.promo_pct !== undefined) await query("UPDATE fin_settings SET promo_pct=$1, updated_at=now() WHERE id=1", [pp]);
+  }
+  if (b.fx_rates !== undefined) {
+    const o = b.fx_rates as Record<string, unknown> | null, out: Record<string, number> = {};
+    if (!o || typeof o !== "object") return NextResponse.json({ error: "أسعار صرف غير صحيحة" }, { status: 400 });
+    for (const [k, v] of Object.entries(o)) { const n = Number(v); if (!/^[A-Z]{3}$/.test(k) || !(n > 0 && n < 1000)) return NextResponse.json({ error: `سعر صرف غير صحيح (${k})` }, { status: 400 }); out[k] = n; }
+    await setSetting("fx_rates", JSON.stringify(out));
   }
   return NextResponse.json({ ok: true });
 }

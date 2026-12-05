@@ -15,7 +15,7 @@ export type InvPL = { sales: number; cogs: number; opex: number; other_income: n
 export function bookPL(accounts: LAccount[], lines: LLine[], from: string, to: string, map: Record<number, LineKey> = {}): BookPL {
   const is = incomeStatement(trialBalance(accounts, lines, from, to, map));
   const v = (x: LineKey) => is.lines[x].amount;
-  return { revenue: is.net_revenue, cogs: r2(v("cogs")), gross: is.gross, opex: r2(v("selling") + v("admin")),
+  return { revenue: is.net_revenue, cogs: r2(v("cogs")), gross: is.gross, opex: r2(v("selling") + v("admin") + v("depreciation")),
     other: r2(v("other_income") - v("other_expense") - v("finance_cost")), zakat: r2(v("zakat")), net: is.net };
 }
 

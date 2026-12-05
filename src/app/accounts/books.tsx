@@ -54,6 +54,17 @@ export function Vat({ d }: { d: AccData }) {
       <Tile label="ضريبة المشتريات والمصروفات (المدخلات)" value={sar(k.vat_in)} sub="المدفوعة للموردين" />
       <Tile label="الصافي المستحق (تقديري)" value={sar(k.vat_payable)} tone={k.vat_payable > 0 ? "warn" : "good"} sub={k.vat_payable > 0 ? "الواجب سداده للهيئة" : "لك استرداد"} />
     </div>
+    {d.vat_return && <Card title="الإقرار الضريبي للفترة (صيغة هيئة الزكاة والضريبة)" hint="تقسيم تقديري من الفواتير والمصروفات على خانات الإقرار. ضريبة الاستيراد المدفوعة في الجمارك تُخصم ضريبةَ مدخلات لا مصروفًا (من حساب أو سند صرف اسمه يذكر ضريبة الاستيراد أو الجمارك). الإقرار الرسمي يُراجَع مع المحاسب.">
+      <div className="grid gap-4 lg:grid-cols-2 text-[13px] tabular-nums">
+        {[["المبيعات", [["1", "مبيعات خاضعة للنسبة الأساسية (15%)", d.vat_return.sales_standard], ["3–5", "مبيعات صفرية أو معفاة", d.vat_return.sales_zero], ["", "ضريبة المخرجات", d.vat_return.vat_out]]],
+          ["المشتريات", [["7", "مشتريات ومصروفات خاضعة للنسبة الأساسية", d.vat_return.purchases_standard], ["8", "استيراد (بالريال)", d.vat_return.imports], ["", "ضريبة الاستيراد المدفوعة في الجمارك", d.vat_return.import_vat], ["10–11", "مشتريات صفرية أو معفاة أو بلا ضريبة", d.vat_return.purchases_zero], ["", "ضريبة المدخلات", d.vat_return.vat_in]]]].map(([t, rows]) =>
+          <div key={t as string}><div className="mb-1 text-xs font-bold text-[var(--muted)]">{t as string}</div>
+            {(rows as Array<[string, string, number]>).map(([box, label, v]) => <div key={label} className={`flex justify-between gap-2 border-b border-[var(--border)] py-1.5 ${box ? "" : "font-extrabold"}`}>
+              <span>{box && <span className="ml-1.5 inline-block min-w-8 rounded bg-[var(--sky-light)] px-1 text-center text-[11px] text-[var(--muted)]">{box}</span>}{label}</span><span>{sar(v)}</span></div>)}</div>)}
+      </div>
+      <div className={`mt-3 flex justify-between rounded-xl p-3 font-extrabold ${d.vat_return.net > 0 ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
+        <span>{d.vat_return.net > 0 ? "صافي الضريبة المستحقة للهيئة" : "صافي ضريبة لك استردادها"}</span><span>{sar(Math.abs(d.vat_return.net))}</span></div>
+    </Card>}
     <Card title="الضريبة شهراً بشهر" hint="التقدير من فواتير دفترة ومصروفاتها (ومنها ضريبة المصروفات المستبعدة من الأرباح كشراء الأصول). عمود الدفاتر من حسابات الضريبة (215) في القيود، دون قيود السداد للهيئة.">
       <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[640px] text-[13px] tabular-nums">
         <thead className="bg-[var(--sky-light)] text-xs text-[var(--muted)]"><tr><th className="p-2.5 text-right">الشهر</th><th className="p-2.5">المخرجات</th><th className="p-2.5">المدخلات</th><th className="p-2.5">الصافي (الفواتير)</th>

@@ -5,11 +5,12 @@ import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { Detail, LineKey, Statements } from "@/lib/ledger";
 import { Card, Hint, MONTHS } from "./kit";
+import { BankRec } from "./bank-rec";
 import { monthLabel, prevMonth, r2 } from "@/lib/fmt";
 
 type Data = Statements & { fiscal_year_start: number; journal_lines: number; synced_at: string | null };
-type View = "income" | "balance" | "cash" | "tb";
-const VIEWS: Array<[View, string]> = [["income", "قائمة الدخل"], ["balance", "المركز المالي"], ["cash", "التدفقات النقدية"], ["tb", "ميزان المراجعة"]];
+type View = "income" | "balance" | "cash" | "tb" | "bank";
+const VIEWS: Array<[View, string]> = [["income", "قائمة الدخل"], ["balance", "المركز المالي"], ["cash", "التدفقات النقدية"], ["tb", "ميزان المراجعة"], ["bank", "مطابقة البنك"]];
 
 /** Accounting style: 12,400 · (3,150) for negatives · — for zero. */
 const acc = (n: number | null | undefined, d = 0) => n === null || n === undefined || Math.abs(n) < (d ? 0.005 : 0.5) ? "—"
@@ -53,7 +54,7 @@ function Income({ d }: { d: Data }) {
     { label: "صافي المبيعات", values: [c.net_revenue, p.net_revenue], kind: "total" },
     line("cogs", -1),
     { label: "مجمل الربح", values: [c.gross, p.gross], kind: "total", note: m(c.gross_margin) },
-    line("selling", -1), line("admin", -1),
+    line("selling", -1), line("admin", -1), line("depreciation", -1),
     { label: "الربح التشغيلي", values: [c.operating, p.operating], kind: "total", note: m(c.operating_margin) },
     line("other_income", 1), line("other_expense", -1), line("finance_cost", -1),
     { label: "صافي الربح قبل الزكاة", values: [c.before_zakat, p.before_zakat], kind: "total" },
@@ -68,12 +69,12 @@ function Balance({ d }: { d: Data }) {
   const line = (k: LineKey): Row => ({ label: d.lines[k].label, values: B.map(b => k === "vat" ? (b.vat_asset ? 0 : b.lines.vat.amount) : b.lines[k].amount), details: B.map(b => b.lines[k].accounts), kind: "sub" });
   const rows: Row[] = [
     { label: "الأصول", values: [], kind: "head" },
-    line("cash"), line("receivables"), line("inventory"), line("other_current_assets"),
+    line("cash"), line("receivables"), line("ar_provision"), line("inventory"), line("other_current_assets"),
     { label: "ضريبة قيمة مضافة مستردة", values: B.map(b => b.vat_asset), details: B.map(b => b.vat_asset ? b.lines.vat.accounts : null), sign: -1, kind: "sub" },
-    line("fixed_assets"),
+    line("fixed_assets"), line("accumulated_depreciation"),
     { label: "إجمالي الأصول", values: B.map(b => b.assets), kind: "grand" },
     { label: "الالتزامات", values: [], kind: "head" },
-    line("payables"), line("vat"), line("other_current_liabilities"),
+    line("payables"), line("vat"), line("other_current_liabilities"), line("eosb"),
     { label: "إجمالي الالتزامات", values: B.map(b => b.liabilities), kind: "total" },
     { label: "حقوق الملكية", values: [], kind: "head" },
     line("capital"), line("partner"), line("retained"), line("opening_balances"), line("equity_other"),
@@ -90,6 +91,7 @@ function Cash({ d }: { d: Data }) {
   const rows: Row[] = [
     { label: "الأنشطة التشغيلية", values: [], kind: "head" },
     { label: "صافي الربح للفترة", values: [f.net_profit], kind: "sub" },
+    ch("accumulated_depreciation", "إضافة: الإهلاك (مصروف غير نقدي)"), ch("ar_provision", "إضافة: مخصص الديون المشكوك فيها"), ch("eosb", "إضافة: مخصص نهاية الخدمة"),
     ch("receivables", "(الزيادة) النقص في العملاء"), ch("inventory", "(الزيادة) النقص في المخزون"), ch("other_current_assets", "(الزيادة) النقص في العُهد والأرصدة المدينة"),
     ch("payables", "الزيادة (النقص) في الموردين"), ch("vat", "الزيادة (النقص) في ضريبة القيمة المضافة"), ch("other_current_liabilities", "الزيادة (النقص) في المستحقات والأرصدة الدائنة"),
     ...(f.unclassified ? [{ label: "حسابات غير مصنّفة", values: [f.unclassified], kind: "sub" as const }] : []),
@@ -174,6 +176,7 @@ export function StatementsTab({ range }: { range: [string, string] }) {
       {view === "balance" && <Balance d={d} />}
       {view === "cash" && <Cash d={d} />}
       {view === "tb" && <TrialBalance d={d} reload={() => void load()} />}
+      {view === "bank" && <BankRec range={range} />}
     </Card>
     <p className="text-[11px] leading-5 text-[var(--muted)]">قوائم إدارية من دفاتر دفترة. القوائم المعتمدة رسمياً (للبنك أو هيئة الزكاة) يجب أن يراجعها ويوقّعها محاسب قانوني مرخّص.</p>
   </div>;
