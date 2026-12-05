@@ -15,10 +15,9 @@ const INSIGHT_TABS: SubTab[] = ["overview", "products", "roi", "samples"];
 
 type RepBudget = { id: number; rep_id: number; month: string; prev_units: number; sample_budget: number; promo_budget: number; sample_pct: number; promo_pct: number; unit_cost: number; prev_sales: number };
 type RepSummary = { id: number; name: string; product_id: number | null; product_name: string | null; active: boolean; budget: RepBudget; samples: { budget_units: number; used_units: number; used_cost: number }; promo: { budget_amount: number; used_amount: number } };
-type SampleRec = { id: number; rep_id: number; month: string; dispensed_at: string; total_units: number; total_cost: number; over_budget: boolean; override_reason: string | null; notes: string; product_name: string | null };
+type SampleRec = { id: string; rep_name: string; on_date: string; units: number; cost: number; over_budget: boolean; override_reason: string | null; notes: string; product_name: string | null };
 type PromoRow = { id: number; rep_id: number; rep_name: string; month: string; expense_date: string; promo_type: string; other_desc: string; amount: number; place: string; doctors: string[]; attendees: number; notes: string; over_budget: boolean; override_reason: string | null };
 type RepRow = { id: number; name: string; product_id: number | null; product_name: string | null; active: boolean; sample_pct: number | null; promo_pct: number | null };
-type Product = { id: number; name: string; average_cost: number };
 type Attendee = { id: string; name: string; clinic: string; client_id: number | null };
 
 const PROMO_LABELS: Record<string, string> = { pms: "PMS", lunch: "دعوة غداء", rtd: "RTD", other: "أخرى" };
@@ -40,7 +39,7 @@ export function SamplesTab() {
     {sub === "overview" && ready && <OverviewPanel data={ins.data!} />}
     {sub === "products" && ready && <ByProductPanel data={ins.data!} />}
     {sub === "roi" && ready && <RoiPanel data={ins.data!} />}
-    {sub === "samples" && <>{ready && <StockPanel data={ins.data!} />}<SamplesPanel onChange={() => void ins.reload()} /></>}
+    {sub === "samples" && <>{ready && <StockPanel data={ins.data!} />}<SamplesPanel /></>}
     {sub === "outside" && <OutsidePanel month={month} months={monthList} onMonth={setMonth} onChange={() => void ins.reload()} />}
     {sub === "reconcile" && ready && <ReconcilePanel data={ins.data!} />}
     {sub === "map" && <MapPanel onChange={() => void ins.reload()} />}
@@ -54,19 +53,16 @@ export function SamplesTab() {
 /* ═══════════════════════════════════════════════════════════════
    Samples panel — budget in UNITS, one product per rep
    ═══════════════════════════════════════════════════════════════ */
-function SamplesPanel({ onChange }: { onChange?: () => void }) {
-  const toast = useToast();
+function SamplesPanel() {
   const [month, setMonth] = useState(curMonth);
-  const [reps, setReps] = useState<RepSummary[]>([]);
   const [records, setRecords] = useState<SampleRec[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dispensing, setDispensing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     const j = await fetch(`/api/admin/samples?month=${month}`).then(r => r.json()).catch(() => null);
-    if (j?.reps) { setReps(j.reps); setRecords(j.records || []); setBudgets(j.budgets || []); }
+    if (j?.reps) { setRecords(j.records || []); setBudgets(j.budgets || []); }
     setLoading(false);
   }, [month]);
   useEffect(() => { void load(); }, [load]);
@@ -82,7 +78,8 @@ function SamplesPanel({ onChange }: { onChange?: () => void }) {
       <select value={month} onChange={e => setMonth(e.target.value)} className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-bold">
         {months().map(m => <option key={m} value={m}>{m}</option>)}
       </select>
-      <button type="button" onClick={() => setDispensing(true)} className="flex items-center gap-1.5 rounded-xl bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="samples" size={14} />تسليم عينات لمندوب</button>
+      <a href="https://crm.eliteskinsa.com/admin/custody" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-xl bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="samples" size={14} />تسليم العينات من «العهدة» في «الميدان»</a>
+      <span className="text-[11px] text-[var(--muted)]">التسليم والإرجاع يُسجَّلان في «الميدان» ويظهران هنا بعد المزامنة.</span>
     </div>
     <div className="grid gap-3 sm:grid-cols-4">
       <Kpi label="ميزانية العينات (وحدات)" value={num(totalBudgetUnits)} icon="samples" color={C.violet} />
@@ -118,20 +115,20 @@ function SamplesPanel({ onChange }: { onChange?: () => void }) {
             </tr>;
           })}</tbody>
         </table></div>}
-      {shown.length === 0 && !loading && <p className="py-4 text-center text-sm text-[var(--muted)]">لا توجد أصناف مربوطة بمناديب. يُرجى ربط المناديب بأصنافهم من تبويب «المناديب».</p>}
+      {shown.length === 0 && !loading && <p className="py-4 text-center text-sm text-[var(--muted)]">لا توجد أصناف لها مندوب مسؤول. يُحدَّد المسؤول عن كل صنف في «الميدان».</p>}
     </Card>
     <Card title="سجل التسليمات">
       {records.length === 0 && <p className="py-4 text-center text-sm text-[var(--muted)]">لا توجد تسليمات مسجلة في هذا الشهر.</p>}
       {records.map(r => {
-        const repName = reps.find(x => x.id === r.rep_id)?.name || `#${r.rep_id}`;
+        const repName = r.rep_name;
         return <div key={r.id} className={`mb-2 rounded-xl border p-3 text-sm ${r.over_budget ? "border-red-200 bg-red-50" : "border-[var(--border)]"}`}>
           <div className="flex items-center justify-between gap-2">
             <span className="font-bold">{repName}</span>
-            <span className="text-xs text-[var(--muted)]">{r.dispensed_at.slice(0, 10)}</span>
+            <span className="text-xs text-[var(--muted)]">{r.on_date}</span>
           </div>
           <div className="mt-1 flex items-center gap-3 text-xs">
-            <span className="font-bold">{num(r.total_units)} وحدة{r.product_name ? ` — ${r.product_name}` : ""}</span>
-            <span className="text-[var(--muted)]">تكلفة: {sar(r.total_cost)}</span>
+            <span className="font-bold">{num(r.units)} وحدة{r.product_name ? ` — ${r.product_name}` : ""}</span>
+            <span className="text-[var(--muted)]">تكلفة: {sar(r.cost)}</span>
             {r.over_budget && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">تجاوز</span>}
           </div>
           {r.override_reason && <p className="mt-1 text-xs text-red-700">السبب: {r.override_reason}</p>}
@@ -139,7 +136,6 @@ function SamplesPanel({ onChange }: { onChange?: () => void }) {
         </div>;
       })}
     </Card>
-    {dispensing && <DispenseForm reps={reps} budgets={budgets} onClose={() => setDispensing(false)} onSave={async () => { setDispensing(false); await load(); onChange?.(); toast("تم تسجيل تسليم العينات.", "success"); }} />}
   </div>;
 }
 
@@ -151,92 +147,6 @@ function BudgetBar({ pct }: { pct: number }) {
   </div>;
 }
 
-function DispenseForm({ reps, budgets, onClose, onSave }: { reps: RepSummary[]; budgets: Budget[]; onClose: () => void; onSave: () => void }) {
-  const toast = useToast();
-  const [repId, setRepId] = useState<number | null>(null);
-  const [units, setUnits] = useState("");
-  const [productId, setProductId] = useState("");
-  const [products, setProducts] = useState<Array<{ id: string; name: string }>>([]);
-  useEffect(() => { void fetch("/api/admin/samples/map").then(r => r.json()).then(j => setProducts(j.products || [])).catch(() => {}); }, []);
-  const [notes, setNotes] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [overBudgetInfo, setOverBudgetInfo] = useState<{ budget: number; used: number; requested: number } | null>(null);
-  const [overrideReason, setOverrideReason] = useState("");
-
-  const rep = reps.find(r => r.id === repId);
-  const qty = Number(units) || 0;
-  const pid = productId ? Number(productId) : rep?.product_id ?? null;
-  const bud = budgets.find(b => b.product_id === pid);
-  const afterUsage = (bud?.sample_used ?? 0) + qty;
-  const isOver = bud ? afterUsage > bud.sample_budget : false;
-  const cost = qty * (bud?.unit_cost ?? 0);
-
-  async function submit(reason?: string) {
-    if (!repId || qty <= 0) { toast("يُرجى اختيار المندوب وتحديد الكمية.", "error"); return; }
-    setSaving(true);
-    const r = await fetch("/api/admin/samples", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ rep_id: repId, units: qty, product_id: productId || undefined, notes, override_reason: reason }),
-    });
-    const j = await r.json().catch(() => null);
-    setSaving(false);
-    if (!r.ok && j?.over_budget) { setOverBudgetInfo({ budget: j.budget, used: j.used, requested: j.requested }); return; }
-    if (!r.ok) { toast(j?.error || "تعذر الحفظ.", "error"); return; }
-    onSave();
-  }
-
-  return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={onClose}>
-    <div className="w-full max-w-md rounded-2xl bg-[var(--card)] p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
-      <h3 className="mb-4 font-extrabold text-[var(--navy)]">تسليم عينات لمندوب</h3>
-      <div className="space-y-3">
-        <div><label className="mb-1 block text-xs font-bold text-[var(--muted)]">المندوب</label>
-          <select value={repId ?? ""} onChange={e => setRepId(Number(e.target.value) || null)} className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
-            <option value="">اختر المندوب</option>
-            {reps.map(r => <option key={r.id} value={r.id}>{r.name} — {r.product_name || "بدون صنف"}</option>)}
-          </select>
-        </div>
-        <div><label className="mb-1 block text-xs font-bold text-[var(--muted)]">الصنف</label>
-          <select value={productId} onChange={e => setProductId(e.target.value)} className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
-            <option value="">صنف المندوب{rep?.product_name ? ` (${rep.product_name})` : ""}</option>
-            {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </div>
-        {bud && <div className={`rounded-xl p-3 text-xs ${isOver ? "bg-red-50 ring-1 ring-red-200" : "bg-[var(--sky-light)]"}`}>
-          <p className="font-bold">ميزانية {bud.product_name} لهذا الشهر</p>
-          <div className="mt-1 flex justify-between gap-2">
-            <span>الميزانية: <b>{num(bud.sample_budget)}</b> وحدة</span>
-            <span>المستخدم: <b>{num(bud.sample_used)}</b></span>
-            <span>بعد التسليم: <b className={isOver ? "text-red-700" : ""}>{num(afterUsage)}</b></span>
-          </div>
-          <BudgetBar pct={bud.sample_budget > 0 ? afterUsage / bud.sample_budget * 100 : 0} />
-        </div>}
-        <div><label className="mb-1 block text-xs font-bold text-[var(--muted)]">عدد الوحدات</label>
-          <input type="number" value={units} onChange={e => setUnits(e.target.value)} className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm" min="0.1" step="1" placeholder="0" />
-        </div>
-        {qty > 0 && bud && <p className="text-xs text-[var(--muted)]">التكلفة التقديرية: <b>{sar(cost)}</b> ({num(qty)} × {sar(bud.unit_cost)})</p>}
-        <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="ملاحظات (اختياري)" className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm" rows={2} />
-      </div>
-      <div className="mt-4 flex justify-end gap-2">
-        <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-xs font-bold text-[var(--muted)]">إلغاء</button>
-        <button type="button" disabled={saving || !repId || qty <= 0} onClick={() => void submit()} className="rounded-xl bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? "جارٍ الحفظ…" : "اعتماد التسليم"}</button>
-      </div>
-    </div>
-    {overBudgetInfo && <OverBudgetModal
-      title="تجاوز ميزانية العينات للصنف"
-      lines={[
-        `ميزانية الشهر: ${num(overBudgetInfo.budget)} وحدة`,
-        `المستخدم حتى الآن: ${num(overBudgetInfo.used)} وحدة`,
-        `المطلوب صرفه: ${num(overBudgetInfo.requested)} وحدة`,
-        `الزيادة: ${num(overBudgetInfo.requested - (overBudgetInfo.budget - overBudgetInfo.used))} وحدة`,
-      ]}
-      reason={overrideReason} onReasonChange={setOverrideReason} onCancel={() => setOverBudgetInfo(null)}
-      onConfirm={() => { if (!overrideReason.trim()) { toast("يُرجى كتابة سبب التجاوز.", "error"); return; } setOverBudgetInfo(null); void submit(overrideReason); }} />}
-  </div>;
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   Promo panel — budget in SAR
-   ═══════════════════════════════════════════════════════════════ */
 function PromoPanel() {
   const toast = useToast();
   const [month, setMonth] = useState(curMonth);
@@ -454,7 +364,6 @@ function PromoForm({ reps, budgets, onClose, onSave }: { reps: RepSummary[]; bud
 function RepsPanel() {
   const toast = useToast();
   const [reps, setReps] = useState<RepRow[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<RepRow | null>(null);
   const [adding, setAdding] = useState(false);
@@ -462,7 +371,7 @@ function RepsPanel() {
   const load = useCallback(async () => {
     setLoading(true);
     const j = await fetch("/api/admin/reps").then(r => r.json()).catch(() => null);
-    if (j?.reps) { setReps(j.reps); setProducts(j.products || []); }
+    if (j?.reps) setReps(j.reps);
     setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -478,30 +387,26 @@ function RepsPanel() {
         </tr></thead>
         <tbody>{reps.map(r => <tr key={r.id} className="border-b border-[var(--border)] last:border-0">
           <td className="py-2.5 font-bold">{r.name}</td>
-          <td className="py-2.5 text-xs text-[var(--muted)]">{r.product_name || <span className="text-amber-600">لم يتم الربط</span>}</td>
+          <td className="py-2.5 text-xs text-[var(--muted)]">{r.product_name || <span className="text-amber-600">لا يملك صنفًا في «الميدان»</span>}</td>
           <td className="py-2.5"><span className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${r.active ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{r.active ? "فعّال" : "معطّل"}</span></td>
           <td className="py-2.5"><button type="button" onClick={() => setEditing(r)} className="text-xs font-bold text-[var(--navy)] hover:underline">تعديل</button></td>
         </tr>)}</tbody>
       </table></div>}
     {reps.length === 0 && !loading && <p className="py-6 text-center text-sm text-[var(--muted)]">لا يوجد مندوبون. اضغط «إضافة مندوب» للبدء.</p>}
-    {(adding || editing) && <RepForm rep={editing} products={products} onClose={() => { setAdding(false); setEditing(null); }} onSave={async () => { setAdding(false); setEditing(null); await load(); toast("تم الحفظ", "success"); }} />}
+    {(adding || editing) && <RepForm rep={editing} onClose={() => { setAdding(false); setEditing(null); }} onSave={async () => { setAdding(false); setEditing(null); await load(); toast("تم الحفظ", "success"); }} />}
   </Card>;
 }
 
-function RepForm({ rep, products, onClose, onSave }: { rep: RepRow | null; products: Product[]; onClose: () => void; onSave: () => void }) {
+function RepForm({ rep, onClose, onSave }: { rep: RepRow | null; onClose: () => void; onSave: () => void }) {
   const toast = useToast();
   const [name, setName] = useState(rep?.name || "");
   const [active, setActive] = useState(rep?.active ?? true);
-  const [productId, setProductId] = useState<number | "">(rep?.product_id ?? "");
   const [saving, setSaving] = useState(false);
 
   async function save() {
     if (!name.trim()) { toast("اسم المندوب مطلوب", "error"); return; }
     setSaving(true);
-    const body = {
-      name: name.trim(), active,
-      product_id: productId || null,
-    };
+    const body = { name: name.trim(), active };
     const url = rep ? `/api/admin/reps/${rep.id}` : "/api/admin/reps";
     const r = await fetch(url, { method: rep ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     setSaving(false);
@@ -521,11 +426,9 @@ function RepForm({ rep, products, onClose, onSave }: { rep: RepRow | null; produ
       <div className="space-y-3">
         <div><label className="mb-1 block text-xs font-bold text-[var(--muted)]">اسم المندوب</label>
           <input value={name} onChange={e => setName(e.target.value)} className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm" placeholder="مثلاً: أحمد" /></div>
-        <div><label className="mb-1 block text-xs font-bold text-[var(--muted)]">الصنف (المنتج)</label>
-          <select value={productId} onChange={e => setProductId(Number(e.target.value) || "")} className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
-            <option value="">اختر الصنف</option>
-            {products.map(p => <option key={p.id} value={p.id}>{p.name} — تكلفة: {sar(p.average_cost)}</option>)}
-          </select></div>
+        <div><label className="mb-1 block text-xs font-bold text-[var(--muted)]">الصنف</label>
+          <p className="rounded-xl bg-[var(--bg)] px-3 py-2 text-sm">{rep?.product_name || "—"}</p>
+          <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">يُؤخذ من «الميدان»: المندوب المسؤول عن الصنف هناك.</p></div>
         <p className="text-[11px] leading-5 text-[var(--muted)]">نسب العينات والدعاية تُحدَّد لكل صنف من تبويب «الميزانيات الشهرية»، والنسب العامة من الإعدادات.</p>
         {rep && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} /> فعّال</label>}
       </div>

@@ -1,6 +1,7 @@
 import { query } from "@/lib/db";
+import { finSettings } from "@/lib/fin-settings";
+import { r2 } from "@/lib/fmt";
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 export type CashBalance = {
   /** bank + treasury; null when Daftra has no balance and none was entered by hand */
   total: number | null; bank: number | null; treasury: number | null;
@@ -31,7 +32,7 @@ export async function cashBalance(): Promise<CashBalance> {
     const treasury = r2(list.filter(a => a.code.startsWith("1201")).reduce((s, a) => s + a.balance, 0));
     return { total: r2(bank + treasury), bank, treasury, source: "daftra", as_of: null, accounts: list };
   }
-  const s = (await query<{ cash_balance: number | null; cash_as_of: string | null }>("SELECT cash_balance::float8, cash_as_of::text FROM fin_settings WHERE id=1").catch(() => ({ rows: [] }))).rows[0];
+  const s = await finSettings();
   return s?.cash_balance !== null && s?.cash_balance !== undefined
     ? { total: s.cash_balance, bank: null, treasury: null, source: "manual", as_of: s.cash_as_of, accounts: [] }
     : { total: null, bank: null, treasury: null, source: null, as_of: null, accounts: [] };

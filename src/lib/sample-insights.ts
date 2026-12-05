@@ -1,4 +1,4 @@
-import { addDays, r2, r3 } from "@/lib/fmt";
+import { addDays, prevMonth, r2, r3, whole as k } from "@/lib/fmt";
 /**
  * Samples and promotional spend: per product and month, spend as a share of sales, return on spend
  * (sales in the 90 days after against the 90 days before), rep sample stock, alerts and the tie-out to the books.
@@ -13,14 +13,14 @@ export type Sample = { id: string; date: string; source: "visit" | "outside"; pr
   rep: string; client_id: number | null; clinic: string; doctor: string; purpose: string };
 export type Promo = { id: number; date: string; product_id: number | null; amount: number; rep: string; label: string; place: string;
   attendees: Array<{ name: string; clinic: string; client_id: number | null }> };
-export type Issue = { rep: string; product_id: number; qty: number; date: string };
+/** A rep's product in custody («العهدة» in «الميدان»): handed = issued − returned + adjusted, used = his visit samples, since = the period's first issue. */
+export type Held = { rep: string; product_id: number; handed: number; used: number; balance: number; since: string };
 export type SRep = { name: string; product_id: number | null };
 
 const month = (d: string) => d.slice(0, 7);
 const cost = (s: Sample) => s.qty * s.unit_cost;
 const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((a, r) => a + f(r), 0);
-export const prevMonthOf = (m: string) => { const [y, mo] = m.split("-").map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`; };
-export const lastMonths = (end: string, n: number) => { const out = [end]; while (out.length < n) out.unshift(prevMonthOf(out[0])); return out; };
+export const lastMonths = (end: string, n: number) => { const out = [end]; while (out.length < n) out.unshift(prevMonth(out[0])); return out; };
 
 /* ───────── samples by product and month ───────── */
 export type Cell = { units: number; cost: number; sold: number; pct: number | null };
@@ -161,28 +161,22 @@ function roiSummary(rows: Array<{ status: RoiStatus; cost: number; before: numbe
  * Per rep and product: handed over by the warehouse minus given in visits and outside visits. Movements count from the rep's
  * first recorded handover, so history from before the stock was tracked does not show as a shortage.
  */
-export function repStock(issues: Issue[], samples: Sample[], products: SProduct[]) {
+export function repStock(held: Held[], samples: Sample[], products: SProduct[]) {
   const name = new Map(products.map(p => [p.id, p.name]));
-  const since = new Map<string, string>();
-  for (const i of issues) if (!since.has(i.rep) || i.date < since.get(i.rep)!) since.set(i.rep, i.date);
-  const acc = new Map<string, { rep: string; product_id: number; issued: number; visits: number; outside: number }>();
-  const at = (rep: string, pid: number) => { const k = `${rep}|${pid}`; return acc.get(k) || acc.set(k, { rep, product_id: pid, issued: 0, visits: 0, outside: 0 }).get(k)!; };
-  for (const i of issues) at(i.rep, i.product_id).issued += i.qty;
-  for (const s of samples) {
-    if (!s.rep || s.product_id == null || !since.has(s.rep) || s.date < since.get(s.rep)!) continue;
-    at(s.rep, s.product_id)[s.source === "visit" ? "visits" : "outside"] += s.qty;
-  }
-  return [...acc.values()].map(r => ({ ...r, product: name.get(r.product_id) || `صنف #${r.product_id}`, since: since.get(r.rep)!, issued: r3(r.issued), visits: r3(r.visits), outside: r3(r.outside),
-    balance: r3(r.issued - r.visits - r.outside) })).sort((a, b) => a.rep.localeCompare(b.rep) || a.balance - b.balance);
+  return held.map(h => {
+    // samples given outside visits from the rep's custody are recorded here, not in «الميدان»
+    const outside = samples.filter(s => s.source === "outside" && s.rep === h.rep && s.product_id === h.product_id && s.date >= h.since).reduce((a, s) => a + s.qty, 0);
+    return { rep: h.rep, product_id: h.product_id, product: name.get(h.product_id) || `صنف #${h.product_id}`, since: h.since,
+      issued: r3(h.handed), visits: r3(h.used), outside: r3(outside), balance: r3(h.balance - outside) };
+  }).sort((a, b) => a.rep.localeCompare(b.rep) || a.balance - b.balance);
 }
 
 /* ───────── alerts ───────── */
 export type SAlert = { level: "danger" | "warn" | "info"; title: string; text: string };
 export function alerts(m: string, a: { products: SProduct[]; sales: SaleLine[]; samples: Sample[]; promos: Promo[]; stock: ReturnType<typeof repStock>;
   sample_pct: number; promo_pct: number; unmapped: Array<{ name: string; units: number }> }) {
-  const out: SAlert[] = [], pm = prevMonthOf(m), m3 = new Set([prevMonthOf(pm), pm, m]);
+  const out: SAlert[] = [], pm = prevMonth(m), m3 = new Set([prevMonth(pm), pm, m]);
   const name = new Map(a.products.map(p => [p.id, p.name]));
-  const k = (n: number) => Math.round(n).toLocaleString("en-US");
   // 1) a product's samples above the approved share of last month's units sold
   const units = new Map<number, number>();
   for (const s of a.samples) if (month(s.date) === m && s.product_id != null) units.set(s.product_id, (units.get(s.product_id) || 0) + s.qty);

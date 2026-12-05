@@ -1,4 +1,4 @@
-import { r2 } from "@/lib/fmt";
+import { r2, whole as k } from "@/lib/fmt";
 /**
  * Supplier offsets («مقاصة الموردين»). A supplier invoices one of our customers directly; per item we are owed
  * (customer price − our price) × qty, and the supplier deducts it from what we owe once it has collected.
@@ -118,7 +118,6 @@ export function cleanOrder(b: Record<string, unknown>): { error: string } | Omit
 
 /** A ready WhatsApp message asking the supplier to deduct the open orders. */
 export function offsetMessage(supplier: string, rows: OffsetRow[]) {
-  const k = (n: number) => Math.round(n).toLocaleString("en-US");
   const open = rows.filter(r => r.supplier === supplier && r.open > 0);
   const total = open.reduce((s, r) => s + r.open, 0);
   const lines = open.slice(0, 12).map(r => `• ${r.order_date}${r.ref ? ` (فاتورة ${r.ref})` : ""} — ${r.client}: ${k(r.open)} ر.س${r.status === "collected" ? " (حُصّلت من العميل)" : r.status === "settled" ? " (متبقٍ من مقاصة سابقة)" : ""}`);

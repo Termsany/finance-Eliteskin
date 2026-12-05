@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import { getSetting, setSetting } from "@/lib/settings";
 
 /**
@@ -55,3 +56,6 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   const c = await cookies();
   return (await verifyToken(c.get(COOKIE)?.value)) ? { id: "owner", name: "المالك", role: "admin" } : null;
 }
+
+/** The one answer every owner-only route gives when nobody is signed in. */
+export const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });

@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { finSettings } from "@/lib/fin-settings";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { isLineKey, statements, type LineKey } from "@/lib/ledger";
 
 const DAY = /^20\d\d-\d\d-\d\d$/;
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
-const admin = async () => { const u = await getCurrentUser(); return u && u.role === "admin" ? u : null; };
 
 /** Income statement, balance sheet, cash flow and trial balance for a period — from the Daftra general ledger. */
 export async function GET(req: Request) {
-  if (!(await admin())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const sp = new URL(req.url).searchParams; const from = sp.get("from") || "", to = sp.get("to") || "";
   if (!DAY.test(from) || !DAY.test(to) || from > to) return NextResponse.json({ error: "فترة غير صحيحة" }, { status: 400 });
   try {
@@ -17,12 +16,12 @@ export async function GET(req: Request) {
       query<{ id: string; code: string; name: string }>("SELECT id, code, name FROM daftra_accounts"),
       query<{ date: string; account_id: string; debit: number; credit: number }>("SELECT entry_date::text date, account_id, debit::float8, credit::float8 FROM daftra_journal_entries WHERE entry_date <= $1", [to]),
       query<{ account_id: string; line: string }>("SELECT account_id, line FROM ledger_map"),
-      query<{ fiscal_year_start: number }>("SELECT fiscal_year_start FROM fin_settings WHERE id=1"),
+      finSettings(),
       query<{ finished_at: string | null }>("SELECT finished_at::text FROM daftra_sync WHERE id=1"),
     ]);
     const m: Record<number, LineKey> = {};
     for (const r of map.rows) if (isLineKey(r.line)) m[Number(r.account_id)] = r.line;
-    const fy = Number(s.rows[0]?.fiscal_year_start) || 1;
+    const fy = Number(s?.fiscal_year_start) || 1;
     const out = statements(acc.rows.map(a => ({ id: Number(a.id), code: a.code, name: a.name })),
       lines.rows.map(l => ({ date: l.date, account_id: Number(l.account_id), debit: l.debit, credit: l.credit })), from, to, m, fy);
     return NextResponse.json({ ...out, fiscal_year_start: fy, journal_lines: lines.rowCount, synced_at: sync.rows[0]?.finished_at ?? null });
@@ -34,7 +33,7 @@ export async function GET(req: Request) {
 
 /** Change an account's statement line ({ account_id, line } — line null = back to the default), or the financial year's first month. */
 export async function PUT(req: Request) {
-  const u = await admin(); if (!u) return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const b = await req.json().catch(() => null) as { account_id?: unknown; line?: unknown; fiscal_year_start?: unknown } | null;
   if (!b) return NextResponse.json({ error: "طلب غير صحيح" }, { status: 400 });
   if (b.fiscal_year_start !== undefined) {

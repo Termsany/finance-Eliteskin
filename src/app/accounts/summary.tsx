@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { useRouter } from "next/navigation";
 import type { Open, Tab } from "./AccountsHub";
 import { sar, C, Card, ExcelBtn, MonthChart } from "./kit";
 import { useToast } from "@/components/Toast";
+import { MONTHS_AR as MONTHS } from "@/lib/fmt";
 import type { TodayData } from "@/lib/today-data";
 import type { Action } from "@/lib/today";
 
@@ -15,13 +17,9 @@ export function Tile({ label, value, sub, tone, onClick, hint }: { label: string
     {sub && <div className={`mt-1 text-[12px] font-medium ${tone === "good" ? "text-emerald-700" : tone === "bad" ? "text-red-700" : tone === "warn" ? "text-amber-700" : "text-[var(--muted)]"}`}>{sub}</div>}
   </El>;
 }
-export const Delta = ({ v, inverse = false }: { v: number | null; inverse?: boolean }) => v === null ? null
-  : <span className={(v >= 0) !== inverse ? "text-emerald-700" : "text-red-700"}>{v >= 0 ? "▲" : "▼"} {Math.abs(Math.round(v))}%</span>;
-
 
 const LV: Record<Action["level"], [string, string]> = { danger: ["bg-red-50", "bg-red-600"], warn: ["bg-amber-50", "bg-amber-500"], info: ["bg-[var(--sky-light)]", "bg-[var(--navy)]"] };
 const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const longDate = (d: string) => { const t = new Date(`${d}T12:00:00Z`); return `${DAYS[t.getUTCDay()]} ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]} ${t.getUTCFullYear()}`; };
 
 /**
@@ -40,7 +38,7 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
   useEffect(() => { void load(); }, [load, stamp]);
 
   async function act(id: string | null, mode: "snooze" | "done" | "restore") {
-    const r = await fetch("/api/admin/finance/today", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, mode }) });
+    const r = await sendJson("/api/admin/finance/today", { id, mode });
     const j = await r.json().catch(() => null);
     if (r.ok && j?.money) { setT(j); toast(mode === "snooze" ? "أُجِّل إلى الغد" : mode === "done" ? "أُخفي لأسبوع — يعود إن بقي قائماً" : "أُعيدت كل البنود", "success"); }
     else toast(j?.error || "تعذر الحفظ", "error");
@@ -128,7 +126,7 @@ function Meter({ label, t, field, targets, saved }: { label: string; t: Target; 
     const v = edit === "" ? null : Number(edit);
     if (v !== null && !(v >= 0)) { toast("أدخل رقماً صحيحاً", "error"); return; }
     const body = { monthly_sales_target: field === "sales" ? v : targets.sales, monthly_profit_target: field === "profit" ? v : targets.profit };
-    const r = await fetch("/api/admin/finance/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await sendJson("/api/admin/finance/settings", body);
     const j = await r.json().catch(() => null);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
     setEdit(null); toast("حُفظ الهدف", "success"); await saved();

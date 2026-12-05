@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { collectionPlan, monthEnd, receivedIn, reminderText, type OpenDoc } from "@/lib/collections";
+import { monthEnd, addMonths } from "@/lib/fmt";
+import { collectionPlan, receivedIn, reminderText, type OpenDoc } from "@/lib/collections";
 
 const d = (o: Partial<OpenDoc>): OpenDoc => ({ id: 1, no: "A1", date: "2026-10-01", party: "عميل", unpaid: 1000, due: "2026-10-31", ...o });
 
@@ -30,7 +31,7 @@ describe("collection plan", () => {
   });
 });
 
-import { monthlyPlan, bucketOf, addMonths } from "@/lib/collections";
+import { monthlyPlan, bucketOf } from "@/lib/collections";
 describe("month by month", () => {
   const docs = [
     d({ id: 1, party: "أ", due: "2026-10-31", unpaid: 1000 }),   // overdue

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
 import { analyze, CATS, CAT_KEYS, type Alert, type CatKey, type Filter, type SalesByMonth, type XEntry } from "@/lib/expenses";
@@ -45,7 +46,7 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
 
   const focus = (nf: Filter) => { setF(nf); setAllRows(false); setTimeout(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
   async function put(url: string, body: object, ok: string) {
-    const r = await fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await sendJson(url, body);
     if (!r.ok) { toast((await r.json().catch(() => null))?.error || "تعذر الحفظ", "error"); return; }
     toast(ok, "success"); await load(); reload();
   }

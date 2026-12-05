@@ -1,20 +1,19 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { isCat } from "@/lib/expenses";
 import { loadExpenses, setCategory } from "@/lib/expenses-data";
 
-const admin = async () => { const u = await getCurrentUser(); return u && u.role === "admin" ? u : null; };
 
 /** GET — every Daftra expense since the books start, classified, with net sales by month (the page analyses them). */
 export async function GET() {
-  if (!await admin()) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await getCurrentUser())) return forbidden();
   try { return NextResponse.json(await loadExpenses()); }
   catch (e) { console.error("expenses GET", e); return NextResponse.json({ error: "تعذر تحميل المصروفات" }, { status: 500 }); }
 }
 
 /** PUT { account_id, category | null } — the heading an account is shown under (in this app only, not in Daftra). */
 export async function PUT(req: Request) {
-  if (!await admin()) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as { account_id?: unknown; category?: unknown } | null;
   const id = Number(b?.account_id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "حساب غير صحيح" }, { status: 400 });

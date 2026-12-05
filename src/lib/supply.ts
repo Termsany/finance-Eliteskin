@@ -11,6 +11,7 @@
  * Old products (no movement since the products start date) are never reordered: they are sold until their stock runs out.
  */
 import type { ProductPrefs } from "@/lib/pricing";
+import { daysBetween as days, r1, r2 } from "@/lib/fmt";
 
 export type SupplyCfg = {
   cover: number;                              // months of stock to hold after the order arrives
@@ -33,9 +34,6 @@ export type OrderLine = {
   need: number; qty: number; pack: number; unit: number | null; total: number; why: string;
 };
 
-const DAY = 864e5;
-const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
-const r1 = (n: number) => Math.round(n * 10) / 10, r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** A/B/C by gross profit since the products start: A = the products making the first 80%, B the next 15%, C the rest. */
 export function classify(rows: Array<{ key: string; gross_since: number }>): Record<string, Cls> {

@@ -1,5 +1,6 @@
 "use client";
 import React, { useCallback, useEffect, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { Card, Kpi, MonthChart, sar, num, pct, mLabel, C, Pill } from "./kit";
@@ -374,7 +375,7 @@ export function MapPanel({ onChange }: { onChange: () => void }) {
   }, []);
   useEffect(() => { void load(); }, [load]);
   async function save(crm: string, pid: string) {
-    const r = await fetch("/api/admin/samples/map", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ crm_product_id: crm, product_id: Number(pid) || null }) });
+    const r = await sendJson("/api/admin/samples/map", { crm_product_id: crm, product_id: Number(pid) || null });
     if (!r.ok) { toast("تعذر الحفظ.", "error"); return; }
     toast(pid ? "تم ربط الصنف." : "أُعيد الصنف إلى الربط التلقائي، وسيُطبَّق عند التحديث القادم.", "success"); await load(); onChange();
   }

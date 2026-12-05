@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { Logo } from "@/components/Logo";
 
 /** Same look as «الميدان»'s sign-in: soft light background, the full logo, one card. */
@@ -7,7 +8,7 @@ export default function Login() {
   const [pw, setPw] = useState(""); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null);
-    const r = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) }).catch(() => null);
+    const r = await sendJson("/api/auth/login", { password: pw }, "POST").catch(() => null);
     const j = await r?.json().catch(() => null);
     setBusy(false);
     // a full load so the server pages see the new session cookie

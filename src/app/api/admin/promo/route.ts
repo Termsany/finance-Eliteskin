@@ -1,17 +1,16 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { type PromoType } from "@/lib/samples";
 import { productBudget } from "@/lib/budgets";
 import { riyadhToday } from "@/lib/riyadh-day";
 
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 const TYPES: PromoType[] = ["pms", "lunch", "rtd", "other"];
 /** A doctor picked from «الميدان»: client_id is the Daftra customer of their clinic, used to measure the return. */
 type Attendee = { id: string; name: string; clinic: string; client_id: number | null };
 
 export async function GET(req: Request) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const url = new URL(req.url);
   const month = url.searchParams.get("month") || riyadhToday().slice(0, 7);
   const repId = url.searchParams.get("rep_id");
@@ -26,7 +25,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const b = await req.json().catch(() => null) as { rep_id?: number; expense_date?: string; promo_type?: string; other_desc?: string; amount?: number; place?: string; doctors?: string[]; attendees?: number; product_id?: number | null; attendee_list?: Attendee[]; notes?: string; override_reason?: string } | null;
   if (!b?.rep_id || !b.expense_date || !b.promo_type || !b.amount || b.amount <= 0) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
   if (!TYPES.includes(b.promo_type as PromoType)) return NextResponse.json({ error: "نوع غير صحيح" }, { status: 400 });

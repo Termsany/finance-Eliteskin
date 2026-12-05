@@ -1,8 +1,10 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
-import { addMonths, bucketOf, reminderText, type Age, type Bucket, type PartyLine, type Row } from "@/lib/collections";
+import { addMonths } from "@/lib/fmt";
+import { bucketOf, reminderText, type Age, type Bucket, type PartyLine, type Row } from "@/lib/collections";
 import { concentration, prioritize, type Habit } from "@/lib/receivables";
 import { netSuppliers, orderKey, supplierAlerts, type SupAlert } from "@/lib/supplier-net";
 import type { OffsetOrder, OffsetRow } from "@/lib/offsets";
@@ -324,7 +326,7 @@ function LinkNames({ off, reload, toast }: { off: NonNullable<ReturnType<typeof 
   async function link(name: string) {
     const c = off.supplier_choices.find(x => label(x) === pick[name]);
     if (!c) { toast("اختر المورد من القائمة", "error"); return; }
-    const r = await fetch("/api/admin/finance/offsets/link", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ supplier: name, supplier_id: c.id }) });
+    const r = await sendJson("/api/admin/finance/offsets/link", { supplier: name, supplier_id: c.id });
     const j = await r.json().catch(() => null);
     if (!r.ok) { toast(j?.error || "تعذر الربط", "error"); return; }
     toast(`رُبط «${name}» بـ«${c.name}»`, "success"); await reload();

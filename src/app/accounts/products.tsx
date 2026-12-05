@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import Link from "next/link";
 import { useToast } from "@/components/Toast";
 import type { AccData, Tab } from "./AccountsHub";
@@ -24,7 +25,7 @@ const CLS: Record<Cls, string> = { A: "bg-emerald-600 text-white", B: "bg-sky-60
 const ClsBadge = ({ c }: { c: Cls | null | undefined }) => c ? <span title={c === "A" ? "من الأصناف التي تصنع 80% من ربحك" : c === "B" ? "تصنع 15% من الربح" : "مساهمة صغيرة في الربح"} className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10.5px] font-extrabold ${CLS[c]}`}>{c}</span> : null;
 const needsPrice = (p: P) => !p.legacy && ["loss", "below_breakeven", "thin"].includes(p.status);
 const listLow = (p: P) => !p.legacy && p.list_price > 0 && p.list_suggested !== null && p.list_price < p.list_suggested * 0.99;
-const put = (body: unknown) => fetch("/api/admin/finance/supply", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+const put = (body: unknown) => sendJson("/api/admin/finance/supply", body)
   .then(async r => r.ok ? null : ((await r.json().catch(() => null))?.error || "تعذر الحفظ"));
 
 /** «المنتجات والأسعار»: what to order this month, how to price a product, and every product's price, movement and stock. */
@@ -218,7 +219,7 @@ function PriceOne({ d, rows, share, gm, nm, setGm, setNm, pick, setPick, prefs, 
   const saved = p ? prefs[p.key] || {} : {};
   const changedPrefs = !!p && (extra !== (saved.extra || 0) || comm !== (saved.comm || 0) || disc !== (saved.disc ?? 10) || pack !== (saved.pack || 1));
   const changedT = gm !== d.settings.target_gross_margin || nm !== d.settings.target_net_margin;
-  async function saveT() { const r = await fetch("/api/admin/finance/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ target_gross_margin: gm, target_net_margin: nm }) }); if (!r.ok) toast("تعذر الحفظ", "error"); else { toast("حُفظ الهامشان المستهدفان", "success"); onSaved(); } }
+  async function saveT() { const r = await sendJson("/api/admin/finance/settings", { target_gross_margin: gm, target_net_margin: nm }); if (!r.ok) toast("تعذر الحفظ", "error"); else { toast("حُفظ الهامشان المستهدفان", "success"); onSaved(); } }
   async function saveP() { const e = await put({ prefs: { [p!.key]: { extra, comm, disc, pack } } }); if (e) toast(e, "error"); else { toast("حُفظت إعدادات الصنف", "success"); onSaved(); } }
   const steps = L ? [
     { k: "التكلفة الواصلة", v: L.landed, c: "bg-slate-100 text-slate-700", h: "سعر الشراء + الشحن والجمارك." },

@@ -2,16 +2,15 @@ import { query } from "@/lib/db";
 import { getSetting, setSetting } from "@/lib/settings";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 import { basisRange, loadCashBasis } from "@/lib/cash-basis";
-import { addMonths, monthLabel, savedRun, vatDue } from "@/lib/forecast";
+import { savedRun, vatDue } from "@/lib/forecast";
 import { collectionPlan, receivedIn } from "@/lib/collections";
 import { computeBudget } from "@/lib/budget";
 import { loadDeals } from "@/lib/deals-data";
 import { loadSupply } from "@/lib/supply-data";
 import { loadInsights } from "@/lib/samples-data";
-import { addDays } from "@/lib/fmt";
+import { addDays, addMonths, monthLabel, r2 } from "@/lib/fmt";
 import { briefingText, buildActions, cashVerdict, collectionMeter, health, hideAction, visibleActions, type Hidden, type Level } from "@/lib/today";
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 
 async function readHidden(): Promise<Hidden> {
   try { const j = JSON.parse((await getSetting("today_hidden")) || "{}"); return j && typeof j === "object" ? j as Hidden : {}; } catch { return {}; }

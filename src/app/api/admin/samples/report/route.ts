@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
 export async function GET(req: Request) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const url = new URL(req.url);
   const from = url.searchParams.get("from") || "";
   const to = url.searchParams.get("to") || "";
@@ -22,7 +21,7 @@ export async function GET(req: Request) {
   )).rows;
 
   const samples = (await query<{ rep_id: number; month: string; total_units: string; total_cost: string; over_budget: boolean }>(
-    `SELECT rep_id, month, total_units::text, total_cost::text, over_budget FROM sample_records WHERE month >= $1 AND month <= $2`, [from, to]
+    `SELECT rep_id, month, units::text total_units, cost::text total_cost, over_budget FROM sample_handovers WHERE rep_id IS NOT NULL AND month >= $1 AND month <= $2`, [from, to]
   )).rows;
 
   const promos = (await query<{ rep_id: number; month: string; amount: string; over_budget: boolean }>(

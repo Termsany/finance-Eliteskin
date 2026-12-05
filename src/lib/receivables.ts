@@ -1,4 +1,4 @@
-import { r2 } from "@/lib/fmt";
+import { r2, whole as k } from "@/lib/fmt";
 import type { Age, PartyLine } from "@/lib/collections";
 
 /**
@@ -11,7 +11,6 @@ export type Priority = { key: string; party: string; party_id: number | null; sc
 const WEIGHT: Record<keyof Age, number> = { d30: 1, d60: 1.6, d90: 2.3, over: 3 };
 const DAY = 864e5;
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
-const k = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** Days the oldest open invoice has run past the customer's usual invoice-to-payment time (null when unknown or within it). */
 export function beyondHabit(p: Pick<PartyLine, "rows">, habit: Habit | undefined, today: string) {

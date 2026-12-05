@@ -3,6 +3,7 @@
  * what recurs every month, and what deserves a look. Pure — the page runs it in the browser on every filter.
  */
 import type { Treatment } from "@/lib/finance";
+import { addMonths, daysBetween as days, monthEnd as last, monthLabel as mName, r2, whole as k } from "@/lib/fmt";
 
 export type CatKey = "salaries" | "rent" | "marketing" | "samples" | "travel" | "shipping" | "fees" | "other";
 export const CATS: Record<CatKey, { label: string; color: string; icon: string }> = {
@@ -41,23 +42,16 @@ export type Filter = { cat?: CatKey; vendor?: string; account?: number | null; i
 export type Alert = { kind: "spike" | "duplicate" | "new" | "missing" | "review"; level: "danger" | "warn" | "info"; title: string; text: string; filter?: Filter; amount: number };
 export type Recurring = { account_id: number | null; account: string; cat: CatKey; monthly: number; day: number; months: number };
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const month = (d: string) => d.slice(0, 7);
-const k = (n: number) => Math.round(n).toLocaleString("en-US");
 const DAY = 864e5;
-const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
 const median = (xs: number[]) => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-export function shiftMonth(m: string, n: number) { let [y, mo] = m.split("-").map(Number); mo += n; while (mo < 1) { mo += 12; y--; } while (mo > 12) { mo -= 12; y++; } return `${y}-${String(mo).padStart(2, "0")}`; }
-export function monthsOf(from: string, to: string) { const out: string[] = []; for (let m = month(from); m <= month(to) && out.length < 240; m = shiftMonth(m, 1)) out.push(m); return out; }
-const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-const mName = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+export function monthsOf(from: string, to: string) { const out: string[] = []; for (let m = month(from); m <= month(to) && out.length < 240; m = addMonths(m, 1)) out.push(m); return out; }
 const acctKey = (e: Pick<XEntry, "account_id">) => String(e.account_id ?? "none");
 
 /** The period of the same length right before [from, to]. */
 export function previousRange(from: string, to: string): [string, string] {
   // whole calendar months compare with the same number of whole months before
-  const last = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
-  if (from.endsWith("-01") && to === last(month(to))) { const n = monthsOf(from, to).length, s = shiftMonth(month(from), -n); return [`${s}-01`, last(shiftMonth(month(from), -1))]; }
+  if (from.endsWith("-01") && to === last(month(to))) { const n = monthsOf(from, to).length, s = addMonths(month(from), -n); return [`${s}-01`, last(addMonths(month(from), -1))]; }
   const len = days(from, to) + 1, end = new Date(Date.parse(`${from}T00:00:00Z`) - DAY), start = new Date(end.getTime() - (len - 1) * DAY);
   return [start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)];
 }
@@ -68,7 +62,7 @@ export function previousRange(from: string, to: string): [string, string] {
  */
 export function recurring(entries: XEntry[], today: string): { list: Recurring[]; floor: number; months: string[]; avg: number } {
   const cur = month(today), first = entries.reduce((m, e) => e.date < m ? e.date : m, today);
-  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(cur, i - 6)).filter(m => m >= month(first));
+  const months = Array.from({ length: 6 }, (_, i) => addMonths(cur, i - 6)).filter(m => m >= month(first));
   if (months.length < 3) return { list: [], floor: 0, months, avg: 0 };
   const set = new Set(months), need = Math.max(3, Math.ceil(months.length * 0.75));
   const by = new Map<string, { e: XEntry; per: Map<string, number>; days: number[] }>();
@@ -109,7 +103,7 @@ export function analyze(all: XEntry[], from: string, to: string, today: string, 
   }).filter(c => c.amount > 0 || c.prev > 0).sort((a, b) => b.amount - a.amount);
 
   // 12 months ending with the period, so a one-month view still shows its context
-  const trendMonths = Array.from({ length: 12 }, (_, i) => shiftMonth(month(to), i - 11)).filter(m => all.some(e => month(e.date) <= m));   // from the first month with an expense
+  const trendMonths = Array.from({ length: 12 }, (_, i) => addMonths(month(to), i - 11)).filter(m => all.some(e => month(e.date) <= m));   // from the first month with an expense
   const trend = trendMonths.map(m => {
     const xs = all.filter(e => e.treatment === "opex" && month(e.date) === m && match(e, { ...f, ids: undefined }));
     const row: Record<string, number | string | boolean> = { m, total: sum(xs), sales: r2(sales[m] || 0), in: months.includes(m) };
@@ -139,7 +133,7 @@ export function alerts(all: XEntry[], range: XEntry[], from: string, to: string,
   const firstM = all.reduce((m, e) => month(e.date) < m ? month(e.date) : m, focus);
 
   // 1) a heading well above its last three months
-  const prior = [1, 2, 3].map(i => shiftMonth(focus, -i)).filter(m => m >= firstM);
+  const prior = [1, 2, 3].map(i => addMonths(focus, -i)).filter(m => m >= firstM);
   if (prior.length >= 2) for (const cat of CAT_KEYS) {
     const inM = (m: string) => all.filter(e => e.treatment === "opex" && e.cat === cat && month(e.date) === m).reduce((s, e) => s + e.amount, 0);
     const now = inM(focus), avg = prior.reduce((s, m) => s + inM(m), 0) / prior.length;

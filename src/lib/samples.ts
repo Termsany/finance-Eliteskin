@@ -12,25 +12,6 @@ export const PROMO_LABELS: Record<PromoType, string> = { pms: "PMS", lunch: "د�
 
 /* ───────────── Helpers ───────────── */
 
-/** Units sold for a product in a given month, net of refunds. */
-export async function productUnitsSold(productId: number, month: string): Promise<{ units: number; sales: number }> {
-  const r = await query<{ units: string; sales: string }>(`
-    SELECT COALESCE(SUM(
-      it.quantity * CASE WHEN i.payment_status = 3 OR (i.total > 0 AND i.refund >= i.total) THEN 0
-                        WHEN i.total > 0 THEN GREATEST(0, 1 - i.refund / i.total) ELSE 1 END
-    ), 0) AS units,
-    COALESCE(SUM(
-      it.net * CASE WHEN i.payment_status = 3 OR (i.total > 0 AND i.refund >= i.total) THEN 0
-                    WHEN i.total > 0 THEN GREATEST(0, 1 - i.refund / i.total) ELSE 1 END
-    ), 0) AS sales
-    FROM daftra_invoice_items it
-    JOIN daftra_invoices i ON i.id = it.invoice_id
-    WHERE it.product_id = $1
-      AND to_char(i.invoice_date, 'YYYY-MM') = $2
-  `, [productId, month]);
-  return { units: Number(r.rows[0]?.units || 0), sales: r2(Number(r.rows[0]?.sales || 0)) };
-}
-
 /**
  * A rep's budget for a month: the monthly budget of the product assigned to the rep (see lib/budgets — computed per
  * product from the previous month's sales, editable by the owner). A rep without a product has no budget.
@@ -46,13 +27,12 @@ export async function ensureBudget(repId: number, month: string): Promise<RepBud
 /** Summary for a rep in a month: budget, used, remaining. */
 export async function repMonthSummary(repId: number, month: string) {
   const budget = await ensureBudget(repId, month);
-  const samplesUsed = (await query<{ total: string }>("SELECT COALESCE(SUM(total_units), 0) as total FROM sample_records WHERE rep_id=$1 AND month=$2", [repId, month])).rows[0];
-  const samplesCost = (await query<{ total: string }>("SELECT COALESCE(SUM(total_cost), 0) as total FROM sample_records WHERE rep_id=$1 AND month=$2", [repId, month])).rows[0];
+  const s = (await query<{ units: string; cost: string }>("SELECT COALESCE(SUM(units), 0) units, COALESCE(SUM(cost), 0) cost FROM sample_handovers WHERE rep_id=$1 AND month=$2", [repId, month])).rows[0];
   const promoUsed = (await query<{ total: string }>("SELECT COALESCE(SUM(amount), 0) as total FROM promo_expenses WHERE rep_id=$1 AND month=$2", [repId, month])).rows[0];
 
   return {
     budget,
-    samples: { budget_units: budget.sample_budget, used_units: Number(samplesUsed?.total || 0), used_cost: r2(Number(samplesCost?.total || 0)) },
+    samples: { budget_units: budget.sample_budget, used_units: Number(s?.units || 0), used_cost: r2(Number(s?.cost || 0)) },
     promo: { budget_amount: budget.promo_budget, used_amount: r2(Number(promoUsed?.total || 0)) },
   };
 }

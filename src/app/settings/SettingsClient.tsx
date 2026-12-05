@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { sendJson } from "@/lib/send-json";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -32,7 +33,7 @@ function Daftra() {
   useEffect(() => { void load(); }, [load]);
   async function send(test: boolean) {
     setBusy(test ? "test" : "save");
-    const r = await fetch("/api/admin/daftra/connection", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ subdomain: sub, domain, api_key: key, test_only: test }) });
+    const r = await sendJson("/api/admin/daftra/connection", { subdomain: sub, domain, api_key: key, test_only: test });
     const j = await r.json().catch(() => null); setBusy(null);
     if (!r.ok) { toast(j?.error || "تعذر الاتصال", "error"); return; }
     if (test) toast("الاتصال بدفترة يعمل ✓", "success"); else { toast("تم الحفظ — بدأت المزامنة، وستظهر الأرقام خلال دقيقة", "success"); setKey(""); void load(); }
@@ -58,7 +59,7 @@ function Books() {
   const [sp, setSp] = useState("3"); const [pp, setPp] = useState("5");
   useEffect(() => { fetch("/api/admin/finance/settings", { cache: "no-store" }).then(r => r.json()).then(j => { setV(j.books_start || ""); if (j.target_gross_margin) setGm(j.target_gross_margin); if (j.target_net_margin !== undefined) setNm(j.target_net_margin); setSt(j.monthly_sales_target != null ? String(j.monthly_sales_target) : ""); setPt(j.monthly_profit_target != null ? String(j.monthly_profit_target) : ""); if (j.sample_pct != null) setSp(String(j.sample_pct)); if (j.promo_pct != null) setPp(String(j.promo_pct)); }).catch(() => {}); }, []);
   async function put(body: object, ok: string) {
-    const r = await fetch("/api/admin/finance/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await sendJson("/api/admin/finance/settings", body);
     const j = await r.json().catch(() => null); if (r.ok) toast(ok, "success"); else toast(j?.error || "تعذر الحفظ", "error");
   }
   return <div className={box}>
@@ -104,7 +105,7 @@ function Company() {
   useEffect(() => { fetch("/api/admin/finance/company", { cache: "no-store" }).then(r => r.json()).then(j => setV(j || {})).catch(() => {}); }, []);
   async function save() {
     setBusy(true);
-    const r = await fetch("/api/admin/finance/company", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(v) });
+    const r = await sendJson("/api/admin/finance/company", v);
     const j = await r.json().catch(() => null); setBusy(false);
     if (r.ok) toast("تم حفظ بيانات الشركة.", "success"); else toast(j?.error || "تعذر الحفظ", "error");
   }
@@ -126,7 +127,7 @@ function Briefing() {
   useEffect(() => {
     fetch("/api/admin/briefing?config=1", { cache: "no-store" }).then(r => r.json()).then(j => { setWebhook(j.webhook || ""); setHour(j.hour ?? 8); setLast(j.last_sent || null); setLogin(j.last_login || null); }).catch(() => {});
   }, []);
-  async function save() { setBusy("save"); const r = await fetch("/api/admin/briefing", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ webhook, hour }) }); const j = await r.json().catch(() => null); setBusy(null); if (r.ok) toast("تم الحفظ", "success"); else toast(j?.error || "تعذر الحفظ", "error"); }
+  async function save() { setBusy("save"); const r = await sendJson("/api/admin/briefing", { webhook, hour }); const j = await r.json().catch(() => null); setBusy(null); if (r.ok) toast("تم الحفظ", "success"); else toast(j?.error || "تعذر الحفظ", "error"); }
   async function test() { setBusy("test"); const r = await fetch("/api/admin/briefing", { method: "POST" }); const j = await r.json().catch(() => null); setBusy(null); if (r.ok) toast("تم الإرسال — راجع القناة التي ربطتها", "success"); else toast(j?.error || "تعذر الإرسال", "error"); }
   return <div className={`${box} lg:col-span-2`}>
     <div className="text-sm font-extrabold">التقرير الصباحي</div>
@@ -163,7 +164,7 @@ function Password() {
     if (nw !== again) return setMsg({ ok: false, text: "تأكيد كلمة المرور غير مطابق" });
     if (nw === cur) return setMsg({ ok: false, text: "يجب أن تختلف كلمة المرور الجديدة عن الحالية" });
     setBusy(true);
-    const r = await fetch("/api/account/password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ currentPassword: cur, newPassword: nw }) }).catch(() => null);
+    const r = await sendJson("/api/account/password", { currentPassword: cur, newPassword: nw }, "POST").catch(() => null);
     const j = await r?.json().catch(() => null); setBusy(false);
     if (!r?.ok) return setMsg({ ok: false, text: j?.error || "تعذر تغيير كلمة المرور" });
     setMsg({ ok: true, text: "تم تغيير كلمة المرور. ستطلب الأجهزة الأخرى المسجَّل دخولها كلمة المرور الجديدة." }); setCur(""); setNw(""); setAgain("");

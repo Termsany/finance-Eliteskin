@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { setSetting } from "@/lib/settings";
 import { loadCashBasis, readSaved } from "@/lib/cash-basis";
 import type { Injection, Saved } from "@/lib/forecast";
 
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 const isM = (m: unknown): m is string => typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 const money = (v: unknown, max = 1e10) => { const n = Number(String(v ?? "").replace(/,/g, "")); return v !== "" && v !== null && v !== undefined && Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n) : null; };
@@ -13,7 +12,7 @@ const blank = (v: unknown) => v === null || v === undefined || v === "";
 
 /** Everything the cash forecast runs on (Daftra + the owner's saved forecast); the page runs the forecast itself so it reacts instantly. */
 export async function GET() {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   try { return NextResponse.json(await loadCashBasis()); }
   catch (e) { console.error("forecast GET", e); return NextResponse.json({ error: "تعذر تحميل بيانات السيولة" }, { status: 500 }); }
 }
@@ -24,7 +23,7 @@ export async function GET() {
  *  cash_balance (when Daftra sends no bank balance), collect_pct, vat_filing.
  */
 export async function PUT(req: Request) {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   if (!b) return bad("بيانات غير صحيحة");
 

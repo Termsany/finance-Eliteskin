@@ -1,9 +1,11 @@
+import type { PoolClient } from "pg";
 import { pool, query } from "@/lib/db";
+import { finSettings } from "@/lib/fin-settings";
 import { getSetting, setSetting } from "@/lib/settings";
 import { riyadhToday } from "@/lib/riyadh-day";
-import { addDays } from "@/lib/fmt";
+import { addDays, nextMonth } from "@/lib/fmt";
 import { alerts, lastMonths, margins, productMonths, promoRoi, ratioBreakdown, ratios, reconcile, repStock, sampleRoi,
-  type Issue, type Promo, type Sample, type SaleLine, type SProduct, type SRep } from "@/lib/sample-insights";
+  type Held, type Promo, type Sample, type SaleLine, type SProduct, type SRep } from "@/lib/sample-insights";
 import { PROMO_LABELS, type PromoType } from "@/lib/samples";
 
 const MONTH = /^20\d\d-(0[1-9]|1[0-2])$/;
@@ -13,6 +15,10 @@ export const OUTSIDE_PURPOSES: Record<string, string> = { conference: "مؤتم�
 type CrmRow = { id: string; date: string; rep_name: string; product_id: string; product_name: string; doctor_id: string; doctor_name: string;
   clinic_id: string | null; clinic_name: string; client_id: number | null; quantity: number; purpose: string | null };
 type CrmProduct = { id: string; name: string; items: string[] };
+/** A rep's product in «العهدة» this period (since the last settle): what is in his hands now, and since which day. */
+export type CrmHeld = { rep_name: string; product_id: string; product_name: string; issued: number; returned: number; adjusted: number; used: number; balance: number; since: string | null };
+type CrmCustody = { balances: CrmHeld[]; moves: Array<{ id: string; date: string; rep_name: string; product_id: string; product_name: string; direction: "issue" | "return"; qty: number }>;
+  owners: Array<{ product_id: string; product_name: string; rep_name: string }> };
 export const crmConfigured = () => !!(process.env.CRM_BASE_URL && process.env.SHARED_API_KEY);
 export async function crmGet<T>(path: string): Promise<T> {
   const r = await fetch(`${process.env.CRM_BASE_URL}${path}`, { headers: { "x-api-key": process.env.SHARED_API_KEY! }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
@@ -32,6 +38,8 @@ export async function syncFieldSamples(force = false): Promise<{ ok: boolean; at
   let data: { rows: CrmRow[]; products: CrmProduct[] };
   try { data = await crmGet(`/api/shared/field-samples?from=${from}&to=${today}`); }
   catch (e) { return { ok: false, at: last, error: e instanceof Error ? e.message : "تعذر الاتصال بـ«الميدان»" }; }
+  // the reps' custody (handovers, balances, product owners); kept as last copied if «الميدان» can't answer
+  const custody = await crmGet<CrmCustody>(`/api/shared/custody?from=${from}`).catch(() => null);
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
@@ -56,12 +64,50 @@ export async function syncFieldSamples(force = false): Promise<{ ok: boolean; at
         ON CONFLICT (crm_product_id) DO UPDATE SET crm_name=$2, items=$3, product_id = CASE WHEN sample_product_map.manual THEN sample_product_map.product_id ELSE $4 END, updated_at=now()`,
         [p.id, p.name, items, auto]);
     }
+    if (custody) await saveCustody(c, custody, from);
     await c.query("COMMIT");
   } catch (e) { await c.query("ROLLBACK"); return { ok: false, at: last, error: e instanceof Error ? e.message : "تعذر حفظ العينات" }; }
   finally { c.release(); }
   const at = new Date().toISOString();
   await setSetting("field_samples_sync", at);
   return { ok: true, at, rows: data.rows.length };
+}
+
+/** Custody copied from «الميدان»: handovers since `from`, the product owners (each also set as that rep's product here), and the balances. */
+async function saveCustody(c: PoolClient, d: CrmCustody, from: string) {
+  await c.query("DELETE FROM field_custody_moves WHERE move_date >= $1", [from]);
+  for (let i = 0; i < d.moves.length; i += 500) {
+    const part = d.moves.slice(i, i + 500), vals: unknown[] = [];
+    const ph = part.map((m, j) => { vals.push(m.id, m.date, m.rep_name || "", m.product_id, m.product_name || "", m.direction, m.qty);
+      return `(${Array.from({ length: 7 }, (_, k) => `$${j * 7 + k + 1}`).join(",")})`; });
+    await c.query(`INSERT INTO field_custody_moves(id, move_date, rep_name, crm_product_id, product_name, direction, qty) VALUES ${ph.join(",")}
+      ON CONFLICT (id) DO UPDATE SET move_date=EXCLUDED.move_date, rep_name=EXCLUDED.rep_name, qty=EXCLUDED.qty, direction=EXCLUDED.direction, synced_at=now()`, vals);
+  }
+  await c.query("DELETE FROM field_product_owners");
+  const owned = new Map<string, number[]>();
+  for (const o of [...d.owners].sort((a, b) => a.product_name.localeCompare(b.product_name))) {
+    await c.query("INSERT INTO field_product_owners(crm_product_id, rep_name) VALUES($1,$2) ON CONFLICT (crm_product_id) DO UPDATE SET rep_name=$2, synced_at=now()", [o.product_id, o.rep_name]);
+    const pid = (await c.query<{ product_id: string | null }>("SELECT product_id::text FROM sample_product_map WHERE crm_product_id=$1", [o.product_id])).rows[0]?.product_id;
+    if (pid) owned.set(o.rep_name, [...(owned.get(o.rep_name) || []), Number(pid)]);
+  }
+  // a rep here has one product: the first one he owns there (the budgets list every owner of a product)
+  for (const [name, pids] of owned) {
+    const u = await c.query("UPDATE reps SET product_id=$2 WHERE lower(btrim(name)) = lower(btrim($1)) AND (product_id IS NULL OR NOT product_id = ANY($3::bigint[]))", [name, pids[0], pids]);
+    const exists = u.rowCount || (await c.query("SELECT 1 FROM reps WHERE lower(btrim(name)) = lower(btrim($1))", [name])).rowCount;
+    if (!exists) await c.query("INSERT INTO reps(name, product_id) VALUES($1,$2)", [name, pids[0]]);
+  }
+  await c.query("INSERT INTO app_settings(key, value) VALUES('crm_custody', $1) ON CONFLICT (key) DO UPDATE SET value=$1, updated_at=now()", [JSON.stringify(d.balances)]);
+}
+
+/** The reps' custody balances last copied from «الميدان», on Daftra products (unmapped products are left out). */
+async function heldNow(): Promise<Held[]> {
+  let list: CrmHeld[] = [];
+  try { list = JSON.parse((await getSetting("crm_custody")) || "[]"); } catch { list = []; }
+  if (!list.length) return [];
+  const map = new Map((await query<{ crm_product_id: string; product_id: string }>("SELECT crm_product_id, product_id::text FROM sample_product_map WHERE product_id IS NOT NULL")).rows
+    .map(m => [m.crm_product_id, Number(m.product_id)]));
+  return list.filter(h => map.has(h.product_id) && h.since).map(h => ({ rep: h.rep_name, product_id: map.get(h.product_id)!,
+    handed: n(h.issued) - n(h.returned) + n(h.adjusted), used: n(h.used), balance: n(h.balance), since: h.since! }));
 }
 
 /* ───────── everything the samples screens show ───────── */
@@ -86,10 +132,9 @@ export async function loadSampleInputs(today: string) {
     query<{ id: number; date: string; product_id: string | null; amount: string; rep_name: string; promo_type: PromoType; other_desc: string; place: string; attendees_json: Array<{ name: string; clinic: string; client_id: number | null }> }>(
       `SELECT e.id, e.expense_date::text date, e.product_id, e.amount, r.name rep_name, e.promo_type, e.other_desc, e.place, e.attendees_json
        FROM promo_expenses e JOIN reps r ON r.id = e.rep_id WHERE e.expense_date >= $1`, [since]),
-    query<{ rep_name: string; product_id: string; qty: string; date: string }>(
-      "SELECT r.name rep_name, s.product_id, s.total_units qty, (s.dispensed_at AT TIME ZONE 'Asia/Riyadh')::date::text date FROM sample_records s JOIN reps r ON r.id = s.rep_id WHERE s.product_id IS NOT NULL"),
+    heldNow(),
     query<{ name: string; product_id: string | null }>("SELECT name, product_id FROM reps WHERE active"),
-    query<{ sample_pct: string; promo_pct: string }>("SELECT sample_pct, promo_pct FROM fin_settings WHERE id=1"),
+    finSettings(),
   ]);
   const P: SProduct[] = products.rows.map(p => ({ id: Number(p.id), name: p.name, unit_cost: n(p.average_cost) }));
   const L: SaleLine[] = sales.rows.map(l => ({ date: l.date, client_id: l.client_id ? Number(l.client_id) : null, product_id: Number(l.product_id), qty: n(l.qty), net: n(l.net) }));
@@ -101,9 +146,9 @@ export async function loadSampleInputs(today: string) {
   ];
   const PR: Promo[] = promos.rows.map(e => ({ id: e.id, date: e.date, product_id: e.product_id ? Number(e.product_id) : null, amount: n(e.amount), rep: e.rep_name,
     label: e.promo_type === "other" && e.other_desc ? e.other_desc : PROMO_LABELS[e.promo_type] || e.promo_type, place: e.place, attendees: Array.isArray(e.attendees_json) ? e.attendees_json : [] }));
-  const I: Issue[] = issues.rows.map(i => ({ rep: i.rep_name, product_id: Number(i.product_id), qty: n(i.qty), date: i.date }));
+  const I: Held[] = issues;
   const R: SRep[] = reps.rows.map(r => ({ name: r.name, product_id: r.product_id ? Number(r.product_id) : null }));
-  const st = settings.rows[0];
+  const st = settings;
   return { products: P, sales: L, samples: S, promos: PR, issues: I, reps: R, sample_pct: n(st?.sample_pct) || 3, promo_pct: n(st?.promo_pct) || 5 };
 }
 
@@ -136,4 +181,3 @@ export async function loadInsights(monthIn: string) {
       journal.rows.map(j => ({ month: j.month, account_id: Number(j.account_id), amount: n(j.amount) })), d.samples, d.promos),
   };
 }
-const nextMonth = (m: string) => { const [y, mo] = m.split("-").map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; };

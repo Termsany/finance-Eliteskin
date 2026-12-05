@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 
 /** Links every order typed under `supplier` (and not linked yet) to a Daftra supplier — done once per name. */
 export async function PUT(req: Request) {
-  if (!(await getCurrentUser())) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as { supplier?: unknown; supplier_id?: unknown } | null;
   const name = String(b?.supplier ?? "").trim(), sid = Number(b?.supplier_id);
   if (!name || !Number.isInteger(sid) || sid <= 0) return NextResponse.json({ error: "اختر المورد من موردي دفترة" }, { status: 400 });

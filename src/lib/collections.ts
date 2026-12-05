@@ -1,4 +1,4 @@
-import { r2 } from "@/lib/fmt";
+import { addMonths, monthEnd, monthLabel, r2, whole as k } from "@/lib/fmt";
 /**
  * What has to be collected from customers (or paid to suppliers) in a month: everything already overdue
  * plus everything falling due before the month ends. Pure — the API feeds it the open documents.
@@ -19,7 +19,6 @@ const noAge = (): Age => ({ d30: 0, d60: 0, d90: 0, over: 0 });
 const roundAge = (a: Age): Age => ({ d30: r2(a.d30), d60: r2(a.d60), d90: r2(a.d90), over: r2(a.over) });
 const t = (d: string) => Date.parse(`${d}T00:00:00Z`);
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-export const monthEnd = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 
 /**
  * `month` is YYYY-MM. Overdue = due before today (always included, whatever the month).
@@ -63,7 +62,6 @@ export const receivedIn = (payments: Array<{ date: string; amount: number }>, fr
 
 /** A ready WhatsApp reminder for one customer's open invoices. */
 export function reminderText(g: Pick<Group, "party" | "total" | "overdue" | "rows">) {
-  const k = (n: number) => Math.round(n).toLocaleString("en-US");
   const lines = g.rows.slice(0, 8).map(r => `• فاتورة ${r.no} بتاريخ ${r.date}: ${k(r.unpaid)} ر.س${r.status === "overdue" ? ` (متأخرة ${r.days} يوم)` : ` (تستحق ${r.due})`}`);
   return `السلام عليكم ${g.party}،\nنودّ تذكيركم بالمستحق لنا لديكم ${k(g.total)} ر.س${g.overdue ? `، منه ${k(g.overdue)} ر.س تجاوز موعد استحقاقه` : ""}:\n${lines.join("\n")}\nنرجو تأكيد موعد السداد. شكراً لكم.`;
 }
@@ -73,9 +71,6 @@ export function reminderText(g: Pick<Group, "party" | "total" | "overdue" | "row
 export type Bucket = { key: string; label: string; amount: number; overdue: number; invoices: number; parties: number };
 export type PartyLine = { key: string; party: string; party_id: number | null; dup: boolean; age: Age; total: number; overdue: number; selected: number; after: number; oldest: number; next_due: string | null; rows: Row[] };
 
-const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-export const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-export const addMonths = (m: string, n: number) => { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 
 /** Which month an open document has to be collected in: overdue always goes to the current month; past the horizon = "later". */
 export function bucketOf(due: string, today: string, horizon: string) {

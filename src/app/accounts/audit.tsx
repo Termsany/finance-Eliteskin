@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { Check, Finding } from "@/lib/fin-audit";
@@ -26,7 +27,7 @@ function FindingRow({ f, subdomain, go, onDone }: { f: Finding; subdomain: strin
   async function mark(status: string) {
     if (status === "ignored" && note.trim().length < 3) { setIgn(true); toast("اكتب سبب التجاهل أولاً", "error"); return; }
     setBusy(true);
-    const r = await fetch("/api/admin/finance/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: f.key, status, note }) });
+    const r = await sendJson("/api/admin/finance/audit", { key: f.key, status, note }, "POST");
     const j = await r.json().catch(() => null); setBusy(false);
     if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("تم تسجيل المراجعة", "success"); onDone(); }
   }

@@ -9,19 +9,9 @@ vi.mock("@/lib/budgets", () => ({ productBudget: vi.fn() }));
 
 import { query } from "@/lib/db";
 import { productBudget } from "@/lib/budgets";
-import { productUnitsSold, ensureBudget, repMonthSummary, PROMO_LABELS } from "@/lib/samples";
+import { ensureBudget, repMonthSummary, PROMO_LABELS } from "@/lib/samples";
 
 const mockQuery = vi.mocked(query);
-
-describe("samples — productUnitsSold", () => {
-  it("sums units from invoice items net of refund ratio", async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ units: "150.000", sales: "45000.00" }], command: "", rowCount: 1, oid: 0, fields: [] });
-    const r = await productUnitsSold(1, "2026-10");
-    expect(r.units).toBe(150);
-    expect(r.sales).toBe(45000);
-    expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining("daftra_invoice_items"), [1, "2026-10"]);
-  });
-});
 
 describe("samples — ensureBudget", () => {
   it("is the monthly budget of the rep's product", async () => {
@@ -45,8 +35,7 @@ describe("samples — repMonthSummary", () => {
   it("returns budget with used amounts", async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: 1, product_id: "42" }], command: "", rowCount: 1, oid: 0, fields: [] }); // rep
     vi.mocked(productBudget).mockResolvedValueOnce({ prev_units: 100, prev_sales: 30000, unit_cost: 300, sample_pct: 3, promo_pct: 5, sample_budget: 3, promo_budget: 1500 } as never);
-    mockQuery.mockResolvedValueOnce({ rows: [{ total: "2.000" }], command: "", rowCount: 1, oid: 0, fields: [] }); // samples used units
-    mockQuery.mockResolvedValueOnce({ rows: [{ total: "600.00" }], command: "", rowCount: 1, oid: 0, fields: [] }); // samples used cost
+    mockQuery.mockResolvedValueOnce({ rows: [{ units: "2.000", cost: "600.00" }], command: "", rowCount: 1, oid: 0, fields: [] }); // handovers (units, cost)
     mockQuery.mockResolvedValueOnce({ rows: [{ total: "800.00" }], command: "", rowCount: 1, oid: 0, fields: [] }); // promo used
 
     const s = await repMonthSummary(1, "2026-11");

@@ -2,7 +2,7 @@ import { query } from "@/lib/db";
 import { toFixed, type AppExpense } from "@/lib/app-expenses";
 
 import { riyadhToday } from "@/lib/riyadh-day";
-import { addDays } from "@/lib/fmt";
+import { addDays, addMonths, r2 } from "@/lib/fmt";
 import { ladder, neededMargin, type ProductPrefs } from "@/lib/pricing";
 export { riyadhToday };
 
@@ -23,7 +23,7 @@ export type Settings = { target_gross_margin: number; target_net_margin: number;
   products_start?: string | null;
   /** per product: shipping/customs %, rep commission %, max customer discount %, pack size (saved from the products page) */
   prefs?: Record<string, ProductPrefs> };
-/** P&L, advice and audits only count from the books start date; receivables/payables keep every open document. */
+/** P&L and audits only count from the books start date; receivables/payables keep every open document. */
 export function clampRange(inp: Pick<Input, "settings">, from: string, to: string): [string, string] {
   const st = inp.settings.books_start || "";
   return [st && from < st ? st : from, to];
@@ -31,7 +31,6 @@ export function clampRange(inp: Pick<Input, "settings">, from: string, to: strin
 export type Input = { sales: Doc[]; purchases: Doc[]; products: Product[]; payments: Payment[]; returns?: Payment[]; entries: Entry[]; accounts: Account[]; overrides: Record<number, Treatment>; fixed: Fixed[]; settings: Settings; today: string };
 
 /* ───────────────────────── helpers ───────────────────────── */
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const month = (d: string) => d.slice(0, 7);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
 export const norm = (s: string) => s.toLowerCase().replace(/[\s\-_()]+/g, " ").replace(/\s+/g, " ").trim();
@@ -206,7 +205,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const curM = month(inp.today);
   const firstSale = inp.sales.reduce((m, d) => d.date && month(d.date) < m ? month(d.date) : m, curM);
   const firstM = booksStart && month(booksStart) > firstSale ? month(booksStart) : firstSale;
-  let base = monthsBetween(shiftMonth(curM, -12), shiftMonth(curM, -1)).filter(m => m >= firstM);
+  let base = monthsBetween(addMonths(curM, -12), addMonths(curM, -1)).filter(m => m >= firstM);
   const baseFrom = `${base[0]}-01`, baseTo = addDays(`${curM}-01`, -1);
   // with a books start date one closed month is enough; before that, a provisional month-to-date average (≥ 7 days)
   let B = base.length >= (booksStart ? 1 : 3) && baseFrom <= baseTo ? computeCore(inp, baseFrom < (booksStart || "") ? booksStart! : baseFrom, baseTo) : null;
@@ -277,9 +276,6 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const price_guard = { lines: guard, below_cost: guard.filter(g => g.below_cost).length, below_breakeven: guard.filter(g => !g.below_cost).length, lost: r2(guard.reduce((s, g) => s + g.lost, 0)), real_loss, floor_margin: r2(floorM * 100) };
   const stock_alerts = pricing.filter(p => !p.legacy && ["negative", "out", "low"].includes(p.stock_status)).sort((a, b) => STOCK_RANK[a.stock_status] - STOCK_RANK[b.stock_status] || (a.months_cover ?? 0) - (b.months_cover ?? 0));
 
-  // ── advice
-  const advice = adviseAll({ B, plan, ar, ap, pricing, price_guard, stock_alerts, clients: [...clients.values()], salesNet, inp, opexRatio, coverage: lineNet ? knownNet / lineNet : 1, entries, monthly });
-
   const gross = salesNet - cogs, net = gross - opex + other;
   return {
     period: { from, to, months },
@@ -299,11 +295,10 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     entries: entries.sort((a, b) => b.date.localeCompare(a.date)),
     sales: sales.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, city: d.city, branch: d.branch, status: d.payment_status, net: r2(d.net * keep(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid, refund: d.refund })).sort((a, b) => b.date.localeCompare(a.date)),
     purchases: purchases.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, status: d.payment_status, net: r2(d.net * keep(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid })).sort((a, b) => b.date.localeCompare(a.date)),
-    pricing, price_guard, stock_alerts, pricing_basis: { expense_share: r2(opexRatio * 100), needed: r2(needed * 100), products_start: pStart, pace_from: paceFrom, pace_days: paceDays }, fixed: inp.fixed, fixed_monthly: plan.monthly_fixed, settings: inp.settings, baseline: B && { ...B, months: base, provisional }, books_start: booksStart, plan, advice,
+    pricing, price_guard, stock_alerts, pricing_basis: { expense_share: r2(opexRatio * 100), needed: r2(needed * 100), products_start: pStart, pace_from: paceFrom, pace_days: paceDays }, fixed: inp.fixed, fixed_monthly: plan.monthly_fixed, settings: inp.settings, baseline: B && { ...B, months: base, provisional }, books_start: booksStart, plan,
   };
 }
 
-function shiftMonth(m: string, n: number) { let [y, mo] = m.split("-").map(Number); mo += n; while (mo < 1) { mo += 12; y--; } while (mo > 12) { mo -= 12; y++; } return `${y}-${String(mo).padStart(2, "0")}`; }
 
 export const PRODUCTS_START = "2026-11-01";
 function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null }) | undefined): Settings {
@@ -349,7 +344,6 @@ export function planning(B: ReturnType<typeof computeCore> | null, additions: nu
     current_sales: B?.sales ?? null, current_opex: B?.opex ?? null, gap: target !== null && B ? r2(target - B.sales) : null };
 }
 
-type Advice = { level: "danger" | "warn" | "good" | "info"; title: string; text: string; tab?: string };
 const STOCK_RANK: Record<string, number> = { negative: 0, out: 1, low: 2, watch: 3, ok: 4, idle: 5 };
 /** Months of stock left at the recent selling pace (`sold` over `days`); reorder up to 2 months of cover. */
 export function stockCover(stock: number, sold90: number, active = true, days = 90) {
@@ -357,40 +351,6 @@ export function stockCover(stock: number, sold90: number, active = true, days = 
   const months_cover = monthly > 0 ? Math.max(0, Math.round(stock / monthly * 10) / 10) : null;
   const stock_status = stock < 0 ? "negative" : !active || monthly <= 0 ? "idle" : stock === 0 ? "out" : months_cover! < 1 ? "low" : months_cover! < 2 ? "watch" : "ok";
   return { sold_90: Math.round(sold90 * 100) / 100, monthly_pace: Math.round(monthly * 10) / 10, months_cover, stock_status, reorder_qty: monthly > 0 ? Math.max(0, Math.ceil(monthly * 2 - Math.max(0, stock))) : 0 };
-}
-const fmt = (n: number) => `${Math.round(n).toLocaleString("en-US")} ر.س`;
-function adviseAll(a: { monthly: Array<{ m: string; sales: number; opex: number }>; price_guard: { lines: Array<{ item: string; below_cost: boolean }>; below_cost: number; below_breakeven: number; lost: number; real_loss: number }; stock_alerts: Array<{ name: string; stock_status: string; months_cover: number | null; reorder_qty: number }>; B: ReturnType<typeof computeCore> | null; plan: ReturnType<typeof planning>; ar: { total: number; overdue: number; buckets: Record<string, number>; parties: Array<{ name: string; unpaid: number; oldestDue: number }> }; ap: { total: number; overdue: number }; pricing: Array<{ name: string; status: string; realized_price: number | null; avg_cost: number | null; suggested_price: number | null; qty_sold: number; stock_value: number | null; breakeven_price: number | null }>; clients: Array<{ name: string; net: number }>; salesNet: number; inp: Input; opexRatio: number; coverage: number; entries: Array<{ treatment: string; account: string; amount: number }> }): Advice[] {
-  const out: Advice[] = []; const { B, plan } = a;
-  const gaps = a.monthly.filter(m => m.m < a.inp.today.slice(0, 7) && m.sales > 0 && m.opex <= 0).map(m => m.m); // closed months only
-  if (gaps.length) out.push({ level: "warn", title: `${gaps.length} شهر فيها مبيعات دون مصروفات مسجّلة`, text: `${gaps.join("، ")} — غالبًا لم تُسجَّل الرواتب والإيجار في دفترة لهذه الأشهر، فيظهر ربحها أعلى من الحقيقة. سجّل مصروفات كل شهر في الشهر نفسه.`, tab: "audit" });
-  if (B && B.sales > 0) {
-    const nm = B.net / B.sales * 100, tgt = a.inp.settings.target_net_margin;
-    if (B.net < 0) out.push({ level: "danger", title: `الشركة تخسر ${fmt(-B.net)} شهرياً في المتوسط`, text: `متوسط المبيعات ${fmt(B.sales)} شهرياً، والمصروفات التشغيلية ${fmt(B.opex)}. يلزم بيع ${plan.break_even_sales ? fmt(plan.break_even_sales) : "—"} شهرياً لتغطية المصروفات (نقطة التعادل)، أو خفض المصروفات.`, tab: "advisor" });
-    else if (nm < tgt) out.push({ level: "warn", title: `صافي الربح ${nm.toFixed(1)}% — أقل من هدفك ${tgt}%`, text: `لبلوغ الهدف: إما رفع المبيعات إلى ${plan.target_sales ? fmt(plan.target_sales) : "—"} شهرياً، وإما خفض المصروفات إلى ${plan.allowed_opex !== null ? fmt(plan.allowed_opex) : "—"} شهرياً.`, tab: "advisor" });
-    else out.push({ level: "good", title: `صافي الربح ${nm.toFixed(1)}% — أعلى من هدفك ${tgt}%`, text: `أداء ممتاز. متوسط صافي الربح ${fmt(B.net)} شهرياً. حافظ على المصروفات دون ${plan.allowed_opex !== null ? fmt(plan.allowed_opex) : "—"}.`, tab: "advisor" });
-    if (plan.allowed_opex !== null && B.opex > plan.allowed_opex) out.push({ level: "warn", title: `المصروفات أعلى من المسموح بمقدار ${fmt(B.opex - plan.allowed_opex)} شهرياً`, text: `عند مستوى المبيعات الحالي، الحد المسموح بإنفاقه ${fmt(plan.allowed_opex)} شهرياً لتحقيق صافي ربح ${a.inp.settings.target_net_margin}%. راجع أكبر بنود المصروفات في تبويب الأرباح.`, tab: "pnl" });
-    if (plan.gm < a.inp.settings.target_gross_margin) out.push({ level: "warn", title: `هامش مجمل الربح ${plan.gm}% أقل من المستهدف ${a.inp.settings.target_gross_margin}%`, text: "أي إن الفرق بين سعر البيع وتكلفة الشراء ضيق. راجع تبويب المنتجات والتسعير، ففيه السعر المقترح لكل منتج.", tab: "pricing" });
-  }
-  const dso = B && B.sales_gross > 0 ? a.ar.total / B.sales_gross * 30 : null;
-  if (a.ar.total > 0) {
-    const old = (a.ar.buckets["61-90"] || 0) + (a.ar.buckets["90+"] || 0);
-    if (old > 0) out.push({ level: old > a.ar.total * 0.3 ? "danger" : "warn", title: `${fmt(old)} مستحقات لدى العملاء متأخرة أكثر من 60 يوم`, text: `أكبرهم: ${a.ar.parties.slice(0, 3).map(p => `${p.name.slice(0, 40)} (${fmt(p.unpaid)})`).join("، ")}. كلما تقادم الدين تراجع احتمال تحصيله — ابدأ بالأقدم.${dso ? ` متوسط مدة التحصيل لديك ${Math.round(dso)} يوم (المعدل الطبيعي 45–60).` : ""}`, tab: "ar" });
-  }
-  const loss = a.pricing.filter(p => p.status === "loss"), below = a.pricing.filter(p => p.status === "below_breakeven");
-  if (loss.length) out.push({ level: "danger", title: `${loss.length} منتج بيع بأقل من تكلفة شرائه`, text: loss.slice(0, 4).map(p => `${p.name}: بيع ${p.realized_price} وتكلفة ${p.avg_cost}`).join(" · "), tab: "pricing" });
-  if (below.length) out.push({ level: "warn", title: `${below.length} منتج لا يغطي سعره حصته من المصروفات`, text: `أي إنه يحقق ربحًا دفتريًا لكنه يخسر بعد احتساب المصروفات. أمثلة: ${below.slice(0, 4).map(p => `${p.name} (سعر التعادل ${p.breakeven_price})`).join(" · ")}`, tab: "pricing" });
-  if (a.price_guard.below_cost) out.push({ level: "danger", title: `${a.price_guard.below_cost} عملية بيع بأقل من تكلفة الشراء — خسارة فعلية ${fmt(a.price_guard.real_loss)}`, text: "هذه مبيعات حققت خسارة فعلية (سعر البيع أقل من سعر الشراء). راجعها في حماية السعر وتحقّق من البائع والسبب.", tab: "pricing" });
-  if (a.price_guard.below_breakeven) out.push({ level: "info", title: `${a.price_guard.below_breakeven} عملية بيع رابحة لكن بهامش أقل من هدفك ${a.inp.settings.target_gross_margin}%`, text: `ليست خسارة — لكن لو بيعت بالسعر المستهدف لزاد الربح بنحو ${fmt(a.price_guard.lost)}. حدّد للمندوبين الحد الأقصى للخصم من تبويب التسعير.`, tab: "pricing" });
-  const st = a.stock_alerts; if (st.length) { const neg = st.filter(s => s.stock_status === "negative"); out.push({ level: "warn", title: `${st.length} صنف مخزونه قارب النفاد أو نفد`, text: `${st.slice(0, 4).map(s => `${s.name} (${s.stock_status === "negative" ? "رصيد سالب" : s.stock_status === "out" ? "نفد" : `يكفي ${s.months_cover} شهر`})`).join(" · ")}${neg.length ? ` — الرصيد السالب يعني إصدار فواتير بيع دون تسجيل المخزون في دفترة، فراجع الجرد.` : ""}`, tab: "pricing" }); }
-  const dead = a.pricing.filter(p => p.status === "dead_stock" && (p.stock_value || 0) > 0); const deadV = dead.reduce((s, p) => s + (p.stock_value || 0), 0);
-  if (deadV > 0) out.push({ level: "info", title: `بضاعة راكدة بقيمة ${fmt(deadV)}`, text: `${dead.length} منتج لديه رصيد ولم يُبع منذ أكثر من 90 يوم (${dead.slice(0, 3).map(p => p.name).join("، ")}). فكّر في عرض أو باقة لتحريكه.`, tab: "pricing" });
-  const top = [...a.clients].sort((x, y) => y.net - x.net)[0];
-  if (top && a.salesNet > 0 && top.net / a.salesNet > 0.3) out.push({ level: "info", title: `${Math.round(top.net / a.salesNet * 100)}% من مبيعاتك من عميل واحد`, text: `${top.name} — الاعتماد الكبير على عميل واحد مخاطرة. وزّع جهد المندوبين على عملاء جدد.`, tab: "sales" });
-  if (a.ap.overdue > 0) out.push({ level: "info", title: `مستحقات للموردين بقيمة ${fmt(a.ap.overdue)} تجاوزت موعدها`, text: "رتّب السداد بدءًا بالأقدم للحفاظ على علاقتك بالموردين وأسعارهم.", tab: "ap" });
-  if (a.coverage < 0.95) out.push({ level: "info", title: `${Math.round((1 - a.coverage) * 100)}% من المبيعات منتجاتها بدون تكلفة شراء`, text: "ليكون الربح دقيقًا، سجّل فواتير الشراء لهذه المنتجات في دفترة أو أدخل سعر الشراء في بطاقة المنتج.", tab: "pricing" });
-  const unmapped = a.entries.filter(e => e.treatment !== "exclude" && e.account === "بدون حساب").reduce((s, e) => s + e.amount, 0);
-  if (unmapped >= 100) out.push({ level: "info", title: `مصروفات ${fmt(unmapped)} بدون حساب في دفترة`, text: "عُدّت مصروفًا تشغيليًا، وإن لم تكن كذلك فغيّرها من تبويب الأرباح.", tab: "pnl" });
-  return out;
 }
 
 /* ───────────────────────── Loader ───────────────────────── */

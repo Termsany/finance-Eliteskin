@@ -1,8 +1,10 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { STATUS_LABEL, lineAmount, orderAmount, priceFor, offsetMessage,
   type OffsetItem, type OffsetOrder, type OffsetPrice, type OffsetRow, type OffsetStatus, type SupplierLine } from "@/lib/offsets";
 import { sar } from "./kit";
+import { whole as k } from "@/lib/fmt";
 
 export type SupplierChoice = { id: number; name: string; names: string; invoices: number; last: string };
 export type OffData = { today: string; rows: OffsetRow[]; suppliers: SupplierLine[]; prices: OffsetPrice[];
@@ -20,7 +22,7 @@ export function useOffsets(toast: Toast, on = true) {
   }, [toast]);
   useEffect(() => { if (on) void load(); }, [load, on]);
   const move = useCallback(async (id: number, body: Record<string, unknown>, ok: string) => {
-    const r = await fetch("/api/admin/finance/offsets/orders", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, ...body }) });
+    const r = await sendJson("/api/admin/finance/offsets/orders", { id, ...body }, "PATCH");
     const j = await r.json().catch(() => null);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return false; }
     toast(ok, "success"); await load(); return true;
@@ -34,7 +36,6 @@ export function useOffsets(toast: Toast, on = true) {
 }
 
 const ST: Record<OffsetStatus, string> = { printed: "bg-slate-100 text-slate-700", collected: "bg-amber-50 text-amber-800", settled: "bg-emerald-50 text-emerald-700" };
-const k = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** «مقاصة الموردين»: every order from printed → collected → settled, and what each supplier still owes us in price differences. */
 /* ───────── supplier → customer → invoices drill-down ───────── */
@@ -221,7 +222,7 @@ export function Prices({ d, reload, toast }: { d: Data; reload: () => Promise<vo
   const [cp, setCp] = useState(""); const [mp, setMp] = useState(""); const [saving, setSaving] = useState(false);
   async function add() {
     setSaving(true);
-    const r = await fetch("/api/admin/finance/offsets/prices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ supplier, client, item, client_price: cp, my_price: mp }) });
+    const r = await sendJson("/api/admin/finance/offsets/prices", { supplier, client, item, client_price: cp, my_price: mp }, "POST");
     const j = await r.json().catch(() => null); setSaving(false);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
     toast("تم تسجيل السعر", "success"); setItem(""); setCp(""); setMp(""); await reload();

@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
-const guard = async () => { const u = await getCurrentUser(); return !u || u.role !== "admin"; };
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 
 /** «الميدان» products and the Daftra product each is costed and measured against. */
 export async function GET() {
-  if (await guard()) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const [map, products] = await Promise.all([
     query("SELECT m.crm_product_id, m.crm_name, m.items, m.product_id::text, p.name product_name, m.manual FROM sample_product_map m LEFT JOIN daftra_products p ON p.id = m.product_id ORDER BY m.crm_name"),
     query("SELECT id::text, name, average_cost::float cost FROM daftra_products ORDER BY name"),
@@ -16,7 +14,7 @@ export async function GET() {
 
 /** { crm_product_id, product_id | null } — null returns the row to automatic matching on the next sync. */
 export async function PUT(req: Request) {
-  if (await guard()) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as { crm_product_id?: string; product_id?: number | null } | null;
   if (!b?.crm_product_id) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
   const pid = b.product_id ? Number(b.product_id) : null;

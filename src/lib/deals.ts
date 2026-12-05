@@ -1,4 +1,4 @@
-import { r2, r3 } from "@/lib/fmt";
+import { daysBetween as days, r2, r3 } from "@/lib/fmt";
 
 /**
  * Clinic agreements (pure logic, no database): an incentive given to a clinic (a device, cash …) in return for buying set
@@ -30,7 +30,6 @@ export function addMonthsDate(d: string, n: number) {
   return `${ny}-${pad(nm)}-${pad(Math.min(day, last))}`;
 }
 const dayBefore = (d: string) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
-const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
 
 /** The agreement's months: [from, to) with `last` = the final day included. */
 export function dealWindows(start: string, months: number) {

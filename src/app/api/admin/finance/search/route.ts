@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 
 /** One search box for the accounts page: customers, suppliers and invoice numbers from the Daftra mirror. */
 export async function GET(req: Request) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin" || u.manager) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const q = (new URL(req.url).searchParams.get("q") || "").trim().slice(0, 80);
   if (q.length < 2) return NextResponse.json({ clients: [], suppliers: [], invoices: [] });
   const like = `%${q.replace(/[%_\\]/g, m => `\\${m}`)}%`;

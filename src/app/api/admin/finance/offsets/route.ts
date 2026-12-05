@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { riyadhToday } from "@/lib/finance";
 import { openAmount, summarize } from "@/lib/offsets";
@@ -10,7 +10,7 @@ import { loadOrders, loadPrices, supplierChoices } from "@/lib/offsets-data";
  *  invoices them directly), so the suggestions also include every name already used in an offset order or price,
  *  and the client field stays free text — you can type any name. */
 export async function GET() {
-  if (!(await getCurrentUser())) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await getCurrentUser())) return forbidden();
   const today = riyadhToday();
   const [orders, prices, sup, cli, prod, choices] = await Promise.all([
     loadOrders(), loadPrices(),
