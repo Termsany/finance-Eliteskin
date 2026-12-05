@@ -42,14 +42,18 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Tile label="صافي المبيعات" value={sar(k.sales)} sub={`${k.invoices} فاتورة`} />
       <Tile label="مجمل الربح" value={sar(k.gross)} sub={`هامش ${pct(k.gross_margin)}`} />
-      <Tile label="صافي الربح" value={sar(k.net)} tone={k.net < 0 ? "bad" : dNet !== null && dNet < 0 ? "warn" : dNet !== null && dNet > 0 ? "good" : undefined}
-        sub={dNet !== null ? `${sign(dNet)} ر.س عن الفترة السابقة` : `هامش ${pct(k.net_margin)}`} />
+      {d.books ? <Tile label="صافي الربح (الدفاتر)" value={sar(d.books.pl.net)} tone={d.books.pl.net < 0 ? "bad" : undefined}
+        sub={`من قيود دفترة · التحليلي من الفواتير ${sar(k.net)}`} />
+      : <Tile label="صافي الربح" value={sar(k.net)} tone={k.net < 0 ? "bad" : dNet !== null && dNet < 0 ? "warn" : dNet !== null && dNet > 0 ? "good" : undefined}
+        sub={dNet !== null ? `${sign(dNet)} ر.س عن الفترة السابقة` : `هامش ${pct(k.net_margin)}`} />}
       <Tile label="البنك والخزينة اليوم" value={cashNow === null ? cash ? "لم يُسجَّل" : "…" : sar(cashNow)} tone={cashNow !== null && cashNow < 0 ? "bad" : undefined} onClick={() => cashRef.current?.scrollIntoView({ behavior: "smooth" })}
         sub={cash?.balance.source === "daftra" ? `بنك ${short(cash.balance.bank ?? 0)} · خزينة ${short(cash.balance.treasury ?? 0)}` : cash?.balance.source === "manual" ? `أدخلته يدوياً${cash.balance.as_of ? ` في ${cash.balance.as_of}` : ""}` : cash ? "أدخل الرصيد في قسم السيولة" : undefined} />
     </div>
     {k.cost_coverage < 95 && <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-amber-200">تكلفة {Math.round(k.cost_coverage)}% فقط من المبيعات معروفة من فواتير الشراء؛ إذ تُحسب الأصناف التي ليست لها تكلفة كأن تكلفتها صفر، لذا يظهر الربح هنا أعلى من الحقيقي.</div>}
 
-    {/* ── why profit changed ── */}
+    {d.books && <Bridge b={d.books} />}
+
+    {/* ── why profit changed (analytical, from invoices) ── */}
     {why && <WhyChanged why={why} />}
 
     <div className="grid gap-4 lg:grid-cols-2">
@@ -73,6 +77,31 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
       <CashSection go={go} onNow={onCash} />
     </div>
   </div>;
+}
+
+/* ─── books vs invoices ─── */
+function Bridge({ b }: { b: NonNullable<AccData["books"]> }) {
+  const br = b.bridge, off = br.rows.filter(r => Math.abs(r.effect) >= 1);
+  const ok = Math.abs(br.diff) < 1;
+  const cell = (n: number) => <td className="p-2 text-center">{sar(n)}</td>;
+  return <Card title="مطابقة الربح" hint="صافي الربح الرسمي هو ما في قيود دفترة (الدفاتر). التحليل في هذه الصفحة (الأصناف والعملاء والشلال) مبنيّ على الفواتير بتكلفة الشراء الفعلية. هذا الجدول يشرح كل فرق بينهما.">
+    <p className={`mb-3 rounded-xl p-3 text-[13px] font-bold leading-6 ${ok ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
+      {ok ? "صافي الربح في الدفاتر يطابق التحليل من الفواتير." : `صافي الربح في الدفاتر ${sar(br.books_net)} والتحليلي من الفواتير ${sar(br.invoices_net)} — الفرق ${sar(br.diff)}${off.length ? `، أغلبه من ${off.slice().sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect))[0].label}` : ""}.`}</p>
+    <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[620px] text-[12.5px] tabular-nums">
+      <thead><tr className="border-b border-[var(--border)] text-[11.5px] text-[var(--muted)]"><th className="p-2 text-right">البند</th><th className="p-2">الفواتير</th><th className="p-2">الدفاتر</th><th className="p-2">أثره على الربح</th><th className="p-2 text-right">السبب المرجّح</th></tr></thead>
+      <tbody>{br.rows.filter(r => r.key !== "zakat" || r.books).map(r => <tr key={r.key} className="border-b border-[var(--border)]">
+        <td className="p-2 text-right font-semibold">{r.label}</td>{cell(r.invoices)}{cell(r.books)}
+        <td className={`p-2 text-center font-bold ${Math.abs(r.effect) < 1 ? "text-[var(--muted)]" : r.effect < 0 ? "text-red-700" : "text-emerald-700"}`}>{Math.abs(r.effect) < 1 ? "—" : sign(r.effect)}</td>
+        <td className="max-w-[22rem] p-2 text-right text-[11.5px] leading-5 text-[var(--muted)]">{r.why}</td></tr>)}
+        <tr className="font-extrabold"><td className="p-2 text-right">صافي الربح</td>{cell(br.invoices_net)}{cell(br.books_net)}<td className="p-2 text-center">{Math.abs(br.diff) < 1 ? "—" : sign(br.diff)}</td><td /></tr>
+      </tbody></table></div>
+    {b.inventory && b.inventory.level !== "ok" && <p className={`mt-3 rounded-xl p-2.5 text-[12px] leading-5 ring-1 ${b.inventory.level === "danger" ? "bg-red-50 text-red-900 ring-red-200" : "bg-amber-50 text-amber-900 ring-amber-200"}`}>
+      رصيد حساب المخزون في الدفاتر {sar(b.inventory.books)} وقيمة المخزون بالكميات الحالية × متوسط التكلفة {sar(b.inventory.stock)} — فرق {sar(b.inventory.diff)}{b.inventory.pct !== null ? ` (${pct(b.inventory.pct)})` : ""}.
+      الفرق يعني جردًا أو تالفًا أو عينات لم تُقيَّد، أو تكلفة مبيعات في دفترة بمتوسط مختلف. سوِّه بقيد تسوية جرد بعد العدّ الفعلي.</p>}
+    {b.provisions.checks.length > 0 && <div className="mt-3 space-y-1.5">{b.provisions.checks.map(c => <p key={c.text} className={`rounded-xl p-2.5 text-[12px] leading-5 ring-1 ${c.level === "info" ? "bg-sky-50 text-sky-900 ring-sky-200" : "bg-amber-50 text-amber-900 ring-amber-200"}`}>{c.text}</p>)}</div>}
+    {b.provisions.total > 0 && <div className="mt-3 text-[12px] leading-6"><b>مخصص الديون المشكوك فيها المقترح: {sar(b.provisions.total)}</b>
+      <span className="text-[var(--muted)]"> — {b.provisions.bands.filter(x => x.amount > 0).map(x => `${x.label}: ${sar(x.amount)} × ${Math.round(x.rate * 100)}%`).join(" · ")}</span></div>}
+  </Card>;
 }
 
 /* ─── why profit changed ─── */

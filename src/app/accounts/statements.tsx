@@ -5,7 +5,7 @@ import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { Detail, LineKey, Statements } from "@/lib/ledger";
 import { Card, Hint, MONTHS } from "./kit";
-import { r2 } from "@/lib/fmt";
+import { monthLabel, prevMonth, r2 } from "@/lib/fmt";
 
 type Data = Statements & { fiscal_year_start: number; journal_lines: number; synced_at: string | null };
 type View = "income" | "balance" | "cash" | "tb";
@@ -168,6 +168,7 @@ export function StatementsTab({ range }: { range: [string, string] }) {
       <button type="button" onClick={() => window.print()} className="mr-auto inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg)] px-3 py-1.5 text-xs font-bold text-[var(--navy)] ring-1 ring-[var(--border)]"><Icon name="file" size={14} />طباعة</button>
     </div>
     {d.checks.length > 0 && <div className="space-y-1.5 print:hidden">{d.checks.map((c, i) => <div key={i} className={`rounded-xl p-3 text-xs font-bold ring-1 ${c.level === "danger" ? "bg-red-50 text-red-800 ring-red-200" : c.level === "warn" ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-sky-50 text-sky-900 ring-sky-200"}`}>{c.text}</div>)}</div>}
+    <MonthClose />
     <Card title={title} hint="من قيود اليومية في دفترة (دفتر الأستاذ) — وهي الأرقام نفسها التي يستخرجها المحاسب من دفترة. اضغط على أي بند لعرض الحسابات المندرجة تحته." right={<span className="text-[11px] text-[var(--muted)]">{d.journal_lines.toLocaleString("en-US")} سطر قيد · ر.س</span>}>
       {view === "income" && <Income d={d} />}
       {view === "balance" && <Balance d={d} />}
@@ -175,5 +176,47 @@ export function StatementsTab({ range }: { range: [string, string] }) {
       {view === "tb" && <TrialBalance d={d} reload={() => void load()} />}
     </Card>
     <p className="text-[11px] leading-5 text-[var(--muted)]">قوائم إدارية من دفاتر دفترة. القوائم المعتمدة رسمياً (للبنك أو هيئة الزكاة) يجب أن يراجعها ويوقّعها محاسب قانوني مرخّص.</p>
+  </div>;
+}
+
+/* ─── month close: keep a month's figures and report any later change in Daftra ─── */
+type Closed = { month: string; closed_at: string; closed_by: string; changes: Array<{ field: string; label: string; kept: number; now: number; diff: number }> };
+function MonthClose() {
+  const toast = useToast();
+  const [rows, setRows] = useState<Closed[] | null>(null); const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const j = await fetch("/api/admin/finance/close", { cache: "no-store" }).then(r => r.json()).catch(() => null);
+    if (j?.months) setRows(j.months);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const last = prevMonth(new Date().toISOString().slice(0, 7));
+  const next = rows && !rows.some(r => r.month === last) ? last : null;
+  async function act(month: string, method: "POST" | "DELETE") {
+    if (method === "DELETE" && !confirm(`إعادة فتح ${monthLabel(month)}؟`)) return;
+    setBusy(true); const r = await sendJson("/api/admin/finance/close", { month }, method); setBusy(false);
+    const j = await r.json().catch(() => null);
+    if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast(method === "POST" ? `أُقفل ${monthLabel(month)}` : `أُعيد فتح ${monthLabel(month)}`, "success"); void load(); }
+  }
+  if (!rows) return null;
+  const moved = rows.filter(r => r.changes.length);
+  return <div className="print:hidden">
+    {moved.map(r => <div key={r.month} className="mb-2 rounded-xl bg-red-50 p-3 text-xs leading-6 text-red-900 ring-1 ring-red-200">
+      <b>تغيّرت أرقام {monthLabel(r.month)} بعد إقفاله</b> — عُدِّل في دفترة مستند أو قيد بتاريخ ذلك الشهر:
+      {r.changes.map(c => <span key={c.field} className="mr-2 inline-block">{c.label}: {acc(c.kept)} ← {acc(c.now)} ({c.diff > 0 ? "+" : ""}{acc(c.diff)})</span>)}
+      <span className="mr-2 inline-flex gap-2"><button type="button" disabled={busy} onClick={() => void act(r.month, "POST")} className="font-bold underline">اعتماد الأرقام الجديدة</button></span>
+    </div>)}
+    <details className="group rounded-2xl border border-[var(--border)] bg-white">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 text-sm font-extrabold text-[var(--navy)]">إقفال الأشهر
+        <span className="text-xs font-bold text-[var(--muted)]">{rows.length ? `آخر شهر مقفل ${monthLabel(rows[0].month)}` : "لا يوجد شهر مقفل"}{next ? ` · ${monthLabel(next)} جاهز للإقفال` : ""}</span></summary>
+      <div className="space-y-2 px-3 pb-3 text-xs">
+        <p className="leading-5 text-[var(--muted)]">إقفال الشهر يحفظ أرقامه كما هي الآن (الدفاتر والفواتير والضريبة). دفترة لا تمنع التعديل على شهر مضى، فإذا تغيّر أيّ منها بعد الإقفال يظهر تنبيه هنا حتى تعتمده أو تراجعه مع المحاسب.</p>
+        {next && <button type="button" disabled={busy} onClick={() => void act(next, "POST")} className="rounded-xl bg-[var(--navy)] px-3 py-1.5 font-bold text-white disabled:opacity-50">إقفال {monthLabel(next)}</button>}
+        {rows.length > 0 && <div className="divide-y divide-[var(--border)]">{rows.map(r => <div key={r.month} className="flex items-center justify-between gap-2 py-1.5">
+          <span><b>{monthLabel(r.month)}</b> <span className="text-[var(--muted)]">أُقفل {r.closed_at.slice(0, 10)}{r.closed_by ? ` · ${r.closed_by}` : ""}</span>
+            {r.changes.length > 0 && <span className="mr-2 font-bold text-red-700">تغيّر بعد الإقفال</span>}</span>
+          <button type="button" disabled={busy} onClick={() => void act(r.month, "DELETE")} className="font-bold text-[var(--navy)] hover:underline">إعادة فتح</button>
+        </div>)}</div>}
+      </div>
+    </details>
   </div>;
 }

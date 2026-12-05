@@ -148,3 +148,36 @@ describe("unapplied credit clears the oldest invoice by date (not by due date)",
     expect(f.ar.open.map(o => o.no)).toEqual(["B"]);   // A cleared, B remains
   });
 });
+
+describe("dated cost and returns by document", () => {
+  const P = (id: number, date: string, qty: number, net: number) => doc({ id, date, total: net, net, lines: [{ product_id: 15, item: "AMI 200", quantity: qty, net, tax: 0 }] });
+  const L = { product_id: 15, item: "", quantity: 1, net: 0, tax: 0 };
+  it("costs a sale at the moving average on its own date; later purchases do not change it", () => {
+    const cb = costBasis([P(1, "2026-01-01", 10, 1000), P(2, "2026-03-01", 10, 3000)], base().products, "2026-12-31");
+    expect(cb.costOn(L, "2026-02-01")).toBe(100);
+    expect(cb.costOn(L, "2026-03-15")).toBe(200);
+    // before any purchase: first known cost
+    expect(cb.costOn(L, "2025-12-01")).toBe(100);
+  });
+  const credit = (o: Partial<import("@/lib/finance").Credit>) => ({ id: 50, date: "2026-10-05", party_id: 1, party: "عميل", orig_id: 1, net: 300, tax: 45, total: 345, lines: [{ product_id: 15, item: "AMI 200", quantity: 1, net: 300, tax: 45 }], ...o });
+  const sale = doc({ id: 1, date: "2026-09-10", net: 900, tax: 135, total: 1035, refund: 345, payment_status: 1, lines: [{ product_id: 15, item: "AMI 200", quantity: 3, net: 900, tax: 135 }] });
+  const inp = base({ purchases: [P(9, "2026-08-01", 20, 2000)], sales: [sale], credits: { sale: [credit({})], purchase: [] } });
+  it("a return reduces the month and product it happened in", () => {
+    const sep = computeFinance(inp, "2026-09-01", "2026-09-30");
+    expect(sep.kpi.sales).toBe(900); expect(sep.kpi.vat_out).toBe(135); expect(sep.kpi.cogs).toBe(300);
+    const oct = computeFinance(inp, "2026-10-01", "2026-10-31");
+    expect(oct.kpi.sales).toBe(-300); expect(oct.kpi.vat_out).toBe(-45); expect(oct.kpi.cogs).toBe(-100);
+  });
+  it("falls back to the refund share when the return documents do not cover the refunds", () => {
+    const f = computeFinance({ ...inp, credits: { sale: [], purchase: [] } }, "2026-09-01", "2026-09-30");
+    expect(f.kpi.sales).toBe(600);   // 900 × (1 − 345/1035)
+  });
+  it("a purchase return lowers purchases and the average cost", () => {
+    const pr = { ...credit({ id: 60, orig_id: 9, date: "2026-08-15", party: "مورد", net: 1000, tax: 0, total: 1000, lines: [{ product_id: 15, item: "AMI 200", quantity: 5, net: 1000, tax: 0 }] }) };
+    const purchases = [{ ...P(9, "2026-08-01", 20, 2000), party: "مورد", refund: 1000 }];
+    const f = computeFinance(base({ purchases, sales: [sale], credits: { sale: [], purchase: [pr] } }), "2026-08-01", "2026-09-30");
+    expect(f.kpi.purchases).toBe(1000);
+    // 15 units left for 1000 → 66.67 each; sale of 3 kept 2 (refund share) → cogs 133.33
+    expect(f.kpi.cogs).toBeCloseTo(133.33, 1);
+  });
+});

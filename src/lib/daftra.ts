@@ -116,6 +116,44 @@ export function syncDaftra() {
   return running;
 }
 
+/** Daftra document types that return goods: credit note and refund receipt. */
+const RETURN_TYPES = new Set(["5", "6"]);
+
+/**
+ * Returns with their lines (read in full only when new or changed). A document Daftra won't give in detail is skipped and
+ * logged: the finance engine then keeps the older treatment (the invoice's refund share) for that customer or supplier.
+ */
+async function syncReturns(kind: "sale" | "purchase", list: string, key: string, docs: Json[]) {
+  const known = new Map((await query<{ id: string; modified: string }>("SELECT id, modified FROM daftra_returns WHERE kind=$1", [kind])).rows.map(r => [Number(r.id), r.modified]));
+  for (const x of docs) {
+    const id = num(x.id), modified = String(x.modified || "");
+    if (known.get(id) === modified) continue;
+    try {
+      const j = await get(`${list}/${id}.json`);
+      const inv = ((j.data as Json)?.[key]) as Json | undefined;
+      if (!inv) { console.warn(`daftra returns ${kind} ${id}: no "${key}" in the detail`); continue; }
+      const { row, lines } = mapInvoice({ ...inv, ...Object.fromEntries(Object.entries(j.data as Json).filter(([k]) => k !== key)) }, kind);
+      const date = isoDate(x.date) || row.invoice_date;
+      if (!date) continue;
+      const orig = num(inv.subscription_id) || null;
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query(`INSERT INTO daftra_returns(kind,id,doc_date,party_id,party_name,orig_id,net,tax,total,modified,synced_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
+          ON CONFLICT(kind,id) DO UPDATE SET doc_date=$3,party_id=$4,party_name=$5,orig_id=$6,net=$7,tax=$8,total=$9,modified=$10,synced_at=now()`,
+          [kind, id, date, row.party_id, row.party_name, orig, Math.abs(row.net), Math.abs(row.tax), Math.abs(row.total), modified]);
+        await c.query("DELETE FROM daftra_return_items WHERE kind=$1 AND doc_id=$2", [kind, id]);
+        for (const l of lines) await c.query("INSERT INTO daftra_return_items(kind,doc_id,line,product_id,item,quantity,net,tax) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+          [kind, id, l.line, l.product_id, l.item, Math.abs(l.quantity), Math.abs(l.net), Math.abs(l.tax)]);
+        await c.query("COMMIT");
+      } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
+    } catch (e) { console.warn(`daftra returns ${kind} ${id}:`, e instanceof Error ? e.message : e); }
+  }
+  // a return Daftra no longer lists (deleted, or turned into a draft) leaves the books
+  if (docs.length || !known.size) await query("DELETE FROM daftra_returns WHERE kind=$1 AND NOT (id = ANY($2::bigint[]))", [kind, docs.map(x => num(x.id))]);
+  await query("DELETE FROM daftra_return_items i WHERE i.kind=$1 AND NOT EXISTS (SELECT 1 FROM daftra_returns r WHERE r.kind=i.kind AND r.id=i.doc_id)", [kind]);
+}
+
 async function syncDocs(kind: "sale" | "purchase") {
   const T = kind === "sale" ? { list: "invoices", key: "Invoice", table: "daftra_invoices", items: "daftra_invoice_items", fk: "invoice_id" }
     : { list: "purchase_invoices", key: "PurchaseOrder", table: "daftra_purchases", items: "daftra_purchase_items", fk: "purchase_id" };
@@ -128,6 +166,7 @@ async function syncDocs(kind: "sale" | "purchase") {
       x[`${pf}_id`] ? num(x[`${pf}_id`]) : null, String(x[`${pf}_business_name`] || [x[`${pf}_first_name`], x[`${pf}_last_name`]].filter(Boolean).join(" ") || "").trim(),
       num(x.summary_total), String(x.draft) === "1", JSON.stringify(x)]), `WHERE kind='${kind}'`);
   docTypes[kind] = tally(all, x => `${String(x.type ?? "?")}${String(x.draft) === "1" ? " (draft)" : ""}`, x => num(x.summary_total));
+  await syncReturns(kind, T.list, T.key, all.filter(x => RETURN_TYPES.has(String(x.type)) && String(x.draft) !== "1"));
   const listed = all.filter(isPlain)
     .map(x => ({ id: num(x.id), modified: String(x.modified || ""), date: isoDate(x.date) }));
   const known = new Map((await query<{ id: string; modified: string }>(`SELECT id, modified FROM ${T.table}`)).rows.map(r => [Number(r.id), r.modified] as [number, string]));

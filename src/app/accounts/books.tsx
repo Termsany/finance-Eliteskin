@@ -47,18 +47,27 @@ export function Pnl({ d, pickMonth }: { d: AccData; pickMonth: (m: string) => vo
 
 /* ═══════════════ الضريبة ═══════════════ */
 export function Vat({ d }: { d: AccData }) {
-  const ms = months(d), k = d.kpi;
+  const ms = months(d), k = d.kpi, vb = d.books?.vat;
   return <div className="space-y-4">
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <Tile label="ضريبة المبيعات (المخرجات)" value={sar(k.vat_out)} sub="المحصّلة من العملاء" />
       <Tile label="ضريبة المشتريات والمصروفات (المدخلات)" value={sar(k.vat_in)} sub="المدفوعة للموردين" />
       <Tile label="الصافي المستحق (تقديري)" value={sar(k.vat_payable)} tone={k.vat_payable > 0 ? "warn" : "good"} sub={k.vat_payable > 0 ? "الواجب سداده للهيئة" : "لك استرداد"} />
     </div>
-    <Card title="الضريبة شهراً بشهر" hint="تقدير من فواتير دفترة قبل أي تسويات في الإقرار. المصروفات المستبعدة لا تُحتسب ضريبتها.">
-      <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[520px] text-[13px] tabular-nums">
-        <thead className="bg-[var(--sky-light)] text-xs text-[var(--muted)]"><tr><th className="p-2.5 text-right">الشهر</th><th className="p-2.5">المخرجات</th><th className="p-2.5">المدخلات</th><th className="p-2.5">الصافي</th></tr></thead>
-        <tbody className="divide-y divide-[var(--border)]">{ms.map(m => { const n = m.vat_out - m.vat_in; return <tr key={m.m}><td className="p-2.5 font-bold">{mLabel(m.m, true)}</td><td className="p-2.5 text-center">{sar(m.vat_out)}</td><td className="p-2.5 text-center">{sar(m.vat_in)}</td><td className={`p-2.5 text-center font-extrabold ${n > 0 ? "text-amber-700" : "text-emerald-700"}`}>{sar(n)}</td></tr>; })}</tbody>
+    <Card title="الضريبة شهراً بشهر" hint="التقدير من فواتير دفترة ومصروفاتها (ومنها ضريبة المصروفات المستبعدة من الأرباح كشراء الأصول). عمود الدفاتر من حسابات الضريبة (215) في القيود، دون قيود السداد للهيئة.">
+      <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[640px] text-[13px] tabular-nums">
+        <thead className="bg-[var(--sky-light)] text-xs text-[var(--muted)]"><tr><th className="p-2.5 text-right">الشهر</th><th className="p-2.5">المخرجات</th><th className="p-2.5">المدخلات</th><th className="p-2.5">الصافي (الفواتير)</th>
+          {vb && <><th className="p-2.5">الصافي (الدفاتر)</th><th className="p-2.5">الفرق</th><th className="p-2.5">المسدّد للهيئة</th></>}</tr></thead>
+        <tbody className="divide-y divide-[var(--border)]">{ms.map(m => { const n = m.vat_out - m.vat_in, b = vb?.find(x => x.m === m.m); return <tr key={m.m}>
+          <td className="p-2.5 font-bold">{mLabel(m.m, true)}</td><td className="p-2.5 text-center">{sar(m.vat_out)}</td><td className="p-2.5 text-center">{sar(m.vat_in)}</td>
+          <td className={`p-2.5 text-center font-bold ${n > 0 ? "text-amber-700" : "text-emerald-700"}`}>{sar(n)}</td>
+          {vb && <><td className="p-2.5 text-center font-bold">{b ? sar(b.net) : "—"}</td>
+            <td className={`p-2.5 text-center ${b && Math.abs(b.diff) >= 1 ? "font-bold text-red-700" : "text-[var(--muted)]"}`}>{b && Math.abs(b.diff) >= 1 ? sar(b.diff) : "—"}</td>
+            <td className="p-2.5 text-center text-[var(--muted)]">{b && b.settled ? sar(b.settled) : "—"}</td></>}
+        </tr>; })}</tbody>
       </table></div>
+      {vb && vb.some(b => Math.abs(b.diff) >= 1) && <p className="mt-2 rounded-xl bg-amber-50 p-2.5 text-[12px] leading-5 text-amber-900 ring-1 ring-amber-200">
+        الإقرار يُبنى على الدفاتر. الفرق يعني فاتورة أو سند صرف بضريبة لم يُقيَّد في حساب الضريبة، أو قيدًا يدويًا على حساب الضريبة لا يقابله مستند — راجعه مع المحاسب قبل تقديم الإقرار.</p>}
     </Card>
   </div>;
 }
