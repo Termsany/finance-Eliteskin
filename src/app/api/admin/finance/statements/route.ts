@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { finSettings } from "@/lib/fin-settings";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
-import { isLineKey, statements, type LineKey } from "@/lib/ledger";
+import { isLineKey, statements } from "@/lib/ledger";
+import { loadLedger } from "@/lib/ledger-data";
 
 const DAY = /^20\d\d-\d\d-\d\d$/;
 
@@ -12,19 +12,10 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams; const from = sp.get("from") || "", to = sp.get("to") || "";
   if (!DAY.test(from) || !DAY.test(to) || from > to) return NextResponse.json({ error: "فترة غير صحيحة" }, { status: 400 });
   try {
-    const [acc, lines, map, s, sync] = await Promise.all([
-      query<{ id: string; code: string; name: string }>("SELECT id, code, name FROM daftra_accounts"),
-      query<{ date: string; account_id: string; debit: number; credit: number }>("SELECT entry_date::text date, account_id, debit::float8, credit::float8 FROM daftra_journal_entries WHERE entry_date <= $1", [to]),
-      query<{ account_id: string; line: string }>("SELECT account_id, line FROM ledger_map"),
-      finSettings(),
-      query<{ finished_at: string | null }>("SELECT finished_at::text FROM daftra_sync WHERE id=1"),
-    ]);
-    const m: Record<number, LineKey> = {};
-    for (const r of map.rows) if (isLineKey(r.line)) m[Number(r.account_id)] = r.line;
-    const fy = Number(s?.fiscal_year_start) || 1;
-    const out = statements(acc.rows.map(a => ({ id: Number(a.id), code: a.code, name: a.name })),
-      lines.rows.map(l => ({ date: l.date, account_id: Number(l.account_id), debit: l.debit, credit: l.credit })), from, to, m, fy);
-    return NextResponse.json({ ...out, fiscal_year_start: fy, journal_lines: lines.rowCount, synced_at: sync.rows[0]?.finished_at ?? null });
+    const [L, sync] = await Promise.all([loadLedger(to), query<{ finished_at: string | null }>("SELECT finished_at::text FROM daftra_sync WHERE id=1")]);
+    const out = statements(L.accounts, L.lines, from, to, L.map, L.fy);
+    const fy = L.fy;
+    return NextResponse.json({ ...out, fiscal_year_start: fy, journal_lines: L.lines.length, synced_at: sync.rows[0]?.finished_at ?? null });
   } catch (e) {
     console.error("statements GET", e);
     return NextResponse.json({ error: "تعذر تجهيز القوائم المالية" }, { status: 500 });

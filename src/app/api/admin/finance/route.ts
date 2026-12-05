@@ -6,6 +6,7 @@ import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 import { prevKpi, prevRange } from "@/lib/fin-ai";
 import { openBySupplier } from "@/lib/offsets";
 import { loadOrders } from "@/lib/offsets-data";
+import { booksView, loadLedger } from "@/lib/ledger-data";
 
 const DAY = /^20\d\d-\d\d-\d\d$/;
 
@@ -31,7 +32,12 @@ export async function GET(req: Request) {
   const offOrders = await loadOrders().catch(() => []);
   const offMap = openBySupplier(offOrders);
   const offsets = { open: Math.round(Object.values(offMap).reduce((s, v) => s + v, 0) * 100) / 100, bySupplier: offMap };
-  return NextResponse.json({ ...fin, docs, offsets, prev, link: null, sync: { ...sync.rows[0], running: syncRunning() }, today });
+  // the books (journal) for the same period: the official net profit, and why it differs from the invoice view
+  const L = await loadLedger(to).catch(e => { console.error("ledger load", e); return null; });
+  const books = L && booksView(L, fin.period.from, to, today, fin.period.months, fin.kpi, {
+    stock_value: fin.pricing.reduce((s, p) => s + Math.max(0, p.stock_value || 0), 0), ar_open: fin.ar.open,
+    vat_months: fin.monthly.map(m => ({ m: String(m.m), vat_out: Number(m.vat_out), vat_in: Number(m.vat_in) })) });
+  return NextResponse.json({ ...fin, books, docs, offsets, prev, link: null, sync: { ...sync.rows[0], running: syncRunning() }, today });
   } catch (e) {
     console.error("finance GET error:", e);
     return NextResponse.json({ error: "تعذر تحميل البيانات المالية" }, { status: 500 });
