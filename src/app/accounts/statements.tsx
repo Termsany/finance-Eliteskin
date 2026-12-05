@@ -6,11 +6,12 @@ import { useToast } from "@/components/Toast";
 import type { Detail, LineKey, Statements } from "@/lib/ledger";
 import { Card, Hint, MONTHS } from "./kit";
 import { BankRec } from "./bank-rec";
+import { Registers } from "./registers";
 import { monthLabel, prevMonth, r2 } from "@/lib/fmt";
 
 type Data = Statements & { fiscal_year_start: number; journal_lines: number; synced_at: string | null };
-type View = "income" | "balance" | "cash" | "tb" | "bank";
-const VIEWS: Array<[View, string]> = [["income", "قائمة الدخل"], ["balance", "المركز المالي"], ["cash", "التدفقات النقدية"], ["tb", "ميزان المراجعة"], ["bank", "مطابقة البنك"]];
+type View = "income" | "balance" | "cash" | "tb" | "bank" | "reg";
+const VIEWS: Array<[View, string]> = [["income", "قائمة الدخل"], ["balance", "المركز المالي"], ["cash", "التدفقات النقدية"], ["tb", "ميزان المراجعة"], ["bank", "مطابقة البنك"], ["reg", "الأصول والالتزامات"]];
 
 /** Accounting style: 12,400 · (3,150) for negatives · — for zero. */
 const acc = (n: number | null | undefined, d = 0) => n === null || n === undefined || Math.abs(n) < (d ? 0.005 : 0.5) ? "—"
@@ -177,6 +178,7 @@ export function StatementsTab({ range }: { range: [string, string] }) {
       {view === "cash" && <Cash d={d} />}
       {view === "tb" && <TrialBalance d={d} reload={() => void load()} />}
       {view === "bank" && <BankRec range={range} />}
+      {view === "reg" && <Registers range={range} />}
     </Card>
     <p className="text-[11px] leading-5 text-[var(--muted)]">قوائم إدارية من دفاتر دفترة. القوائم المعتمدة رسمياً (للبنك أو هيئة الزكاة) يجب أن يراجعها ويوقّعها محاسب قانوني مرخّص.</p>
   </div>;
