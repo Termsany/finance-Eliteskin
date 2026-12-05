@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 import { loadSupply } from "@/lib/supply-data";
 
@@ -14,7 +14,7 @@ type Col = [header: string, key: string, width?: number, money?: boolean];
 /** Excel workbook of any (or every) section of the finance hub. */
 export async function GET(req: Request) {
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin" || user.manager) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!user) return forbidden();
   const sp = new URL(req.url).searchParams;
   const from = sp.get("from") || "", to = sp.get("to") || "", section = sp.get("section") || "all";
   if (!DAY.test(from) || !DAY.test(to) || from > to) return NextResponse.json({ error: "فترة غير صحيحة" }, { status: 400 });

@@ -1,4 +1,4 @@
-import { nextMonth, prevMonth } from "@/lib/fmt";
+import { prevMonth } from "@/lib/fmt";
 /**
  * Expenses kept in this app (not in Daftra) — the three kinds of the first version:
  *  fixed: every month from `start` until `stop` (exclusive) or forever
@@ -20,20 +20,6 @@ export function activeIn(e: AppExpense, m: string) {
 
 /** Synthetic account per category, coded 5·… so the P&L counts it as an operating expense. Ids are negative to never clash with Daftra. */
 export const catAccount = (cat: string) => { const i = (CATS as readonly string[]).indexOf(cat); const n = i < 0 ? CATS.length : i; return { id: -(n + 1), code: `5·${n + 1}`, name: `مصروفات البرنامج: ${cat}` }; };
-
-/** One entry per due month (on the 1st) up to `today`'s month, and once-expenses on their date up to today. */
-export function toEntries(list: AppExpense[], today: string) {
-  const out: Array<{ id: number; kind: "expense"; date: string; amount: number; tax: number; account_id: number; vendor: string; note: string }> = [];
-  const cur = today.slice(0, 7);
-  for (const e of list) {
-    const acc = catAccount(e.cat);
-    if (e.type === "once") { if (e.date && e.date <= today) out.push({ id: -(e.id * 1000), kind: "expense", date: e.date, amount: e.amount, tax: 0, account_id: acc.id, vendor: "", note: e.name }); continue; }
-    if (!e.start) continue;
-    let k = 0;
-    for (let m = e.start; m <= cur && k < 240; m = nextMonth(m), k++) if (activeIn(e, m)) out.push({ id: -(e.id * 1000 + k + 1), kind: "expense", date: `${m}-01`, amount: e.amount, tax: 0, account_id: acc.id, vendor: "", note: e.name });
-  }
-  return out;
-}
 
 /** Monthly fixed costs in the shape the finance engine plans with. */
 export function toFixed(list: AppExpense[]) {

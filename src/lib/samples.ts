@@ -12,25 +12,6 @@ export const PROMO_LABELS: Record<PromoType, string> = { pms: "PMS", lunch: "د�
 
 /* ───────────── Helpers ───────────── */
 
-/** Units sold for a product in a given month, net of refunds. */
-export async function productUnitsSold(productId: number, month: string): Promise<{ units: number; sales: number }> {
-  const r = await query<{ units: string; sales: string }>(`
-    SELECT COALESCE(SUM(
-      it.quantity * CASE WHEN i.payment_status = 3 OR (i.total > 0 AND i.refund >= i.total) THEN 0
-                        WHEN i.total > 0 THEN GREATEST(0, 1 - i.refund / i.total) ELSE 1 END
-    ), 0) AS units,
-    COALESCE(SUM(
-      it.net * CASE WHEN i.payment_status = 3 OR (i.total > 0 AND i.refund >= i.total) THEN 0
-                    WHEN i.total > 0 THEN GREATEST(0, 1 - i.refund / i.total) ELSE 1 END
-    ), 0) AS sales
-    FROM daftra_invoice_items it
-    JOIN daftra_invoices i ON i.id = it.invoice_id
-    WHERE it.product_id = $1
-      AND to_char(i.invoice_date, 'YYYY-MM') = $2
-  `, [productId, month]);
-  return { units: Number(r.rows[0]?.units || 0), sales: r2(Number(r.rows[0]?.sales || 0)) };
-}
-
 /**
  * A rep's budget for a month: the monthly budget of the product assigned to the rep (see lib/budgets — computed per
  * product from the previous month's sales, editable by the owner). A rep without a product has no budget.

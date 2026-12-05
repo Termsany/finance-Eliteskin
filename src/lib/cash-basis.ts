@@ -1,11 +1,13 @@
 import { query } from "@/lib/db";
+import { finSettings } from "@/lib/fin-settings";
 import { getSetting } from "@/lib/settings";
 import { computeFinance, loadInput, riyadhToday, type Input } from "@/lib/finance";
 import { activeIn, type AppExpense } from "@/lib/app-expenses";
 import { openAmount } from "@/lib/offsets";
 import { loadOrders } from "@/lib/offsets-data";
 import { cashBalance, type CashBalance } from "@/lib/cash-balance";
-import { addMonths, forecastMonths, vatDue, type CashBasis, type Saved } from "@/lib/forecast";
+import { addMonths } from "@/lib/fmt";
+import { forecastMonths, vatDue, type CashBasis, type Saved } from "@/lib/forecast";
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 
@@ -32,8 +34,7 @@ export async function loadCashBasis(pre?: { inp: Input; fin: ReturnType<typeof c
     cashBalance(),
     loadOrders().catch(() => []),
     query<AppExpense>(`SELECT id, name, cat, amount::float8, type, start, "end", stop, date::text, note FROM app_expenses`).then(r => r.rows).catch(() => [] as AppExpense[]),
-    query<{ cash_collect_pct: number | null; vat_filing: string | null; monthly_sales_target: number | null; monthly_profit_target: number | null }>(
-      "SELECT cash_collect_pct, vat_filing, monthly_sales_target::float8, monthly_profit_target::float8 FROM fin_settings WHERE id=1").then(r => r.rows[0]).catch(() => undefined),
+    finSettings(),
     readSaved(),
   ]);
   const months = fin.monthly as Array<{ m: string; sales: number; opex: number; vat_out: number; vat_in: number }>;

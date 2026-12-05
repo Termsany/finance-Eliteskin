@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { loadToday } from "@/lib/today-data";
 
 /** The morning report is the text of the daily summary: same figures, same list. */
 const buildTodayBriefing = async () => (await loadToday()).briefing;
 
 export async function GET(req: Request) {
-  if (!(await getCurrentUser())) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await getCurrentUser())) return forbidden();
   if (new URL(req.url).searchParams.get("config") === "1") {
     const { getSetting } = await import("@/lib/settings");
     const [webhook, hour, last, login] = await Promise.all([getSetting("briefing_webhook"), getSetting("briefing_hour"), getSetting("briefing_last_sent"), getSetting("last_login")]);
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
 
 /** Save the briefing webhook and hour. */
 export async function PUT(req: Request) {
-  if (!(await getCurrentUser())) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await getCurrentUser())) return forbidden();
   const { setSetting } = await import("@/lib/settings");
   const b = await req.json().catch(() => null) as { webhook?: unknown; hour?: unknown } | null;
   if (b && "webhook" in b) {
@@ -32,7 +32,7 @@ export async function PUT(req: Request) {
 
 /** Send the briefing to the webhook right now (test / on-demand). */
 export async function POST() {
-  if (!(await getCurrentUser())) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await getCurrentUser())) return forbidden();
   const { getSetting } = await import("@/lib/settings");
   const url = (await getSetting("briefing_webhook"))?.trim();
   if (!url) return NextResponse.json({ error: "لم يُحدَّد رابط للتقرير الصباحي" }, { status: 400 });

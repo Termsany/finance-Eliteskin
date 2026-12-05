@@ -1,7 +1,8 @@
 import { pool, query } from "@/lib/db";
+import { finSettings } from "@/lib/fin-settings";
 import { getSetting, setSetting } from "@/lib/settings";
 import { riyadhToday } from "@/lib/riyadh-day";
-import { addDays } from "@/lib/fmt";
+import { addDays, nextMonth } from "@/lib/fmt";
 import { alerts, lastMonths, margins, productMonths, promoRoi, ratioBreakdown, ratios, reconcile, repStock, sampleRoi,
   type Issue, type Promo, type Sample, type SaleLine, type SProduct, type SRep } from "@/lib/sample-insights";
 import { PROMO_LABELS, type PromoType } from "@/lib/samples";
@@ -89,7 +90,7 @@ export async function loadSampleInputs(today: string) {
     query<{ rep_name: string; product_id: string; qty: string; date: string }>(
       "SELECT r.name rep_name, s.product_id, s.total_units qty, (s.dispensed_at AT TIME ZONE 'Asia/Riyadh')::date::text date FROM sample_records s JOIN reps r ON r.id = s.rep_id WHERE s.product_id IS NOT NULL"),
     query<{ name: string; product_id: string | null }>("SELECT name, product_id FROM reps WHERE active"),
-    query<{ sample_pct: string; promo_pct: string }>("SELECT sample_pct, promo_pct FROM fin_settings WHERE id=1"),
+    finSettings(),
   ]);
   const P: SProduct[] = products.rows.map(p => ({ id: Number(p.id), name: p.name, unit_cost: n(p.average_cost) }));
   const L: SaleLine[] = sales.rows.map(l => ({ date: l.date, client_id: l.client_id ? Number(l.client_id) : null, product_id: Number(l.product_id), qty: n(l.qty), net: n(l.net) }));
@@ -103,7 +104,7 @@ export async function loadSampleInputs(today: string) {
     label: e.promo_type === "other" && e.other_desc ? e.other_desc : PROMO_LABELS[e.promo_type] || e.promo_type, place: e.place, attendees: Array.isArray(e.attendees_json) ? e.attendees_json : [] }));
   const I: Issue[] = issues.rows.map(i => ({ rep: i.rep_name, product_id: Number(i.product_id), qty: n(i.qty), date: i.date }));
   const R: SRep[] = reps.rows.map(r => ({ name: r.name, product_id: r.product_id ? Number(r.product_id) : null }));
-  const st = settings.rows[0];
+  const st = settings;
   return { products: P, sales: L, samples: S, promos: PR, issues: I, reps: R, sample_pct: n(st?.sample_pct) || 3, promo_pct: n(st?.promo_pct) || 5 };
 }
 
@@ -136,4 +137,3 @@ export async function loadInsights(monthIn: string) {
       journal.rows.map(j => ({ month: j.month, account_id: Number(j.account_id), amount: n(j.amount) })), d.samples, d.promos),
   };
 }
-const nextMonth = (m: string) => { const [y, mo] = m.split("-").map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; };

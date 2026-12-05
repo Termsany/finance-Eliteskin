@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const { id } = await params;
   const repId = Number(id);
   if (!Number.isFinite(repId)) return NextResponse.json({ error: "معرف غير صحيح" }, { status: 400 });
@@ -32,7 +31,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const { id } = await params;
   await query("DELETE FROM reps WHERE id=$1", [Number(id)]);
   return NextResponse.json({ ok: true });

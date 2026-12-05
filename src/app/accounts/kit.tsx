@@ -6,7 +6,8 @@ export const sar = (n: number | null | undefined, d = 0) => n === null || n === 
 export const num = (n: number | null | undefined, d = 0) => n === null || n === undefined ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: d });
 export const pct = (n: number | null | undefined) => n === null || n === undefined ? "—" : `${n.toFixed(1)}%`;
 export const short = (n: number) => Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(Math.abs(n) >= 1e7 ? 0 : 2)}M` : Math.abs(n) >= 1e3 ? `${Math.round(n / 1e3)}K` : String(Math.round(n));
-export const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+export { MONTHS_AR as MONTHS } from "@/lib/fmt";
+import { MONTHS_AR as MONTHS } from "@/lib/fmt";
 export const mLabel = (m: string, full = false) => { const t = MONTHS[Number(m.slice(5, 7)) - 1] || m; return full ? `${t} ${m.slice(0, 4)}` : t.slice(0, 3); };
 export const C = { green: "#1aa865", teal: "#15646a", mint: "#33b3a6", orange: "#e16201", red: "#c92f36", blue: "#3b90e8", amber: "#e99608", violet: "#9676e3", slate: "#637274" };
 
@@ -86,6 +87,4 @@ export function Table<T extends Record<string, unknown>>({ rows, cols, search, i
   </div>;
 }
 
-export const STATUS_PAY: Record<number, [string, string]> = { 0: ["غير مدفوعة", "bg-red-50 text-red-700 ring-red-200"], 1: ["جزئي", "bg-amber-50 text-amber-800 ring-amber-200"], 2: ["مدفوعة", "bg-emerald-50 text-emerald-700 ring-emerald-200"], 3: ["مرتجعة", "bg-slate-100 text-slate-600 ring-slate-200"] };
 export function Pill({ text, cls }: { text: string; cls: string }) { return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${cls}`}>{text}</span>; }
-export const AGE: Array<[string, string, string]> = [["current", "غير مستحقة بعد", C.blue], ["1-30", "متأخرة 1–30 يوماً", C.amber], ["31-60", "31–60 يوماً", C.orange], ["61-90", "61–90 يوماً", C.red], ["90+", "أكثر من 90 يوماً", "#7f151c"]];

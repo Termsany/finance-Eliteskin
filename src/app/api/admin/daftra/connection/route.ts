@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { cleanSub, daftraCfg, getSetting, setSecret, setSetting } from "@/lib/settings";
 import { syncDaftra, testDaftra } from "@/lib/daftra";
 
 export const maxDuration = 300;
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
 /** What is connected (never the key itself). */
 export async function GET() {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const c = await daftraCfg();
   return NextResponse.json({ connected: !!c, source: c?.source ?? null, subdomain: c?.sub ?? (await getSetting("daftra_subdomain")) ?? "", domain: c?.domain ?? "daftra.com",
     key_hint: c ? `••••${c.key.slice(-4)}` : "" });
@@ -16,7 +15,7 @@ export async function GET() {
 
 /** Save the connection after a successful test, then sync right away. An empty key keeps the saved one. */
 export async function PUT(req: Request) {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as { subdomain?: unknown; domain?: unknown; api_key?: unknown; test_only?: unknown } | null;
   const sub = cleanSub(String(b?.subdomain || ""));
   const domain = ["daftra.com", "daftara.com"].includes(String(b?.domain)) ? String(b?.domain) : "daftra.com";
@@ -33,7 +32,7 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE() {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   await setSecret("daftra_key", null);
   return NextResponse.json({ ok: true });
 }

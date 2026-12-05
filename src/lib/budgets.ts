@@ -1,4 +1,5 @@
 import { pool, query } from "@/lib/db";
+import { finSettings } from "@/lib/fin-settings";
 import { prevMonth, r2, r3 } from "@/lib/fmt";
 import { riyadhToday } from "@/lib/riyadh-day";
 
@@ -27,7 +28,7 @@ export type ProductBudget = {
 };
 
 async function globals() {
-  const g = (await query<{ sample_pct: number; promo_pct: number }>("SELECT sample_pct::float8 sample_pct, promo_pct::float8 promo_pct FROM fin_settings WHERE id=1")).rows[0];
+  const g = await finSettings();
   return { sample_pct: g?.sample_pct ?? 3, promo_pct: g?.promo_pct ?? 5 };
 }
 

@@ -1,20 +1,18 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { finSettings } from "@/lib/fin-settings";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 
 const DAY = /^20\d\d-\d\d-\d\d$/;
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
-const admin = async () => { const u = await getCurrentUser(); return u && u.role === "admin" && !u.manager ? u : null; };
 
 export async function GET() {
-  if (!(await admin())) return forbid();
-  const r = await query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, cash_balance::float8, cash_as_of::text, monthly_sales_target::float8, monthly_profit_target::float8, sample_pct::float8, promo_pct::float8 FROM fin_settings WHERE id=1");
-  return NextResponse.json(r.rows[0] || {});
+  if (!(await getCurrentUser())) return forbidden();
+  return NextResponse.json((await finSettings()) || {});
 }
 
 /** Any of: target margins (both together), books start (a date, or null for "count everything"). */
 export async function PUT(req: Request) {
-  const u = await admin(); if (!u) return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const b = await req.json().catch(() => null) as { target_gross_margin?: unknown; target_net_margin?: unknown; books_start?: unknown; monthly_sales_target?: unknown; monthly_profit_target?: unknown; sample_pct?: unknown; promo_pct?: unknown } | null;
   if (!b) return NextResponse.json({ error: "طلب غير صحيح" }, { status: 400 });
   if (b.monthly_sales_target !== undefined || b.monthly_profit_target !== undefined) {

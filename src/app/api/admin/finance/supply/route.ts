@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { setSetting } from "@/lib/settings";
 import { loadSupply, readSupply, writeSupply, type ApprovedLine } from "@/lib/supply-data";
 
-const admin = async () => { const u = await getCurrentUser(); return u && u.role === "admin" && !u.manager ? u : null; };
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 const inRange = (v: unknown, a: number, b: number) => { const n = Number(v); return v !== "" && v !== null && v !== undefined && Number.isFinite(n) && n >= a && n <= b ? n : null; };
 
 /** The month's purchase order and its settings. */
 export async function GET() {
-  if (!(await admin())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   try { return NextResponse.json(await loadSupply()); }
   catch (e) { console.error("supply GET", e); return NextResponse.json({ error: "تعذر تحميل طلب الشهر" }, { status: 500 }); }
 }
@@ -23,7 +21,7 @@ export async function GET() {
  *  approve: { month, lines: [{ key, qty }] }      unapprove: month
  */
 export async function PUT(req: Request) {
-  if (!(await admin())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   if (!b) return bad("بيانات غير صحيحة");
   const s = await readSupply();

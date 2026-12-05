@@ -1,4 +1,4 @@
-import { addDays, r2, r3 } from "@/lib/fmt";
+import { addDays, prevMonth, r2, r3, whole as k } from "@/lib/fmt";
 /**
  * Samples and promotional spend: per product and month, spend as a share of sales, return on spend
  * (sales in the 90 days after against the 90 days before), rep sample stock, alerts and the tie-out to the books.
@@ -19,8 +19,7 @@ export type SRep = { name: string; product_id: number | null };
 const month = (d: string) => d.slice(0, 7);
 const cost = (s: Sample) => s.qty * s.unit_cost;
 const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((a, r) => a + f(r), 0);
-export const prevMonthOf = (m: string) => { const [y, mo] = m.split("-").map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`; };
-export const lastMonths = (end: string, n: number) => { const out = [end]; while (out.length < n) out.unshift(prevMonthOf(out[0])); return out; };
+export const lastMonths = (end: string, n: number) => { const out = [end]; while (out.length < n) out.unshift(prevMonth(out[0])); return out; };
 
 /* ───────── samples by product and month ───────── */
 export type Cell = { units: number; cost: number; sold: number; pct: number | null };
@@ -180,9 +179,8 @@ export function repStock(issues: Issue[], samples: Sample[], products: SProduct[
 export type SAlert = { level: "danger" | "warn" | "info"; title: string; text: string };
 export function alerts(m: string, a: { products: SProduct[]; sales: SaleLine[]; samples: Sample[]; promos: Promo[]; stock: ReturnType<typeof repStock>;
   sample_pct: number; promo_pct: number; unmapped: Array<{ name: string; units: number }> }) {
-  const out: SAlert[] = [], pm = prevMonthOf(m), m3 = new Set([prevMonthOf(pm), pm, m]);
+  const out: SAlert[] = [], pm = prevMonth(m), m3 = new Set([prevMonth(pm), pm, m]);
   const name = new Map(a.products.map(p => [p.id, p.name]));
-  const k = (n: number) => Math.round(n).toLocaleString("en-US");
   // 1) a product's samples above the approved share of last month's units sold
   const units = new Map<number, number>();
   for (const s of a.samples) if (month(s.date) === m && s.product_id != null) units.set(s.product_id, (units.get(s.product_id) || 0) + s.qty);

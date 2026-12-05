@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
 import { CATS, TYPE_LABEL, activeIn, type AppExpense } from "@/lib/app-expenses";
@@ -30,7 +31,7 @@ export function AppExpenses({ today, reload }: { today: string; reload: () => vo
   async function stop(e: AppExpense) {
     const from = window.prompt("من أي شهر تريد إيقاف هذا المصروف؟ (مثال: 2026-12)", month);
     if (!from) return;
-    const r = await fetch("/api/admin/expenses", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: e.id, stop: from }) });
+    const r = await sendJson("/api/admin/expenses", { id: e.id, stop: from }, "PATCH");
     if (r.ok) { toast("تم الإيقاف", "success"); changed(); } else toast("شهر غير صحيح", "error");
   }
   async function del(e: AppExpense) {

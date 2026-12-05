@@ -1,5 +1,6 @@
 "use client";
 import React, { useCallback, useEffect, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { Card, Kpi, sar, num, mLabel, C, Pill } from "./kit";
@@ -38,7 +39,7 @@ export function BudgetsPanel({ month, months, onMonth }: { month: string; months
   const tot = list.reduce((a, r) => ({ s: a.s + r.sample_budget * r.unit_cost, su: a.su + r.sample_used_cost, p: a.p + r.promo_budget, pu: a.pu + r.promo_used }), { s: 0, su: 0, p: 0, pu: 0 });
   async function recompute() {
     setBusy(true);
-    const r = await fetch("/api/admin/budgets", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ month }) });
+    const r = await sendJson("/api/admin/budgets", { month }, "POST");
     setBusy(false);
     if (r.ok) { toast("أُعيد حساب الميزانيات من مبيعات الشهر السابق، مع الإبقاء على الأرقام المعدّلة يدوياً.", "success"); await reload(); } else toast("تعذر إعادة الحساب.", "error");
   }
@@ -95,17 +96,17 @@ function EditBudget({ b, onClose, onSaved }: { b: Budget; onClose: () => void; o
   const calcS = Math.round(b.prev_units * (Number(sp) || 0) / 100 * 1000) / 1000, calcP = Math.round(b.prev_sales * (Number(pp) || 0) / 100 * 100) / 100;
   async function save(extra: Record<string, unknown> = {}) {
     setSaving(true);
-    const r = await fetch("/api/admin/budgets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({
+    const r = await sendJson("/api/admin/budgets", {
       month: b.month, product_id: b.product_id, as_default: asDefault,
       ...(Number(sp) !== b.sample_pct || Number(pp) !== b.promo_pct ? { sample_pct: Number(sp), promo_pct: Number(pp) } : {}),
-      sample_override: so.trim() === "" ? null : Number(so), promo_override: po.trim() === "" ? null : Number(po), note, ...extra }) });
+      sample_override: so.trim() === "" ? null : Number(so), promo_override: po.trim() === "" ? null : Number(po), note, ...extra });
     const j = await r.json().catch(() => null);
     setSaving(false);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ.", "error"); return; }
     onSaved();
   }
   async function resetPct() {
-    await fetch("/api/admin/budgets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ product_id: b.product_id, reset_pct: true }) });
+    await sendJson("/api/admin/budgets", { product_id: b.product_id, reset_pct: true });
     toast("سيُستخدم للصنف من الشهر القادم النسب العامة المحددة في الإعدادات.", "success");
   }
   const inp = "w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm", lbl = "mb-1 block text-xs font-bold text-[var(--muted)]";

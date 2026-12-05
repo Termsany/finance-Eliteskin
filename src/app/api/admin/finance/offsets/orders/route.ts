@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { pool, query } from "@/lib/db";
 import { cleanOrder, allocate, orderAmount, type OffsetStatus } from "@/lib/offsets";
 import { loadOrders } from "@/lib/offsets-data";
 
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 const bad = (m: string) => NextResponse.json({ error: m }, { status: 400 });
 const D = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 /** Create an offset order with its items. */
 export async function POST(req: Request) {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   const o = cleanOrder(b || {});
   if ("error" in o) return bad(o.error);
@@ -40,7 +39,7 @@ export async function POST(req: Request) {
  *  { id, ...order fields }                   edit the order (only while not settled)
  */
 export async function PATCH(req: Request) {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   const id = Number(b?.id);
   if (!Number.isInteger(id) || id <= 0) return bad("طلب غير صحيح");
@@ -94,7 +93,7 @@ export async function PATCH(req: Request) {
 
 /** Settle several orders of one supplier at once with one deducted amount, split oldest first. */
 export async function PUT(req: Request) {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   const ids = Array.isArray(b?.ids) ? b!.ids.map(Number).filter(n => Number.isInteger(n) && n > 0) : [];
   const date = String(b?.date || ""); const amount = Number(b?.amount);
@@ -121,7 +120,7 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0) return bad("طلب غير صحيح");
   await query("DELETE FROM offset_orders WHERE id=$1", [id]);

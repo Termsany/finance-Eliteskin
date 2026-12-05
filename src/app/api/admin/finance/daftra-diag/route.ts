@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 
 export async function GET() {
   const u = await getCurrentUser();
-  if (!u || u.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!u) return forbidden();
 
   const accounts = (await query<{ id: number; code: string; name: string; cat_id: number | null; balance: number | null; debit_total: number | null; credit_total: number | null }>(
     "SELECT id, code, name, cat_id, balance::float8, debit_total::float8, credit_total::float8 FROM daftra_accounts ORDER BY code"

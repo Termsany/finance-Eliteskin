@@ -1,4 +1,4 @@
-import { r2 } from "@/lib/fmt";
+import { r2, whole as k } from "@/lib/fmt";
 import type { PartyLine } from "@/lib/collections";
 import type { OffsetRow } from "@/lib/offsets";
 
@@ -15,7 +15,6 @@ export type NetLine = {
 };
 export type SupAlert = { kind: "ask" | "late" | "short" | "owes" | "unlinked"; level: "danger" | "warn" | "info"; title: string; text: string; key?: string; amount: number };
 
-const k = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** The page's key for an order's supplier: its Daftra number, else a Daftra supplier of the same name, else the typed name. */
 export function orderKey(r: Pick<OffsetRow, "supplier" | "supplier_id">, byName: Map<string, string>) {

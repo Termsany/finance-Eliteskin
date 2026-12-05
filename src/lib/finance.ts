@@ -2,7 +2,7 @@ import { query } from "@/lib/db";
 import { toFixed, type AppExpense } from "@/lib/app-expenses";
 
 import { riyadhToday } from "@/lib/riyadh-day";
-import { addDays } from "@/lib/fmt";
+import { addDays, addMonths, r2 } from "@/lib/fmt";
 import { ladder, neededMargin, type ProductPrefs } from "@/lib/pricing";
 export { riyadhToday };
 
@@ -31,7 +31,6 @@ export function clampRange(inp: Pick<Input, "settings">, from: string, to: strin
 export type Input = { sales: Doc[]; purchases: Doc[]; products: Product[]; payments: Payment[]; returns?: Payment[]; entries: Entry[]; accounts: Account[]; overrides: Record<number, Treatment>; fixed: Fixed[]; settings: Settings; today: string };
 
 /* ───────────────────────── helpers ───────────────────────── */
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const month = (d: string) => d.slice(0, 7);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
 export const norm = (s: string) => s.toLowerCase().replace(/[\s\-_()]+/g, " ").replace(/\s+/g, " ").trim();
@@ -206,7 +205,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const curM = month(inp.today);
   const firstSale = inp.sales.reduce((m, d) => d.date && month(d.date) < m ? month(d.date) : m, curM);
   const firstM = booksStart && month(booksStart) > firstSale ? month(booksStart) : firstSale;
-  let base = monthsBetween(shiftMonth(curM, -12), shiftMonth(curM, -1)).filter(m => m >= firstM);
+  let base = monthsBetween(addMonths(curM, -12), addMonths(curM, -1)).filter(m => m >= firstM);
   const baseFrom = `${base[0]}-01`, baseTo = addDays(`${curM}-01`, -1);
   // with a books start date one closed month is enough; before that, a provisional month-to-date average (≥ 7 days)
   let B = base.length >= (booksStart ? 1 : 3) && baseFrom <= baseTo ? computeCore(inp, baseFrom < (booksStart || "") ? booksStart! : baseFrom, baseTo) : null;
@@ -303,7 +302,6 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   };
 }
 
-function shiftMonth(m: string, n: number) { let [y, mo] = m.split("-").map(Number); mo += n; while (mo < 1) { mo += 12; y--; } while (mo > 12) { mo -= 12; y++; } return `${y}-${String(mo).padStart(2, "0")}`; }
 
 export const PRODUCTS_START = "2026-11-01";
 function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null }) | undefined): Settings {

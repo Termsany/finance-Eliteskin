@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
 export async function GET() {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const reps = await query<{ id: number; name: string; product_id: string | null; product_name: string | null; active: boolean; sample_pct: string | null; promo_pct: string | null }>(
     `SELECT r.id, r.name, r.product_id::text, p.name as product_name, r.active, r.sample_pct::text, r.promo_pct::text
      FROM reps r LEFT JOIN daftra_products p ON p.id = r.product_id ORDER BY r.active DESC, r.name`);
@@ -17,7 +16,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const b = await req.json().catch(() => null) as { name?: string; product_id?: number; sample_pct?: number | null; promo_pct?: number | null } | null;
   if (!b?.name?.trim()) return NextResponse.json({ error: "اسم المندوب مطلوب" }, { status: 400 });
   const name = b.name.trim().slice(0, 100);

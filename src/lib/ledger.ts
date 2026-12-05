@@ -1,4 +1,4 @@
-import { addDays, daysBetween, r2 } from "@/lib/fmt";
+import { addDays, daysBetween, r2, whole as k } from "@/lib/fmt";
 
 /**
  * Financial statements from the general ledger (Daftra journal lines). Pure — no I/O.
@@ -177,7 +177,6 @@ export function statements(accounts: LAccount[], lines: LLine[], from: string, t
   const is = incomeStatement(tb), cf = cashFlow(tb);
   const totals = { opening: r2(tb.reduce((s, r) => s + r.opening, 0)), debit: r2(tb.reduce((s, r) => s + r.debit, 0)), credit: r2(tb.reduce((s, r) => s + r.credit, 0)), closing: r2(tb.reduce((s, r) => s + r.closing, 0)) };
   const checks: Check[] = [];
-  const k = (n: number) => Math.round(n).toLocaleString("en-US");
   if (Math.abs(totals.debit - totals.credit) > 0.05 || Math.abs(totals.closing) > 0.05)
     checks.push({ level: "danger", text: `ميزان المراجعة غير متزن: المدين ${k(totals.debit)} والدائن ${k(totals.credit)}. يوجد قيد ناقص الطرف في دفترة.` });
   if (bs.unclassified.length) checks.push({ level: "danger", text: `${bs.unclassified.length} حساب غير مصنّف في أي قائمة (${bs.unclassified.slice(0, 3).map(a => a.name).join("، ")}). اختر له بندًا من ميزان المراجعة.` });

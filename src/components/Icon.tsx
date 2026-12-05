@@ -147,27 +147,3 @@ export function Icon({
   const Cmp = ICONS[name] ?? Circle;
   return <Cmp size={size} strokeWidth={strokeWidth} className={className} fill={fill} aria-hidden="true" />;
 }
-
-/* Legacy emoji glyphs (still produced by some data sources) → duotone icon + brand tone. */
-const GLYPH: Record<string, [string, string]> = {
-  "🚩": ["flag", "#ef4b4e"], "🗓": ["calendar", "#e99608"], "💰": ["sales", "#1aa865"], "🩺": ["doctors", "#3b90e8"],
-  "🔁": ["repeat", "#3b90e8"], "🏆": ["trophy", "#1aa865"], "👤": ["account", "#10484f"], "💊": ["products", "#9676e3"],
-  "📄": ["file", "#10484f"], "🖋": ["signature", "#9676e3"], "📨": ["send", "#3b90e8"], "⚡": ["sparkle", "#e99608"],
-  "📋": ["visits", "#33b3a6"], "📊": ["reports", "#e16201"], "📈": ["sales", "#1aa865"], "⬆": ["upload", "#10484f"],
-  "🧭": ["calendar", "#3b90e8"], "📑": ["reports", "#e16201"], "👥": ["reps", "#33b3a6"], "🧪": ["samples", "#9676e3"],
-  "⏰": ["time", "#ef4b4e"], "✎": ["pen", "#e99608"], "🔎": ["search", "#10484f"], "⚠": ["warn", "#e99608"], "💵": ["wallet", "#e16201"], "🌴": ["travel", "#33b3a6"],
-};
-export function glyphIcon(g: string): [string, string] | null {
-  return GLYPH[g] ?? GLYPH[g.replace(/️/g, "")] ?? null;
-}
-
-/** Renders a legacy emoji glyph as a duotone icon. `chip` wraps it in a tinted rounded square. */
-export function GlyphIcon({ g, size = 18, chip = false, plain = false, box = 36, className = "" }: { g: string; size?: number; chip?: boolean; plain?: boolean; box?: number; className?: string }) {
-  const m = glyphIcon(g);
-  if (!m) return chip ? <span className={`flex shrink-0 items-center justify-center rounded-xl bg-[var(--bg)] text-base ${className}`} style={{ width: box, height: box }}>{g}</span> : <span className={className}>{g}</span>;
-  const [name, color] = m;
-  if (!chip) return <Icon name={name} size={size} className={className} {...(plain ? {} : {})} />;
-  return <span className={`es-chip flex shrink-0 items-center justify-center rounded-xl ${className}`} style={{ width: box, height: box, color, background: `${color}1f` }}>
-    <Icon name={name} size={size} />
-  </span>;
-}

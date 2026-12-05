@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 
 /** PUT { account_id, treatment: "opex"|"cogs"|"exclude"|null } — how a Daftra account counts in the CRM P&L only. */
 export async function PUT(req: Request) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const b = await req.json().catch(() => null) as { account_id?: unknown; treatment?: unknown } | null;
   const id = Number(b?.account_id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "حساب غير صحيح" }, { status: 400 });

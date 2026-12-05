@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { repMonthSummary } from "@/lib/samples";
 import { productBudget, loadBudgets } from "@/lib/budgets";
 import { riyadhToday } from "@/lib/riyadh-day";
 
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
 /** List all reps with current month budget/usage, or a specific month via ?month=YYYY-MM */
 export async function GET(req: Request) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const url = new URL(req.url);
   const month = url.searchParams.get("month") || riyadhToday().slice(0, 7);
   const reps = (await query<{ id: number; name: string; product_id: string | null; product_name: string | null; active: boolean }>(
@@ -32,7 +31,7 @@ export async function GET(req: Request) {
 
 /** Hand samples over to a rep: { rep_id, units, product_id? (defaults to the rep's product), notes?, override_reason? } */
 export async function POST(req: Request) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin") return forbid();
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const b = await req.json().catch(() => null) as { rep_id?: number; units?: number; product_id?: number; notes?: string; override_reason?: string } | null;
   if (!b?.rep_id || !b.units || b.units <= 0) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
   const repId = Number(b.rep_id), units = Number(b.units);

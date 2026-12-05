@@ -1,20 +1,19 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { cleanExpense } from "@/lib/app-expenses";
 
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 const COLS = `id, name, cat, amount::float8, type, start, "end", stop, date::text, note`;
 
 /** The expenses kept in this app (rent, salaries, … that aren't recorded in Daftra). */
 export async function GET() {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const r = await query(`SELECT ${COLS} FROM app_expenses ORDER BY (type='once'), amount DESC, id`);
   return NextResponse.json({ expenses: r.rows.map(e => ({ ...e, id: Number(e.id) })) });
 }
 
 export async function POST(req: Request) {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   const e = cleanExpense(b || {});
   if ("error" in e) return NextResponse.json({ error: e.error }, { status: 400 });
@@ -25,7 +24,7 @@ export async function POST(req: Request) {
 
 /** { id, stop: "YYYY-MM" } stops a fixed expense from that month (null restarts it); { id, ...fields } edits it. */
 export async function PATCH(req: Request) {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   const id = Number(b?.id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "بند غير صحيح" }, { status: 400 });
@@ -43,7 +42,7 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await getCurrentUser())) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "بند غير صحيح" }, { status: 400 });
   await query("DELETE FROM app_expenses WHERE id=$1", [id]);

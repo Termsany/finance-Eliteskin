@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
-const forbid = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
-const guard = async () => { const u = await getCurrentUser(); return !u || u.role !== "admin"; };
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { OUTSIDE_PURPOSES } from "@/lib/samples-data";
 import { riyadhToday } from "@/lib/riyadh-day";
 
 /** Samples given outside field visits (conferences, gifts, doctor requests …) for ?month=YYYY-MM. */
 export async function GET(req: Request) {
-  if (await guard()) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const month = new URL(req.url).searchParams.get("month") || riyadhToday().slice(0, 7);
   const rows = (await query(
     `SELECT o.id, o.sample_date::text date, o.product_id::text, p.name product_name, o.quantity::float, o.unit_cost::float, o.purpose, o.recipient, o.client_id::text,
@@ -23,7 +21,7 @@ export async function GET(req: Request) {
 
 /** { sample_date, product_id, quantity, purpose, recipient, client_id?, rep_id?, notes? } — cost is the product's average cost today. */
 export async function POST(req: Request) {
-  if (await guard()) return forbid();
+  if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as { sample_date?: string; product_id?: number; quantity?: number; purpose?: string; recipient?: string; client_id?: number | null; rep_id?: number | null; notes?: string } | null;
   const qty = Number(b?.quantity);
   if (!b?.sample_date || !/^\d{4}-\d\d-\d\d$/.test(b.sample_date) || b.sample_date > riyadhToday() || !b.product_id || !(qty > 0))

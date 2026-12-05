@@ -9,19 +9,9 @@ vi.mock("@/lib/budgets", () => ({ productBudget: vi.fn() }));
 
 import { query } from "@/lib/db";
 import { productBudget } from "@/lib/budgets";
-import { productUnitsSold, ensureBudget, repMonthSummary, PROMO_LABELS } from "@/lib/samples";
+import { ensureBudget, repMonthSummary, PROMO_LABELS } from "@/lib/samples";
 
 const mockQuery = vi.mocked(query);
-
-describe("samples — productUnitsSold", () => {
-  it("sums units from invoice items net of refund ratio", async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ units: "150.000", sales: "45000.00" }], command: "", rowCount: 1, oid: 0, fields: [] });
-    const r = await productUnitsSold(1, "2026-10");
-    expect(r.units).toBe(150);
-    expect(r.sales).toBe(45000);
-    expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining("daftra_invoice_items"), [1, "2026-10"]);
-  });
-});
 
 describe("samples — ensureBudget", () => {
   it("is the monthly budget of the rep's product", async () => {

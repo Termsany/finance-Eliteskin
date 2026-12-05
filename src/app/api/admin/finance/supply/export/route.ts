@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { loadSupply } from "@/lib/supply-data";
 
 /** One supplier's order for the month as an Excel sheet: the approved quantities when the order is approved, else the suggested ones. */
 export async function GET(req: Request) {
   const u = await getCurrentUser();
-  if (!u || u.role !== "admin" || u.manager) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!u) return forbidden();
   const supplier = new URL(req.url).searchParams.get("supplier") || "";
   const s = await loadSupply();
   const lines = (s.approved ? s.approved.lines : s.order.lines.filter(l => l.qty > 0)).filter(l => l.supplier === supplier);

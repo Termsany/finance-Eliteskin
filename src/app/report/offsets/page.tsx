@@ -5,9 +5,9 @@ import { summarize, STATUS_LABEL, lineAmount } from "@/lib/offsets";
 import { loadOrders } from "@/lib/offsets-data";
 import { query } from "@/lib/db";
 import PrintBar from "./PrintBar";
+import { whole as k } from "@/lib/fmt";
 
 export const dynamic = "force-dynamic";
-const k = (n: number) => Math.round(n).toLocaleString("en-US");
 const C = { ink: "#16232b", muted: "#5f7177", navy: "#10484f", red: "#b42318", amber: "#b7791f", green: "#1e7a5a", border: "#e3ecec", soft: "#f3faf9" };
 
 /** Printable report (A4): what every supplier owes us in price differences, order by order. "Save as PDF" makes the PDF. */

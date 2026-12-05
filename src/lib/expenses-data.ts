@@ -1,4 +1,5 @@
 import { query } from "@/lib/db";
+import { finSettings } from "@/lib/fin-settings";
 import { riyadhToday } from "@/lib/riyadh-day";
 import { treatment, type Account, type Treatment } from "@/lib/finance";
 import { suggestCategory, isCat, type CatKey, type XEntry } from "@/lib/expenses";
@@ -9,7 +10,7 @@ const FACTOR = `CASE WHEN payment_status = 3 OR (total > 0 AND refund >= total) 
 
 /** Every Daftra expense since the books start, with how it counts and its heading; plus net sales by month. */
 export async function loadExpenses(today = riyadhToday()) {
-  const st = (await query<{ b: string | null }>("SELECT books_start::text b FROM fin_settings WHERE id=1")).rows[0]?.b || null;
+  const st = (await finSettings())?.books_start || null;
   const [entries, accounts, overrides, cats, sales] = await Promise.all([
     query<{ id: string; date: string; amount: number; tax: number; account_id: string | null; vendor: string; note: string }>(
       `SELECT id, entry_date::text date, amount::float8, tax::float8, account_id, vendor, note FROM daftra_cash_entries

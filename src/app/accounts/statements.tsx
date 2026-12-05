@@ -1,9 +1,11 @@
 "use client";
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { Detail, LineKey, Statements } from "@/lib/ledger";
 import { Card, Hint, MONTHS } from "./kit";
+import { r2 } from "@/lib/fmt";
 
 type Data = Statements & { fiscal_year_start: number; journal_lines: number; synced_at: string | null };
 type View = "income" | "balance" | "cash" | "tb";
@@ -81,7 +83,6 @@ function Balance({ d }: { d: Data }) {
   ];
   return <StatementTable head={[at(d.balance.as_of), at(d.balance_open.as_of)]} rows={rows} />;
 }
-const r2 = (n: number) => Math.round(n * 100) / 100;
 
 function Cash({ d }: { d: Data }) {
   const f = d.cash_flow;
@@ -117,7 +118,7 @@ function TrialBalance({ d, reload }: { d: Data; reload: () => void }) {
   const keys = Object.keys(d.lines) as LineKey[];
   async function setLine(id: number, line: string) {
     setBusy(id);
-    const r = await fetch("/api/admin/finance/statements", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ account_id: id, line: line || null }) });
+    const r = await sendJson("/api/admin/finance/statements", { account_id: id, line: line || null });
     const j = await r.json().catch(() => null); setBusy(null);
     if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("تم تغيير بند الحساب", "success"); reload(); }
   }
@@ -153,7 +154,7 @@ export function StatementsTab({ range }: { range: [string, string] }) {
   }, [range, toast]);
   useEffect(() => { void load(); }, [load]);
   async function setFy(m: number) {
-    const r = await fetch("/api/admin/finance/statements", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ fiscal_year_start: m }) });
+    const r = await sendJson("/api/admin/finance/statements", { fiscal_year_start: m });
     if (!r.ok) toast("تعذر الحفظ", "error"); else { toast("تم حفظ بداية السنة المالية", "success"); void load(); }
   }
   if (!d) return <div className="h-64 animate-pulse rounded-2xl bg-[var(--card)]" />;

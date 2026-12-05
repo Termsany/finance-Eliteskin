@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { CashBasisData } from "@/lib/cash-basis";
-import { avgSales, defaultFloor, accuracy, annuity, compareTerms, defaultOpts, expensesOf, extraSalesNeeded, forecast, forecastMonths, monthLabel, SCENARIOS, suggestInjection,
-  type FcRow, type Injection, type Scenario } from "@/lib/forecast";
+import {avgSales, defaultFloor, accuracy, annuity, compareTerms, defaultOpts, expensesOf, extraSalesNeeded, forecast, forecastMonths, SCENARIOS, suggestInjection, type FcRow, type Injection, type Scenario } from "@/lib/forecast";
+import { monthLabel } from "@/lib/fmt";
 import type { Tab } from "./AccountsHub";
 import { sar, short, C, Card, Hint } from "./kit";
 import { AppExpenses } from "./app-expenses";
@@ -68,7 +69,7 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
   const edit = (f: () => void) => { f(); setDirty(true); setSug(null); };
   const setAll = (f: (i: number) => number) => edit(() => setSales(s => ({ ...s, ...Object.fromEntries(months.slice(1).map((m, i) => [m, fmt(f(i))])) })));
   const put = async (body: unknown, ok: string) => {
-    const r = await fetch("/api/admin/finance/forecast", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await sendJson("/api/admin/finance/forecast", body);
     const j = await r.json().catch(() => null);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return false; }
     toast(ok, "success"); return true;
@@ -79,7 +80,7 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
     setSaving(false); if (ok) { setDirty(false); await load(true); }
   }
   async function setTarget(v: number) {
-    const r = await fetch("/api/admin/finance/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ monthly_sales_target: v, monthly_profit_target: d!.targets.profit }) });
+    const r = await sendJson("/api/admin/finance/settings", { monthly_sales_target: v, monthly_profit_target: d!.targets.profit });
     if (r.ok) { toast("أصبح هدف المبيعات الشهري " + fmt(v), "success"); await load(true); } else toast("تعذر الحفظ", "error");
   }
   const addInj = (x: Omit<Injection, "id">) => edit(() => setInj(l => [...l, { ...x, id: uid() }]));

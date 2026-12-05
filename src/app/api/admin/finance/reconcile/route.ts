@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
+import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { reconcile } from "@/lib/reconcile";
 
 /** One customer's reconciliation with Daftra (GET ?name=…), plus what the last sync received overall. */
 export async function GET(req: Request) {
-  const u = await getCurrentUser(); if (!u || u.role !== "admin" || u.manager) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const u = await getCurrentUser(); if (!u) return forbidden();
   const name = (new URL(req.url).searchParams.get("name") || "").trim().slice(0, 300);
   if (!name) return NextResponse.json({ error: "اختر العميل" }, { status: 400 });
   const inv = (await query<{ id: string; no: string; date: string; total: number; refund: number; unpaid: number; status: number; client_id: string | null }>(

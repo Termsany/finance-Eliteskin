@@ -1,10 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { useRouter, useSearchParams } from "next/navigation";
 import { tabLabel } from "@/lib/nav";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { FinData } from "./types";
+import { monthEnd as lastDay } from "@/lib/fmt";
 import { ExcelBtn, sar } from "./kit";
 import { Summary } from "./summary";
 import { StatementDrawer, type PartyKind } from "./parties";
@@ -34,7 +36,6 @@ const NO_RANGE: Partial<Record<Tab, boolean>> = { summary: true, collections: tr
 const tz = "Asia/Riyadh";
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
 const back = (months: number) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - months); return `${new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d).slice(0, 7)}-01`; };
-const lastDay = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 const PRESETS: Array<[string, () => [string, string]]> = [["هذا الشهر", () => [`${today().slice(0, 7)}-01`, today()]], ["الشهر الماضي", () => [back(1), lastDay(back(1).slice(0, 7))]],
   ["آخر 3 أشهر", () => [back(2), today()]], ["هذه السنة", () => [`${today().slice(0, 4)}-01-01`, today()]], ["آخر 12 شهراً", () => [back(11), today()]]];
 const ago = (iso: string | null) => { if (!iso) return "—"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? "الآن" : m < 60 ? `منذ ${m} دقيقة` : m < 1440 ? `منذ ${Math.round(m / 60)} ساعة` : `منذ ${Math.round(m / 1440)} يوم`; };
@@ -72,7 +73,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     if (!r.ok) toast(j?.error || "تعذرت المزامنة", "error"); else { toast("تم تحديث البيانات من دفترة", "success"); await load(); }
   }
   async function saveStart(v: string | null) {
-    const r = await fetch("/api/admin/finance/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ books_start: v }) });
+    const r = await sendJson("/api/admin/finance/settings", { books_start: v });
     const j = await r.json().catch(() => null);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
     toast(v ? `أصبحت الحسابات تبدأ من ${v}` : "أصبحت الحسابات تبدأ من أول فاتورة", "success"); setEditStart(null); await load();

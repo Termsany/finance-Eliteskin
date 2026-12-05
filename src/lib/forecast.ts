@@ -1,4 +1,4 @@
-import { VAT_RATE } from "@/lib/fmt";
+import { addMonths, monthLabel, r0, VAT_RATE } from "@/lib/fmt";
 
 /**
  * The cash forecast — the ONLY cash projection in the app. Month by month for this month and the next six:
@@ -46,11 +46,7 @@ export type Opts = { collect: number; gm: number; usual_opex: number };
 export type FcRow = { m: string; label: string; sales: number; collections: number; suppliers: number; goods: number; expenses: number; vat: number;
   inject: number; installment: number; net: number; balance: number };
 
-const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-export const monthLabel = (m: string) => `${AR_MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-export const addMonths = (m: string, n: number) => { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const diff = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
-const r0 = (n: number) => Math.round(n);
 export const annuity = (ratePct: number, n: number) => { const i = ratePct / 100 / 12; return n <= 0 ? 0 : i > 0 ? i / (1 - Math.pow(1 + i, -n)) : 1 / n; };
 
 /** This month and the next six. */

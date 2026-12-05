@@ -1,3 +1,4 @@
+import { r2 } from "@/lib/fmt";
 /**
  * The ONE pricing formula of the app (product table, its status, the price calculator, the price guard and the Excel report).
  *
@@ -13,7 +14,6 @@ export type ProductPrefs = { extra?: number; comm?: number; disc?: number; pack?
 export type Targets = { gross: number; net: number };   // percentages
 
 export const NEEDED_CAP = 0.7;
-const r2 = (n: number) => Math.round(n * 100) / 100;
 export const ceil5 = (n: number) => Math.ceil(n / 5) * 5;
 
 /** Price for a cost so that `share` of the price is left after it. */

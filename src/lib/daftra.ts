@@ -10,7 +10,6 @@ let CFG: DaftraCfg | null = null;
 export async function daftraConfigured() { CFG = await daftraCfg(); return !!CFG; }
 /** DAFTRA_BASE_URL points at a mock API in local tests only. */
 const base = (c: DaftraCfg) => process.env.DAFTRA_BASE_URL || `https://${c.sub}.${c.domain}/api2`;
-export const PAYMENT_LABEL: Record<number, string> = { 0: "غير مدفوعة", 1: "مدفوعة جزئياً", 2: "مدفوعة", 3: "مرتجعة" };
 
 type Json = Record<string, unknown>;
 async function get(path: string, cfg?: DaftraCfg): Promise<Json> {

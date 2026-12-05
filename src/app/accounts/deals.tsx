@@ -1,5 +1,6 @@
 "use client";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { sendJson } from "@/lib/send-json";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { Card, Kpi, sar, num, C, Pill, MONTHS } from "./kit";
@@ -50,7 +51,7 @@ export function DealsTab() {
   };
 
   async function patch(id: number, body: Record<string, unknown>, msg: string) {
-    const r = await fetch(`/api/admin/deals/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await sendJson(`/api/admin/deals/${id}`, body, "PATCH");
     if (r.ok) { toast(msg, "success"); await load(); } else toast("تعذر الحفظ.", "error");
   }
   async function remove(d: Deal) {

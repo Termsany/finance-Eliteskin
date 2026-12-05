@@ -1,7 +1,8 @@
 import { getSetting, setSetting } from "@/lib/settings";
 import { computeFinance, costBasis, loadInput, riyadhToday, type Input } from "@/lib/finance";
 import { basisRange, loadCashBasis, type CashBasisData } from "@/lib/cash-basis";
-import { addMonths, monthLabel, savedRun } from "@/lib/forecast";
+import { savedRun } from "@/lib/forecast";
+import { addMonths, monthLabel } from "@/lib/fmt";
 import { loadDeals } from "@/lib/deals-data";
 import { loadBudgets } from "@/lib/budgets";
 import { buildOrder, cashEffect, DEFAULT_CFG, growthFactor, received, type SupplyCfg } from "@/lib/supply";

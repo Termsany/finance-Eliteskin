@@ -3,6 +3,8 @@
  * Every figure is handed in by the server from the engines the rest of the app runs on (cash balance, cash forecast, collection plan,
  * budget, the month's order, clinic agreements, samples, VAT): nothing is recalculated here, only read, ranked and worded.
  */
+import { addDays, r2, whole as k } from "@/lib/fmt";
+
 export type Level = "danger" | "warn" | "info";
 export type Action = {
   id: string; level: Level; title: string; text: string;
@@ -13,10 +15,6 @@ export type Action = {
 /** action id → the first day it shows again */
 export type Hidden = Record<string, string>;
 
-const k = (n: number) => Math.round(n).toLocaleString("en-US");
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const DAY = 864e5;
-const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 
 export type ActionsIn = {
   today: string; month_label: string;

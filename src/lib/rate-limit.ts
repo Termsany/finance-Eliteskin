@@ -1,7 +1,7 @@
 // Persistent, cross-instance rate limiting backed by the login_attempts table
 // (counter sliding window + temporary block). Survives container restarts and
 // is shared across all app instances — unlike a per-process in-memory map.
-import { pool, query } from "./db";
+import { pool } from "./db";
 
 export type RlResult = { allowed: boolean; retryAfterMs: number };
 
@@ -64,18 +64,4 @@ export async function hitRateLimitDb(
   } finally {
     client.release();
   }
-}
-
-/** Read-only: milliseconds left on an active block for `key`, or 0 if not blocked. */
-export async function peekBlockedDb(key: string): Promise<number> {
-  const { rows } = await query<{ ms: string }>(
-    "SELECT CEIL(EXTRACT(EPOCH FROM (blocked_until - now())) * 1000)::bigint AS ms FROM login_attempts WHERE key=$1 AND blocked_until IS NOT NULL AND blocked_until > now()",
-    [key],
-  );
-  return rows[0] ? Number(rows[0].ms) : 0;
-}
-
-/** Clears the counter/block for `key` (e.g. after a successful login). */
-export async function clearRateLimitDb(key: string): Promise<void> {
-  await query("DELETE FROM login_attempts WHERE key=$1", [key]);
 }

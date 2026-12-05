@@ -14,5 +14,6 @@ ask which app before changing anything.
   cash forecast, products and pricing, account audit, Excel, settings
 - Does NOT belong here: anything about the reps' field work — visits, doctors, plans, team targets,
   rep expenses. Those live in «الميدان».
-- `src/lib/finance.ts` and `src/lib/daftra.ts` started as copies of «الميدان»'s; this app is now the
-  reference for accounting logic.
+- This app is the only place the company's books are computed; «الميدان» keeps a Daftra copy only for its sales hub.
+- Links with «الميدان» (header key `SHARED_API_KEY`): this app reads `/api/shared/field-samples` and `/api/shared/doctors` there
+  (`CRM_BASE_URL`); «الميدان» reads nothing from here.
