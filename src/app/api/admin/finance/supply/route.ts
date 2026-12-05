@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { setSetting } from "@/lib/settings";
 import { loadSupply, readSupply, writeSupply, type ApprovedLine } from "@/lib/supply-data";
+import { parseFixedCosts } from "@/lib/finance";
 
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 const inRange = (v: unknown, a: number, b: number) => { const n = Number(v); return v !== "" && v !== null && v !== undefined && Number.isFinite(n) && n >= a && n <= b ? n : null; };
@@ -18,6 +19,7 @@ export async function GET() {
  *  cfg: { cover, lead, samples }                 supplier_lead: { name: days | null }
  *  prefs: { productKey: { extra, comm, disc, pack } | null }
  *  products_start: "YYYY-MM-DD" | ""            ("" = every product, from the first invoice)
+ *  fixed_costs: [{ match, unit | markup }]       the owner's unit costs that replace the purchase average
  *  approve: { month, lines: [{ key, qty }] }      unapprove: month
  */
 export async function PUT(req: Request) {
@@ -47,6 +49,12 @@ export async function PUT(req: Request) {
     const v = String(b.products_start || "");
     if (v && !/^20\d\d-\d\d-\d\d$/.test(v)) return bad("تاريخ غير صحيح");
     await setSetting("products_start", v);
+  }
+  if (b.fixed_costs !== undefined) {
+    if (!Array.isArray(b.fixed_costs) || b.fixed_costs.length > 50) return bad("قائمة التكاليف غير صحيحة");
+    const rules = parseFixedCosts(b.fixed_costs);
+    if (rules.length !== b.fixed_costs.length) return bad("لكل صنف اسم، وتكلفة أو نسبة ربح صحيحة");
+    await setSetting("fixed_costs", JSON.stringify(rules));
   }
   if (b.unapprove) delete s.orders[String(b.unapprove)];
   if (b.approve) {

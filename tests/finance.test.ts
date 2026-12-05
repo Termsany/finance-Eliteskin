@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ query: vi.fn(), pool: { connect: vi.fn() } }));
-import { computeFinance, treatment, costBasis, planning, bucket, type Input, type Doc } from "@/lib/finance";
+import { computeFinance, treatment, costBasis, parseFixedCosts, planning, bucket, type Input, type Doc } from "@/lib/finance";
 import { mapCash } from "@/lib/daftra";
 
 const doc = (o: Partial<Doc>): Doc => ({ id: 1, no: "1", date: "2026-09-10", due_days: 30, party_id: 1, party: "عميل", city: "", branch: "", payment_status: 2, net: 0, tax: 0, total: 0, paid: 0, unpaid: 0, refund: 0, lines: [], ...o });
@@ -179,5 +179,29 @@ describe("dated cost and returns by document", () => {
     expect(f.kpi.purchases).toBe(1000);
     // 15 units left for 1000 → 66.67 each; sale of 3 kept 2 (refund share) → cogs 133.33
     expect(f.kpi.cogs).toBeCloseTo(133.33, 1);
+  });
+});
+
+describe("owner's fixed costs", () => {
+  const prods = [{ id: 21, name: "Alpha Serum 30ml", code: "", list_price: 500, buy_price: 0, average_cost: 300, min_price: null, stock: 4, active: true },
+    { id: 22, name: "Beta Lab Cream", code: "", list_price: 900, buy_price: 0, average_cost: 0, min_price: null, stock: 2, active: true },
+    { id: 23, name: "Alphabet Gel", code: "", list_price: 100, buy_price: 0, average_cost: 40, min_price: null, stock: 1, active: true }];
+  const rules = parseFixedCosts(JSON.stringify([{ match: "alpha, ألفا", unit: 150 }, { match: "beta lab", markup: 0.8 }, { match: "", unit: 5 }, { match: "x", unit: -1 }]));
+  const buy = doc({ id: 1, date: "2026-01-01", lines: [{ product_id: 21, item: "Alpha Serum 30ml", quantity: 10, net: 4000, tax: 0 }] });
+  const cb = costBasis([buy], prods, "2026-12-31", undefined, rules);
+  const L = (product_id: number | null, quantity = 1, net = 0, item = "") => ({ product_id, item, quantity, net, tax: 0 });
+  it("keeps only valid rules", () => { expect(rules.length).toBe(2); });
+  it("a fixed cost replaces the purchase average, matched on whole words in either language", () => {
+    expect(cb.costOn(L(21, 1, 500), "2026-03-01")).toBe(150);
+    expect(cb.cost(L(21))).toBe(150);
+    expect(cb.costOn(L(null, 1, 500, "سيروم ألفا"), "2026-03-01")).toBe(150);
+    expect(cb.cost(L(23))).toBe(40);   // "Alphabet" is not "Alpha"
+  });
+  it("a markup rule costs the selling price ÷ (1 + markup)", () => {
+    expect(cb.costOn(L(22, 2, 1800), "2026-03-01")).toBe(500);
+    expect(cb.cost(L(22))).toBe(500);   // from the list price
+  });
+  it("without rules nothing changes", () => {
+    expect(costBasis([buy], prods, "2026-12-31").cost(L(21))).toBe(400);
   });
 });

@@ -63,6 +63,7 @@ export function Products({ d, x, reload, go, subdomain }: { d: AccData; x: X; re
 
   return <div className="space-y-4">
     <StartBar d={d} onSaved={refresh} />
+    <FixedCosts d={d} onSaved={refresh} />
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       <Kpi label={`طلب ${sup?.label || "الشهر"}`} icon="send" color={C.teal} value={sup ? sar(sup.order.total) : "…"}
         sub={sup ? sup.approved ? `معتمد · ${sup.approved.lines.length} صنف` : `${sup.order.count} صنف · ${sup.order.suppliers.length} مورد` : "جارٍ الحساب"} onClick={() => orderRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
@@ -103,6 +104,41 @@ export function Products({ d, x, reload, go, subdomain }: { d: AccData; x: X; re
       ]} expand={r => <Detail r={r} o={byKey.get(r.key)} go={go} onPrice={() => price(r.key)} />} />
     </Card>
   </div>;
+}
+
+/** The owner's own unit costs that replace the purchase average for some products. */
+type FRow = { match: string; mode: "unit" | "markup"; value: string };
+function FixedCosts({ d, onSaved }: { d: AccData; onSaved: () => void }) {
+  const toast = useToast();
+  const saved = d.settings.fixed_costs || [];
+  const [rows, setRows] = useState<FRow[] | null>(null);
+  const start = () => setRows(saved.length ? saved.map(r => r.unit !== null ? { match: r.match, mode: "unit", value: String(r.unit) } : { match: r.match, mode: "markup", value: String(Math.round((r.markup || 0) * 1000) / 10) }) : [{ match: "", mode: "unit", value: "" }]);
+  const set = (i: number, p: Partial<FRow>) => setRows(rs => rs!.map((r, j) => j === i ? { ...r, ...p } : r));
+  async function save() {
+    const list = rows!.filter(r => r.match.trim()).map(r => r.mode === "unit" ? { match: r.match.trim(), unit: Number(r.value), markup: null } : { match: r.match.trim(), unit: null, markup: Number(r.value) / 100 });
+    if (list.some(r => r.unit !== null ? !(r.unit >= 0) : !(r.markup! >= 0)) || rows!.some(r => r.match.trim() && r.value.trim() === "")) { toast("أدخل التكلفة أو نسبة الربح لكل صنف", "error"); return; }
+    const e = await put({ fixed_costs: list }); if (e) { toast(e, "error"); return; }
+    toast("حُفظت التكاليف الثابتة", "success"); setRows(null); onSaved();
+  }
+  const show = (r: (typeof saved)[number]) => r.unit !== null ? sar(r.unit, 2) : `سعر البيع ÷ ${(1 + (r.markup || 0)).toFixed(2).replace(/\.?0+$/, "")} (ربح ${Math.round((r.markup || 0) * 1000) / 10}%)`;
+  return <Card title="تكلفة ثابتة لأصناف محددة" hint="تحل محل متوسط فواتير الشراء في تكلفة البضاعة المباعة وقيمة المخزون والأسعار المقترحة. يُطابَق الصنف بكلمة كاملة من اسمه (بالعربية أو الإنجليزية، وافصل بين الكلمات بفاصلة). الأرقام قبل الضريبة. صافي الربح في الدفاتر لا يتأثر."
+    right={rows === null ? <button type="button" onClick={start} className="text-xs font-bold text-[var(--navy)] hover:underline">{saved.length ? "تعديل" : "إضافة"}</button> : undefined}>
+    {rows === null ? saved.length ? <div className="divide-y divide-[var(--border)] text-[13px]">{saved.map(r => <div key={r.match} className="flex justify-between gap-3 py-1.5"><span className="font-semibold">{r.match}</span><b className="tabular-nums">{show(r)}</b></div>)}</div>
+      : <p className="text-[12.5px] text-[var(--muted)]">لا توجد. كل الأصناف تُحسب تكلفتها من متوسط فواتير الشراء.</p>
+    : <div className="space-y-2 text-[12.5px]">
+      {rows.map((r, i) => <div key={i} className="flex flex-wrap items-center gap-2">
+        <input value={r.match} onChange={e => set(i, { match: e.target.value })} placeholder="اسم الصنف أو كلمة منه" className="w-56 rounded-lg border border-[var(--border)] px-2 py-1.5" />
+        <select value={r.mode} onChange={e => set(i, { mode: e.target.value as FRow["mode"] })} className="rounded-lg border border-[var(--border)] px-2 py-1.5">
+          <option value="unit">تكلفة الوحدة (ر.س)</option><option value="markup">ربح % على التكلفة</option></select>
+        <input value={r.value} onChange={e => set(i, { value: e.target.value })} inputMode="decimal" dir="ltr" placeholder={r.mode === "unit" ? "0.00" : "80"} className="w-28 rounded-lg border border-[var(--border)] px-2 py-1.5 text-left" />
+        {r.mode === "markup" && r.value && <span className="text-[var(--muted)]">التكلفة = سعر البيع ÷ {(1 + Number(r.value) / 100).toFixed(2)}</span>}
+        <button type="button" onClick={() => setRows(rs => rs!.filter((_, j) => j !== i))} className="text-red-700 hover:underline">حذف</button>
+      </div>)}
+      <div className="flex gap-3 pt-1"><button type="button" onClick={() => setRows(rs => [...rs!, { match: "", mode: "unit", value: "" }])} className="font-bold text-[var(--navy)] hover:underline">+ صنف</button>
+        <button type="button" onClick={() => void save()} className="rounded-lg bg-[var(--navy)] px-3 py-1 font-bold text-white">حفظ</button>
+        <button type="button" onClick={() => setRows(null)} className="text-[var(--muted)]">إلغاء</button></div>
+    </div>}
+  </Card>;
 }
 
 /** The date product data counts from. */

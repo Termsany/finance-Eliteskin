@@ -22,7 +22,9 @@ export type Settings = { target_gross_margin: number; target_net_margin: number;
   /** product data counts from this date: older products are only sold until their stock runs out (never reordered) */
   products_start?: string | null;
   /** per product: shipping/customs %, rep commission %, max customer discount %, pack size (saved from the products page) */
-  prefs?: Record<string, ProductPrefs> };
+  prefs?: Record<string, ProductPrefs>;
+  /** the owner's fixed unit costs that replace the purchase average (products page) */
+  fixed_costs?: FixedCost[] };
 /** P&L and audits only count from the books start date; receivables/payables keep every open document. */
 export function clampRange(inp: Pick<Input, "settings">, from: string, to: string): [string, string] {
   const st = inp.settings.books_start || "";
@@ -87,12 +89,39 @@ export function returnsByDoc(docs: Doc[], credits: Credit[]): Returns {
 const NO_RETURNS: Returns = { f: keep, credits: [], byDoc: () => false };
 
 /**
+ * The owner's own unit costs (before VAT), entered on the products page, used instead of the purchase average.
+ * `match`: the product's name or words of it (comma-separated); `unit`: a fixed cost, or `markup`: profit on cost
+ * (0.8 = 80% → the cost is the selling price ÷ 1.8).
+ */
+export type FixedCost = { match: string; unit: number | null; markup: number | null };
+export function parseFixedCosts(v: unknown): FixedCost[] {
+  let a: unknown = v; if (typeof v === "string") { try { a = JSON.parse(v); } catch { return []; } }
+  if (!Array.isArray(a)) return [];
+  return a.flatMap((x): FixedCost[] => {
+    const r = x as Record<string, unknown>, match = String(r?.match ?? "").trim().slice(0, 200);
+    const unit = r?.unit === null || r?.unit === "" || r?.unit === undefined ? null : Number(r.unit);
+    const markup = r?.markup === null || r?.markup === "" || r?.markup === undefined ? null : Number(r.markup);
+    if (!match) return [];
+    if (unit !== null && Number.isFinite(unit) && unit >= 0 && unit < 1e9) return [{ match, unit, markup: null }];
+    if (markup !== null && Number.isFinite(markup) && markup >= 0 && markup <= 20) return [{ match, unit: null, markup }];
+    return [];
+  });
+}
+const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whole-word match on the normalised product name, for any of the rule's words (Arabic or Latin). */
+const ruleTest = (r: FixedCost) => {
+  const words = r.match.split(/[,،]/).map(w => norm(w)).filter(Boolean);
+  const re = new RegExp(`(^|[^a-z0-9\u0600-\u06ff])(${words.map(esc).join("|")})(?=$|[^a-z0-9\u0600-\u06ff])`);
+  return (name: string) => words.length > 0 && re.test(name);
+};
+
+/**
  * Purchase cost per product (net of VAT, after discounts and returns), as a moving weighted average: `costOn(line, day)` is the
  * average of everything bought up to that day, so a later purchase at another price never changes the profit of earlier sales.
  * A sale before the first recorded purchase (opening stock) takes the first purchase's cost; without purchases, the product card.
  * `cost(line)` is the average up to `upTo` (pricing and stock value). Also the last purchase of each product.
  */
-export function costBasis(purchases: Doc[], products: Product[], upTo: string, R: Returns = NO_RETURNS) {
+export function costBasis(purchases: Doc[], products: Product[], upTo: string, R: Returns = NO_RETURNS, rules: FixedCost[] = []) {
   const byKey = new Map<string, { qty: number; net: number; last?: { date: string; unit: number; supplier: string } }>();
   const hist = new Map<string, Array<{ date: string; qty: number; net: number }>>();
   const nameToId = new Map<string, number>(); for (const p of products) nameToId.set(norm(p.name), p.id);
@@ -120,8 +149,20 @@ export function costBasis(purchases: Doc[], products: Product[], upTo: string, R
     const p = l.product_id ? products.find(q => q.id === l.product_id) : products.find(q => norm(q.name) === norm(l.item));
     if (p && p.average_cost > 0) return p.average_cost; if (p && p.buy_price > 0) return p.buy_price; return null;
   };
-  const cost = (l: Line): number | null => { const x = byKey.get(keyOf(l)); return x && x.qty > 0 && x.net > 0 ? x.net / x.qty : card(l); };
+  // the owner's fixed cost wins over the purchase average
+  const byId = new Map(products.map(p => [p.id, p]));
+  const tests = rules.map(r => ({ r, t: ruleTest(r) }));
+  const fixed = (l: Line): number | null | undefined => {
+    if (!tests.length) return undefined;
+    const p = l.product_id ? byId.get(l.product_id) : undefined, name = norm(p?.name || l.item);
+    const rule = tests.find(x => x.t(name))?.r; if (!rule) return undefined;
+    if (rule.unit !== null) return rule.unit;
+    const price = l.quantity > 0 && l.net > 0 ? l.net / l.quantity : p?.list_price || (l.product_id ? undefined : products.find(q => norm(q.name) === name)?.list_price);
+    return price ? price / (1 + (rule.markup || 0)) : null;
+  };
+  const cost = (l: Line): number | null => { const f = fixed(l); if (f !== undefined) return f; const x = byKey.get(keyOf(l)); return x && x.qty > 0 && x.net > 0 ? x.net / x.qty : card(l); };
   const costOn = (l: Line, date: string): number | null => {
+    const f = fixed(l); if (f !== undefined) return f;
     const h = hist.get(keyOf(l)); if (!h?.length) return card(l);
     let lo = 0, hi = h.length - 1, at = 0;   // the last point on or before `date` (the first one when the sale came earlier)
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (h[mid].date <= date) { at = mid; lo = mid + 1; } else hi = mid - 1; }
@@ -139,7 +180,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const months = monthsBetween(from, to);
   const accById = new Map(inp.accounts.map(a => [a.id, a]));
   const RS = returnsByDoc(inp.sales, inp.credits?.sale || []), RP = returnsByDoc(inp.purchases, inp.credits?.purchase || []);
-  const cb = costBasis(inp.purchases, inp.products, to, RP);
+  const cb = costBasis(inp.purchases, inp.products, to, RP, inp.settings.fixed_costs);
   const saleDate = new Map(inp.sales.map(d => [d.id, d.date]));
   const M = new Map(months.map(m => [m, { m, sales: 0, cogs: 0, opex: 0, other: 0, purchases: 0, collected: 0, invoices: 0, vat_out: 0, vat_in: 0 }]));
 
@@ -377,21 +418,21 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
 
 export const PRODUCTS_START = "2026-11-01";
-function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null }) | undefined): Settings {
+function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fcost?: string | null }) | undefined): Settings {
   if (!r) return { target_gross_margin: 45, target_net_margin: 15, products_start: PRODUCTS_START, prefs: {} };
   let prefs: Record<string, ProductPrefs> = {};
   try { const v = r.supply ? JSON.parse(r.supply)?.prefs : null; if (v && typeof v === "object") prefs = v; } catch { /* none saved */ }
   const pstart = r.pstart === undefined || r.pstart === null ? PRODUCTS_START : /^\d{4}-\d{2}-\d{2}$/.test(r.pstart) ? r.pstart : null;
   let usual: number | null = null;
   try { const v = r.forecast ? JSON.parse(r.forecast)?.opex : null; usual = typeof v === "number" && v >= 0 ? v : null; } catch { /* no saved forecast */ }
-  return { target_gross_margin: r.target_gross_margin, target_net_margin: r.target_net_margin, books_start: r.books_start, usual_opex: usual, products_start: pstart, prefs };
+  return { target_gross_margin: r.target_gross_margin, target_net_margin: r.target_net_margin, books_start: r.books_start, usual_opex: usual, products_start: pstart, prefs, fixed_costs: parseFixedCosts(r.fcost ?? null) };
 }
 
 /** Monthly averages over a window (used for the advisor baseline). */
 function computeCore(inp: Input, from: string, to: string, monthsOverride?: number) {
   const inR = (d: string) => d >= from && d <= to; const n = monthsOverride || monthsBetween(from, to).length || 1;
   const RS = returnsByDoc(inp.sales, inp.credits?.sale || []);
-  const cb = costBasis(inp.purchases, inp.products, to, returnsByDoc(inp.purchases, inp.credits?.purchase || [])); const accById = new Map(inp.accounts.map(a => [a.id, a]));
+  const cb = costBasis(inp.purchases, inp.products, to, returnsByDoc(inp.purchases, inp.credits?.purchase || []), inp.settings.fixed_costs); const accById = new Map(inp.accounts.map(a => [a.id, a]));
   const saleDate = new Map(inp.sales.map(d => [d.id, d.date]));
   let sales = 0, salesGross = 0, cogs = 0, opex = 0, other = 0;
   for (const d of inp.sales) if (inR(d.date)) { const f = RS.f(d); sales += d.net * f; salesGross += d.total * f; for (const l of d.lines) { const u = cb.costOn(l, d.date); if (u !== null) cogs += l.quantity * f * u; } }
@@ -464,7 +505,7 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT id, code, name FROM daftra_accounts"),
     query("SELECT account_id, treatment FROM fin_account_overrides"),
     query("SELECT id, name, cat, amount::float8, type, start, \"end\", stop, date::text, note FROM app_expenses ORDER BY amount DESC"),
-    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply FROM fin_settings WHERE id=1"),
+    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fixed_costs') fcost FROM fin_settings WHERE id=1"),
     query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
     loadCredits(),
   ]);
@@ -476,5 +517,5 @@ export async function loadInput(today: string): Promise<Input> {
     entries: (entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })),
     accounts: (accounts.rows as Account[]).map(a => ({ ...a, id: Number(a.id) })),
     overrides: Object.fromEntries((overrides.rows as Array<{ account_id: string; treatment: Treatment }>).map(o => [Number(o.account_id), o.treatment])),
-    fixed: toFixed(app) as Fixed[], settings: readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null }) | undefined), today };
+    fixed: toFixed(app) as Fixed[], settings: readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fcost?: string | null }) | undefined), today };
 }
