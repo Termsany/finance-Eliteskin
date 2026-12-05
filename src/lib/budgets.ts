@@ -77,18 +77,20 @@ export async function budgetsAfterSync() {
   await ensureBudgets(riyadhToday().slice(0, 7));
 }
 
-/** The month's budgets with what has been used against them: samples handed over to reps or given straight from the warehouse, and promotion spend. */
+/** The month's budgets with what has been used against them: samples handed over to reps (custody in «الميدان») or given straight from the warehouse, and promotion spend. */
 export async function loadBudgets(month: string): Promise<ProductBudget[]> {
   await ensureBudgets(month);
   const today = riyadhToday();
   const rows = (await query<Record<string, string | null>>(
     `SELECT b.*, b.frozen_at IS NOT NULL OR $2 frozen, x.product_id IS NOT NULL pct_is_custom,
-       COALESCE((SELECT sum(total_units) FROM sample_records r WHERE r.product_id = b.product_id AND r.month = b.month), 0)
+       COALESCE((SELECT sum(units) FROM sample_handovers r WHERE r.product_id = b.product_id AND r.month = b.month), 0)
          + COALESCE((SELECT sum(quantity) FROM sample_outside o WHERE o.product_id = b.product_id AND o.rep_id IS NULL AND to_char(o.sample_date, 'YYYY-MM') = b.month), 0) sample_used,
-       COALESCE((SELECT sum(total_cost) FROM sample_records r WHERE r.product_id = b.product_id AND r.month = b.month), 0)
+       COALESCE((SELECT sum(cost) FROM sample_handovers r WHERE r.product_id = b.product_id AND r.month = b.month), 0)
          + COALESCE((SELECT sum(quantity * unit_cost) FROM sample_outside o WHERE o.product_id = b.product_id AND o.rep_id IS NULL AND to_char(o.sample_date, 'YYYY-MM') = b.month), 0) sample_used_cost,
        COALESCE((SELECT sum(amount) FROM promo_expenses e WHERE e.product_id = b.product_id AND e.month = b.month), 0) promo_used,
-       (SELECT string_agg(name, '، ' ORDER BY name) FROM reps WHERE active AND product_id = b.product_id) reps
+       COALESCE((SELECT string_agg(DISTINCT o.rep_name, '، ' ORDER BY o.rep_name) FROM field_product_owners o
+         JOIN sample_product_map m ON m.crm_product_id = o.crm_product_id WHERE m.product_id = b.product_id),
+       (SELECT string_agg(name, '، ' ORDER BY name) FROM reps WHERE active AND product_id = b.product_id)) reps
      FROM product_budgets b LEFT JOIN product_budget_pct x ON x.product_id = b.product_id
      WHERE b.month = $1 ORDER BY b.prev_sales DESC, b.product_name`, [month, frozenBy(month, today)])).rows;
   const n = (v: unknown) => Number(v) || 0, nn = (v: unknown) => v == null ? null : Number(v);

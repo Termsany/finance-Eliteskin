@@ -27,13 +27,12 @@ export async function ensureBudget(repId: number, month: string): Promise<RepBud
 /** Summary for a rep in a month: budget, used, remaining. */
 export async function repMonthSummary(repId: number, month: string) {
   const budget = await ensureBudget(repId, month);
-  const samplesUsed = (await query<{ total: string }>("SELECT COALESCE(SUM(total_units), 0) as total FROM sample_records WHERE rep_id=$1 AND month=$2", [repId, month])).rows[0];
-  const samplesCost = (await query<{ total: string }>("SELECT COALESCE(SUM(total_cost), 0) as total FROM sample_records WHERE rep_id=$1 AND month=$2", [repId, month])).rows[0];
+  const s = (await query<{ units: string; cost: string }>("SELECT COALESCE(SUM(units), 0) units, COALESCE(SUM(cost), 0) cost FROM sample_handovers WHERE rep_id=$1 AND month=$2", [repId, month])).rows[0];
   const promoUsed = (await query<{ total: string }>("SELECT COALESCE(SUM(amount), 0) as total FROM promo_expenses WHERE rep_id=$1 AND month=$2", [repId, month])).rows[0];
 
   return {
     budget,
-    samples: { budget_units: budget.sample_budget, used_units: Number(samplesUsed?.total || 0), used_cost: r2(Number(samplesCost?.total || 0)) },
+    samples: { budget_units: budget.sample_budget, used_units: Number(s?.units || 0), used_cost: r2(Number(s?.cost || 0)) },
     promo: { budget_amount: budget.promo_budget, used_amount: r2(Number(promoUsed?.total || 0)) },
   };
 }

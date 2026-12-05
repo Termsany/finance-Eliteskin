@@ -13,7 +13,8 @@ export type Sample = { id: string; date: string; source: "visit" | "outside"; pr
   rep: string; client_id: number | null; clinic: string; doctor: string; purpose: string };
 export type Promo = { id: number; date: string; product_id: number | null; amount: number; rep: string; label: string; place: string;
   attendees: Array<{ name: string; clinic: string; client_id: number | null }> };
-export type Issue = { rep: string; product_id: number; qty: number; date: string };
+/** A rep's product in custody («العهدة» in «الميدان»): handed = issued − returned + adjusted, used = his visit samples, since = the period's first issue. */
+export type Held = { rep: string; product_id: number; handed: number; used: number; balance: number; since: string };
 export type SRep = { name: string; product_id: number | null };
 
 const month = (d: string) => d.slice(0, 7);
@@ -160,19 +161,14 @@ function roiSummary(rows: Array<{ status: RoiStatus; cost: number; before: numbe
  * Per rep and product: handed over by the warehouse minus given in visits and outside visits. Movements count from the rep's
  * first recorded handover, so history from before the stock was tracked does not show as a shortage.
  */
-export function repStock(issues: Issue[], samples: Sample[], products: SProduct[]) {
+export function repStock(held: Held[], samples: Sample[], products: SProduct[]) {
   const name = new Map(products.map(p => [p.id, p.name]));
-  const since = new Map<string, string>();
-  for (const i of issues) if (!since.has(i.rep) || i.date < since.get(i.rep)!) since.set(i.rep, i.date);
-  const acc = new Map<string, { rep: string; product_id: number; issued: number; visits: number; outside: number }>();
-  const at = (rep: string, pid: number) => { const k = `${rep}|${pid}`; return acc.get(k) || acc.set(k, { rep, product_id: pid, issued: 0, visits: 0, outside: 0 }).get(k)!; };
-  for (const i of issues) at(i.rep, i.product_id).issued += i.qty;
-  for (const s of samples) {
-    if (!s.rep || s.product_id == null || !since.has(s.rep) || s.date < since.get(s.rep)!) continue;
-    at(s.rep, s.product_id)[s.source === "visit" ? "visits" : "outside"] += s.qty;
-  }
-  return [...acc.values()].map(r => ({ ...r, product: name.get(r.product_id) || `صنف #${r.product_id}`, since: since.get(r.rep)!, issued: r3(r.issued), visits: r3(r.visits), outside: r3(r.outside),
-    balance: r3(r.issued - r.visits - r.outside) })).sort((a, b) => a.rep.localeCompare(b.rep) || a.balance - b.balance);
+  return held.map(h => {
+    // samples given outside visits from the rep's custody are recorded here, not in «الميدان»
+    const outside = samples.filter(s => s.source === "outside" && s.rep === h.rep && s.product_id === h.product_id && s.date >= h.since).reduce((a, s) => a + s.qty, 0);
+    return { rep: h.rep, product_id: h.product_id, product: name.get(h.product_id) || `صنف #${h.product_id}`, since: h.since,
+      issued: r3(h.handed), visits: r3(h.used), outside: r3(outside), balance: r3(h.balance - outside) };
+  }).sort((a, b) => a.rep.localeCompare(b.rep) || a.balance - b.balance);
 }
 
 /* ───────── alerts ───────── */

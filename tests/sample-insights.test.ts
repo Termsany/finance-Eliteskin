@@ -64,9 +64,10 @@ describe("return on spend", () => {
 });
 
 describe("rep stock, alerts and the books", () => {
-  const issues = [{ rep: "أحمد", product_id: 1, qty: 5, date: "2026-08-01" }];
-  const stock = repStock(issues, [s({ date: "2026-07-01", qty: 50 }), s({ qty: 4 }), s({ qty: 3, source: "outside" })], P);
-  it("counts handovers against what was given out since the first handover", () => {
+  // «العهدة» in «الميدان»: 5 handed, 4 used in visits → 1 in hand; 3 more given outside visits here since the period began
+  const held = [{ rep: "أحمد", product_id: 1, handed: 5, used: 4, balance: 1, since: "2026-08-01" }];
+  const stock = repStock(held, [s({ date: "2026-07-01", qty: 50, source: "outside" }), s({ qty: 4 }), s({ qty: 3, source: "outside" })], P);
+  it("takes the custody balance from «الميدان» and subtracts what was given outside visits since the period began", () => {
     expect(stock).toEqual([expect.objectContaining({ rep: "أحمد", product: "Petitra", issued: 5, visits: 4, outside: 3, balance: -2, since: "2026-08-01" })]);
   });
   it("raises the expected alerts", () => {
