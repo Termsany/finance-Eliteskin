@@ -4,7 +4,7 @@ import { sendJson } from "@/lib/send-json";
 import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
 import { addMonths } from "@/lib/fmt";
-import { bucketOf, reminderText, type Age, type Bucket, type PartyLine, type Row } from "@/lib/collections";
+import { bucketOf, reminderText, weekOf, WEEKS, type Age, type Bucket, type PartyLine, type Row } from "@/lib/collections";
 import { concentration, prioritize, type Habit } from "@/lib/receivables";
 import { netSuppliers, orderKey, supplierAlerts, type SupAlert } from "@/lib/supplier-net";
 import type { OffsetOrder, OffsetRow } from "@/lib/offsets";
@@ -15,7 +15,7 @@ import type { AccData, Open } from "./AccountsHub";
 type Kind = "client" | "supplier";
 type Data = { kind: Kind; today: string; current: string; done: number | null; buckets: Bucket[]; parties: PartyLine[]; habits: Record<string, Habit>;
   totals: { open: number; overdue: number; age: Age } };
-type View = "due" | "age";
+type View = "due" | "age" | "week";
 type Sort = "amount" | "overdue" | "oldest";
 type AgeKey = "ok" | keyof Age;
 
@@ -81,12 +81,12 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   useEffect(() => { setD(null); setPick(null); setOpenRow(null); setSel(new Set()); setQ(""); void load(); }, [load]);
 
   const horizon = d ? addMonths(d.current, 5) : "";
-  const inPick = useCallback((r: Row) => !pick || !d ? true : view === "due" ? bucketOf(r.due, d.today, horizon) === pick
+  const inPick = useCallback((r: Row) => !pick || !d ? true : view === "week" ? weekOf(r.due, d.today) === pick : view === "due" ? bucketOf(r.due, d.today, horizon) === pick
     : pick === "ok" ? r.status !== "overdue" : r.status === "overdue" && (r.days <= 30 ? "d30" : r.days <= 60 ? "d60" : r.days <= 90 ? "d90" : "over") === pick, [pick, view, d, horizon]);
   /** What each party owes inside the chosen slice (the whole balance when nothing is chosen). */
   const amountOf = useCallback((p: PartyLine) => !pick ? p.total : view === "age" ? ageAmount(p, pick as AgeKey) : p.rows.filter(inPick).reduce((s, r) => s + r.unpaid, 0), [pick, view, inPick]);
 
-  const segments = useMemo(() => !d ? [] : view === "due"
+  const segments = useMemo(() => !d ? [] : view !== "age"
     ? d.buckets.map(b => ({ key: b.key, label: b.key === "later" ? "لاحقاً" : b.label.split(" ")[0], amount: b.amount, late: b.overdue, count: b.parties, color: b.key === d.current ? "#09233d" : b.key === "later" ? "#d9d3c7" : "#80bbd9" }))
     : AGE_SEG.map(([k, l, c]) => ({ key: k as string, label: l, amount: d.parties.reduce((s, p) => s + ageAmount(p, k), 0), late: 0, count: d.parties.filter(p => ageAmount(p, k) > 0).length, color: c })), [d, view]);
   const max = Math.max(1, ...segments.map(s => s.amount));
@@ -121,7 +121,10 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
     catch { toast("تعذر النسخ", "error"); }
   }
   const seg = (on: boolean) => `rounded-lg px-3 py-1.5 text-xs font-bold transition ${on ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`;
-  const pickLabel = pick ? segments.find(s => s.key === pick)?.label || "" : "";
+  const pickLabel = !pick ? "" : view === "week" ? WEEKS.find(w => w[0] === pick)?.[1] || "" : segments.find(s => s.key === pick)?.label || "";
+  const weeks = d ? WEEKS.map(([k, l]) => ({ key: k, label: l, amount: d.parties.reduce((s, p) => s + p.rows.filter(r => weekOf(r.due, d.today) === k).reduce((a, r) => a + r.unpaid, 0), 0),
+    count: d.parties.filter(p => p.rows.some(r => weekOf(r.due, d.today) === k)).length })) : [];
+  const weekMax = Math.max(1, ...weeks.map(w => w.amount));
 
   if (!d) return <div className="space-y-4"><div className="h-44 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-64 animate-pulse rounded-2xl bg-[var(--card)]" /></div>;
 
@@ -155,6 +158,19 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
       </div>
       {conc && conc.of > conc.parties && <p className="mt-3 text-[12.5px] leading-6 text-[var(--muted)]">{cnt(conc.parties, isC)} من أصل {conc.of} {conc.parties === 1 ? "يحمل" : conc.parties === 2 ? "يحملان" : "يحملون"} <b className="text-[var(--ink)]">{conc.pct}%</b> من المتأخر ({sar(conc.amount)})، و{conc.parties === 1 ? "البدء به" : "البدء بهم"} يحقق أكبر أثر.</p>}
     </section>
+
+    {/* ── suppliers: the payment schedule by week ── */}
+    {!isC && <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-[16px] font-bold text-[var(--navy)]">جدول السداد</h3>
+        <span className="text-[12.5px] text-[var(--muted)]">اضغط أسبوعاً لعرض ما يستحق فيه · المبالغ من رصيد دفترة قبل المقاصة</span></div>
+      <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">{weeks.map(w => { const on = view === "week" && pick === w.key;
+        return <button key={w.key} type="button" disabled={!w.amount} aria-pressed={on} onClick={() => { setView("week"); setPick(on ? null : w.key); setOpenRow(null); }}
+          className={`flex flex-col items-start gap-1.5 rounded-xl border-[1.5px] px-3.5 py-3 text-right transition disabled:opacity-40 ${on ? "border-[var(--navy)] bg-[var(--sky-light)]" : "border-[var(--border)] bg-[var(--card)] hover:border-[var(--border-strong)]"}`}>
+          <span className="text-[12.5px] text-[var(--muted)]">{w.label}{w.count ? ` · ${cnt(w.count, false)}` : ""}</span>
+          <b className="text-[18px] tabular-nums text-[var(--ink)]">{w.amount ? n(w.amount) : "—"}</b>
+          <span className="block h-1.5 w-full rounded bg-[var(--bg)]"><span className={`block h-1.5 rounded ${w.key === "late" ? "bg-red-700" : "bg-[var(--navy)]"}`} style={{ width: `${w.amount / weekMax * 100}%` }} /></span>
+        </button>; })}</div>
+    </section>}
 
     {/* ── suppliers: offsets in the same place ── */}
     {!isC && <section className="space-y-2">
@@ -206,7 +222,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
         <span className="text-[11.5px] text-[var(--muted)]">{view === "due" ? "المتأخر محسوب على الشهر الحالي · اضغط على أي شهر لتصفية القائمة" : "المدة منذ تاريخ الاستحقاق · اضغط على أي فئة لتصفية القائمة"}</span>
         {pick && <button type="button" onClick={() => setPick(null)} className="mr-auto rounded-full bg-[var(--navy)] px-3 py-1 text-[11.5px] font-bold text-white">{pickLabel} ✕</button>}
       </div>
-      <div className={`grid gap-2 ${view === "due" ? "grid-cols-4 sm:grid-cols-7" : "grid-cols-2 sm:grid-cols-5"}`}>{segments.map(s => { const on = pick === s.key;
+      <div className={`grid gap-2 ${view !== "age" ? "grid-cols-4 sm:grid-cols-7" : "grid-cols-2 sm:grid-cols-5"}`}>{segments.map(s => { const on = pick === s.key;
         return <button key={s.key} type="button" disabled={!s.amount} aria-pressed={on} onClick={() => { setPick(on ? null : s.key); setOpenRow(null); }}
           className={`flex flex-col items-stretch rounded-2xl border p-2 text-center transition disabled:opacity-40 ${on ? "border-[var(--navy)] bg-[var(--sky-light)] ring-2 ring-[var(--navy)]/15" : pick ? "border-[var(--border)] opacity-60 hover:opacity-100" : "border-[var(--border)] hover:-translate-y-0.5 hover:border-[var(--sky-border)]"}`}>
           <span className="flex h-16 items-end justify-center"><span className="flex w-8 flex-col justify-end overflow-hidden rounded-t-lg transition-all duration-700" style={{ height: `${Math.max(5, s.amount / max * 100)}%`, background: s.color }}>

@@ -31,3 +31,21 @@ export const MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل"
 /** «ديسمبر 2026» from YYYY-MM. */
 export const monthLabel = (m: string) => `${MONTHS_AR[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
+
+const QN = ["الأول", "الثاني", "الثالث", "الرابع"];
+/** The last `n` calendar quarters, oldest first, ending with the one that holds `today` (YYYY-MM-DD). */
+export function quarters(today: string, n = 4): Array<{ label: string; from: string; to: string }> {
+  let y = +today.slice(0, 4), q = Math.floor((+today.slice(5, 7) - 1) / 3);
+  const out: Array<{ label: string; from: string; to: string }> = [];
+  for (let i = 0; i < n; i++) {
+    const m0 = q * 3 + 1;
+    out.unshift({ label: `الربع ${QN[q]} ${y}`, from: `${y}-${String(m0).padStart(2, "0")}-01`, to: monthEnd(`${y}-${String(m0 + 2).padStart(2, "0")}`) });
+    if (--q < 0) { q = 3; y--; }
+  }
+  return out;
+}
+/** A quarterly filer files and pays the VAT return by the last day of the month after the quarter ends. */
+export function vatDeadline(quarterEnd: string): string {
+  const y = +quarterEnd.slice(0, 4), m = +quarterEnd.slice(5, 7);
+  return monthEnd(m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`);
+}
