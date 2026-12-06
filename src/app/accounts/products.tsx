@@ -22,7 +22,7 @@ const MOVE: Record<Move, [string, string]> = {
   legacy: ["قديم — حتى نفاد الرصيد", "text-stone-600"], idle: ["بلا حركة", "text-slate-500"],
 };
 const CLS: Record<Cls, string> = { A: "bg-emerald-600 text-white", B: "bg-sky-600 text-white", C: "bg-slate-300 text-slate-700" };
-const ClsBadge = ({ c }: { c: Cls | null | undefined }) => c ? <span title={c === "A" ? "من الأصناف التي تصنع 80% من ربحك" : c === "B" ? "تصنع 15% من الربح" : "مساهمة صغيرة في الربح"} className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10.5px] font-extrabold ${CLS[c]}`}>{c}</span> : null;
+const ClsBadge = ({ c }: { c: Cls | null | undefined }) => c ? <span title={c === "A" ? "من الأصناف التي تصنع 80% من ربحك" : c === "B" ? "تصنع 15% من الربح" : "مساهمة صغيرة في الربح"} className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10.5px] font-bold ${CLS[c]}`}>{c}</span> : null;
 const needsPrice = (p: P) => !p.legacy && ["loss", "below_breakeven", "thin"].includes(p.status);
 const listLow = (p: P) => !p.legacy && p.list_price > 0 && p.list_suggested !== null && p.list_price < p.list_suggested * 0.99;
 const put = (body: unknown) => sendJson("/api/admin/finance/supply", body)

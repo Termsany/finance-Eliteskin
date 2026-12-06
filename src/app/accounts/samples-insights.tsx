@@ -152,7 +152,7 @@ export function ByProductPanel({ data }: { data: Insights }) {
             {data.months.map(m => { const c = r.cells[m]; return <td key={m} className={td}>
               {c.units > 0 ? <button type="button" onClick={() => setPick({ id: r.product_id, name: r.name, m })} className="font-bold text-[var(--navy)] hover:underline">{show(c)}</button> : <span className="text-[var(--muted)]">{view === "pct" && c.sold > 0 ? "0%" : "—"}</span>}
             </td>; })}
-            <td className={`${td} font-extrabold`}>{view === "units" ? num(r.units) : view === "cost" ? sar(r.cost) : pct(r.pct)}</td>
+            <td className={`${td} font-bold`}>{view === "units" ? num(r.units) : view === "cost" ? sar(r.cost) : pct(r.pct)}</td>
           </tr>)}</tbody>
         </table></div>}
       <p className="mt-2 text-[11px] text-[var(--muted)]">اضغط على أي خانة لعرض توزيع العينات على المناديب والعيادات والأطباء. «% من المبيع» = وحدات العينات ÷ الوحدات المبيعة من الصنف في الشهر نفسه.</p>
@@ -172,7 +172,7 @@ function DrillModal({ pick, onClose }: { pick: { id: number; name: string; m: st
   for (const r of rows || []) { const k = r.rep || "غير محدد"; (groups.get(k) || groups.set(k, []).get(k)!).push(r); }
   return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={onClose}>
     <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[var(--card)] p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
-      <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-extrabold text-[var(--navy)]">{pick.name} — {mLabel(pick.m, true)}</h3>
+      <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-bold text-[var(--navy)]">{pick.name} — {mLabel(pick.m, true)}</h3>
         <button type="button" onClick={onClose} className="text-[var(--muted)]"><Icon name="x" size={18} /></button></div>
       {!rows ? <Loading /> : rows.length === 0 ? <Empty text="لا توجد سجلات." /> : [...groups].map(([rep, list]) => <div key={rep} className="mb-4">
         <div className="mb-1 flex justify-between text-sm font-bold"><span>{rep}</span><span>{num(list.reduce((s, r) => s + r.units, 0))} وحدة · {sar(list.reduce((s, r) => s + r.cost, 0))}</span></div>
@@ -249,7 +249,7 @@ export function StockPanel({ data }: { data: Insights }) {
       <thead><tr className="border-b border-[var(--border)] text-[11px] text-[var(--muted)]"><th className={th}>المندوب</th><th className={th}>الصنف</th><th className={th}>منذ</th><th className={th}>المستلَم</th><th className={th}>في الزيارات</th><th className={th}>خارج الزيارات</th><th className={th}>الرصيد</th></tr></thead>
       <tbody>{data.stock.map(r => <tr key={`${r.rep}|${r.product_id}`} className="border-b border-[var(--border)] last:border-0">
         <td className={`${td} font-bold`}>{r.rep}</td><td className={td}>{r.product}</td><td className={td}>{r.since}</td><td className={td}>{num(r.issued)}</td><td className={td}>{num(r.visits)}</td><td className={td}>{num(r.outside)}</td>
-        <td className={`${td} font-extrabold ${r.balance < 0 ? "text-red-700" : ""}`}>{num(r.balance)}{r.balance < 0 ? " (عجز)" : ""}</td>
+        <td className={`${td} font-bold ${r.balance < 0 ? "text-red-700" : ""}`}>{num(r.balance)}{r.balance < 0 ? " (عجز)" : ""}</td>
       </tr>)}</tbody>
     </table></div>}
   </Card>;
@@ -316,7 +316,7 @@ function OutsideForm({ purposes, clients, onClose, onSave }: { purposes: Record<
   const inp = "w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm", lbl = "mb-1 block text-xs font-bold text-[var(--muted)]";
   return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={onClose}>
     <div className="w-full max-w-lg rounded-2xl bg-[var(--card)] p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
-      <h3 className="mb-4 font-extrabold text-[var(--navy)]">تسجيل عينات خارج الزيارات</h3>
+      <h3 className="mb-4 font-bold text-[var(--navy)]">تسجيل عينات خارج الزيارات</h3>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div><label className={lbl}>التاريخ</label><input type="date" value={f.sample_date} onChange={set("sample_date")} className={inp} /></div>

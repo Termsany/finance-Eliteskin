@@ -9,7 +9,7 @@ export const short = (n: number) => Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(Ma
 export { MONTHS_AR as MONTHS } from "@/lib/fmt";
 import { MONTHS_AR as MONTHS } from "@/lib/fmt";
 export const mLabel = (m: string, full = false) => { const t = MONTHS[Number(m.slice(5, 7)) - 1] || m; return full ? `${t} ${m.slice(0, 4)}` : t.slice(0, 3); };
-export const C = { green: "#1aa865", teal: "#123755", mint: "#80bbd9", orange: "#e16201", red: "#c92f36", blue: "#3b90e8", amber: "#e99608", violet: "#9676e3", slate: "#5f6b7a" };
+export const C = { green: "#2e8a5c", teal: "#123755", mint: "#80bbd9", orange: "#c2620e", red: "#b42318", blue: "#2c6f97", amber: "#c8a56a", violet: "#7a6aa8", slate: "#8a93a0" };
 
 /** Small "?" that explains an accounting term in plain words. */
 export function Hint({ text }: { text: string }) {
@@ -20,9 +20,9 @@ export function Hint({ text }: { text: string }) {
 
 export function Kpi({ label, value, sub, icon, color = C.teal, hint, onClick, tone }: { label: string; value: string; sub?: React.ReactNode; icon: string; color?: string; hint?: string; onClick?: () => void; tone?: "good" | "bad" }) {
   const El = onClick ? "button" : "div";
-  return <El type={onClick ? "button" : undefined} onClick={onClick} className={`group rounded-2xl border border-[var(--border)] bg-white p-4 text-right transition ${onClick ? "hover:-translate-y-0.5 hover:border-[var(--sky-border)] hover:shadow-lg" : ""}`}>
+  return <El type={onClick ? "button" : undefined} onClick={onClick} className={`group rounded-2xl border border-[var(--border)] bg-white p-4 text-right transition ${onClick ? "hover:border-[var(--navy)]" : ""}`}>
     <div className="flex items-start justify-between gap-2"><span className="text-xs font-semibold text-[var(--muted)]">{label}{hint && <Hint text={hint} />}</span><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ color, background: `${color}1f` }}><Icon name={icon} size={18} /></span></div>
-    <div className={`mt-2 text-xl font-extrabold sm:text-2xl ${tone === "bad" ? "text-red-700" : tone === "good" ? "text-emerald-700" : "text-[var(--navy)]"}`}>{value}</div>
+    <div className={`mt-2 text-xl font-bold sm:text-2xl ${tone === "bad" ? "text-red-700" : tone === "good" ? "text-emerald-700" : "text-[var(--navy)]"}`}>{value}</div>
     {sub && <div className="mt-0.5 text-[11px] text-[var(--muted)]">{sub}</div>}
     {onClick && <div className="mt-1 text-[10.5px] font-bold text-[var(--sky-deep)] opacity-0 transition group-hover:opacity-100">التفاصيل ‹</div>}
   </El>;

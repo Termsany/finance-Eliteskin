@@ -49,10 +49,10 @@ export function AppExpenses({ today, reload }: { today: string; reload: () => vo
   const inp = "rounded-lg border border-[var(--border)] px-2.5 py-2 text-sm";
 
   return <Card title="مصروفات تضيفها أنت (غير مسجلة في دفترة)" hint="مصروفات تتوقعها وليست في دفترة: مصروف ثابت جديد من شهر معين، أو مؤقت لعدة أشهر، أو دفعة واحدة. تُضاف إلى المصروفات المعتادة من دفترة في التوقع ونقطة التعادل — فلا تسجّل هنا ما يُسجَّل أصلاً في دفترة حتى لا يُحسب مرتين."
-    right={<button type="button" onClick={() => setForm(blank)} className="flex items-center gap-1 rounded-full bg-[var(--navy)] px-3.5 py-1.5 text-xs font-bold text-white"><Icon name="new-visit" size={14} />إضافة مصروف</button>}>
+    right={<button type="button" onClick={() => setForm(blank)} className="flex items-center gap-1 rounded-lg bg-[var(--navy)] px-3.5 py-1.5 text-xs font-semibold text-white"><Icon name="new-visit" size={14} />إضافة مصروف</button>}>
     <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-      <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-bold text-[var(--muted)]">مصروفات هذا الشهر</div><div className="text-lg font-extrabold tabular-nums">{sar(monthTotal)}</div></div>
-      <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-bold text-[var(--muted)]">منها الثابتة والمؤقتة شهرياً</div><div className="text-lg font-extrabold tabular-nums">{sar(fixedTotal)}</div></div>
+      <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-bold text-[var(--muted)]">مصروفات هذا الشهر</div><div className="text-lg font-bold tabular-nums">{sar(monthTotal)}</div></div>
+      <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-bold text-[var(--muted)]">منها الثابتة والمؤقتة شهرياً</div><div className="text-lg font-bold tabular-nums">{sar(fixedTotal)}</div></div>
       <div className="rounded-2xl bg-[var(--sky-light)] p-3 text-[12.5px] leading-5">{ending ? <>«{ending.name}» ينتهي في <b>{ending.end}</b> — وبعده ينخفض مصروفك الشهري بمقدار <b>{sar(ending.amount)}</b>.</> : <span className="text-[var(--muted)]">لا توجد مصروفات مؤقتة قاربت على الانتهاء.</span>}</div>
     </div>
 

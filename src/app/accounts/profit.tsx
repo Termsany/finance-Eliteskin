@@ -65,14 +65,14 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
     <Clients d={d} />
 
     <details className="group rounded-2xl border border-[var(--border)] bg-white">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-extrabold text-[var(--navy)]">قائمة الدخل شهراً بشهر<span className="text-xs font-bold text-[var(--muted)] group-open:hidden">عرض</span></summary>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-bold text-[var(--navy)]">قائمة الدخل شهراً بشهر<span className="text-xs font-bold text-[var(--muted)] group-open:hidden">عرض</span></summary>
       <div className="px-4 pb-4"><Pnl d={d} pickMonth={pickMonth} /></div>
     </details>
 
     {/* ── cash: from today on ── */}
     <div ref={cashRef} className="scroll-mt-4 pt-2">
       <div className="mb-3 flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--sky-light)] text-[var(--navy)]"><Icon name="time" size={17} /></span>
-        <div><h2 className="text-lg font-extrabold text-[var(--navy)]">السيولة من اليوم فصاعداً</h2>
+        <div><h2 className="text-lg font-bold text-[var(--navy)]">السيولة من اليوم فصاعداً</h2>
           <p className="text-[12px] text-[var(--muted)]">لا تتأثر بالفترة المختارة أعلاه — تبدأ من رصيد البنك والخزينة اليوم: اكتب المبيعات والمصروفات المتوقعة لترى الرصيد شهراً بشهر، وأضف ضخاً إن لزم</p></div></div>
       <CashSection go={go} onNow={onCash} />
     </div>
@@ -93,7 +93,7 @@ function Bridge({ b }: { b: NonNullable<AccData["books"]> }) {
         <td className="p-2 text-right font-semibold">{r.label}</td>{cell(r.invoices)}{cell(r.books)}
         <td className={`p-2 text-center font-bold ${Math.abs(r.effect) < 1 ? "text-[var(--muted)]" : r.effect < 0 ? "text-red-700" : "text-emerald-700"}`}>{Math.abs(r.effect) < 1 ? "—" : sign(r.effect)}</td>
         <td className="max-w-[22rem] p-2 text-right text-[11.5px] leading-5 text-[var(--muted)]">{r.why}</td></tr>)}
-        <tr className="font-extrabold"><td className="p-2 text-right">صافي الربح</td>{cell(br.invoices_net)}{cell(br.books_net)}<td className="p-2 text-center">{Math.abs(br.diff) < 1 ? "—" : sign(br.diff)}</td><td /></tr>
+        <tr className="font-bold"><td className="p-2 text-right">صافي الربح</td>{cell(br.invoices_net)}{cell(br.books_net)}<td className="p-2 text-center">{Math.abs(br.diff) < 1 ? "—" : sign(br.diff)}</td><td /></tr>
       </tbody></table></div>
     {b.inventory && b.inventory.level !== "ok" && <p className={`mt-3 rounded-xl p-2.5 text-[12px] leading-5 ring-1 ${b.inventory.level === "danger" ? "bg-red-50 text-red-900 ring-red-200" : "bg-amber-50 text-amber-900 ring-amber-200"}`}>
       رصيد حساب المخزون في الدفاتر {sar(b.inventory.books)} وقيمة المخزون بالكميات الحالية × متوسط التكلفة {sar(b.inventory.stock)} — فرق {sar(b.inventory.diff)}{b.inventory.pct !== null ? ` (${pct(b.inventory.pct)})` : ""}.
@@ -133,7 +133,7 @@ function Waterfall({ steps, byCat, go }: { steps: ReturnType<typeof waterfall>; 
       const left = Math.min(x(s.from), x(s.to)), w = Math.max(0.6, Math.abs(x(s.to) - x(s.from)));
       return <div key={s.key}>
         <button type="button" disabled={!cat && s.key !== "cogs"} onClick={() => s.key === "cogs" ? go("products") : setOpen(open === s.key ? null : s.key)}
-          className={`grid w-full grid-cols-[minmax(0,8.5rem)_1fr_auto] items-center gap-2 rounded-lg px-1 py-1 text-right text-[12.5px] ${cat || s.key === "cogs" ? "hover:bg-[var(--bg)]" : ""} ${s.kind === "total" ? "font-extrabold" : ""}`}>
+          className={`grid w-full grid-cols-[minmax(0,8.5rem)_1fr_auto] items-center gap-2 rounded-lg px-1 py-1 text-right text-[12.5px] ${cat || s.key === "cogs" ? "hover:bg-[var(--bg)]" : ""} ${s.kind === "total" ? "font-bold" : ""}`}>
           <span className="truncate">{s.label}</span>
           <div className="relative h-5" dir="ltr"><div className="absolute top-0 h-5 rounded" style={{ left: `${left}%`, width: `${w}%`, background: s.color, opacity: s.kind === "total" ? 1 : 0.75 }} /></div>
           <span className="whitespace-nowrap tabular-nums">{s.kind === "minus" ? "(" : ""}{short(s.amount)}{s.kind === "minus" ? ")" : ""}
@@ -159,7 +159,7 @@ function MoneyNow({ money, go }: { money: ReturnType<typeof moneyNow>; go: (t: T
       <span className="min-w-0"><span className="font-semibold">{i.label}</span><span className="block text-[11px] text-[var(--muted)]">{i.note}</span></span>
       <b className={`whitespace-nowrap tabular-nums ${i.sign < 0 && i.amount > 0 ? "text-red-700" : "text-[var(--ink)]"}`}>{i.sign < 0 && i.amount > 0 ? "−" : ""}{sar(i.amount)}</b>
     </button>)}</div>
-    <div className="mt-2 flex items-center justify-between border-t border-[var(--border)] px-2 pt-2 text-[14px] font-extrabold"><span>صافي ما تملكه</span><span className={money.net < 0 ? "text-red-700" : "text-emerald-700"}>{sar(money.net)}</span></div>
+    <div className="mt-2 flex items-center justify-between border-t border-[var(--border)] px-2 pt-2 text-[14px] font-bold"><span>صافي ما تملكه</span><span className={money.net < 0 ? "text-red-700" : "text-emerald-700"}>{sar(money.net)}</span></div>
     {money.quick !== null && money.quick < 0 && <p className="mt-2 rounded-xl bg-amber-50 p-2.5 text-[12px] leading-5 text-amber-900 ring-1 ring-amber-200">
       النقد المتاح اليوم أقل مما عليك للموردين والضريبة بـ{sar(-money.quick)} — يعتمد سدادها على تحصيل العملاء في موعده.</p>}
   </Card>;
@@ -214,7 +214,7 @@ function Clients({ d }: { d: AccData }) {
   if (!rows.length) return null;
   const max = Math.max(1, ...rows.map(r => Math.abs(r.gross)));
   return <details className="group rounded-2xl border border-[var(--border)] bg-white">
-    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-extrabold text-[var(--navy)]">ربح كل عميل<span className="text-xs font-bold text-[var(--muted)] group-open:hidden">{rows.length} عميل · عرض</span></summary>
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-bold text-[var(--navy)]">ربح كل عميل<span className="text-xs font-bold text-[var(--muted)] group-open:hidden">{rows.length} عميل · عرض</span></summary>
     <div className="space-y-1 px-4 pb-4">{rows.slice(0, 25).map(c => <div key={c.name} className="grid grid-cols-[minmax(0,10rem)_1fr_auto_auto] items-center gap-2 text-[12.5px]">
       <span className="truncate font-semibold" title={c.name}>{c.name}</span>
       <div className="h-2 rounded-full bg-[var(--bg)]"><div className="h-2 rounded-full" style={{ width: `${Math.abs(c.gross) / max * 100}%`, background: c.gross < 0 ? C.red : C.mint }} /></div>

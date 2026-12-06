@@ -11,7 +11,7 @@ const SOURCE: Record<string, string> = { account: "حسابه في دفترة", 
 function Stat({ label, value, tone }: { label: string; value: string | number; tone?: "ok" | "bad" | "muted" }) {
   return <div className="rounded-xl bg-[var(--bg)] px-3 py-2 ring-1 ring-[var(--border)]">
     <div className="text-[11px] text-[var(--muted)]">{label}</div>
-    <div className={`text-base font-extrabold tabular-nums ${tone === "ok" ? "text-emerald-700" : tone === "bad" ? "text-red-700" : tone === "muted" ? "text-[var(--muted)]" : "text-[var(--navy)]"}`}>{value}</div>
+    <div className={`text-base font-bold tabular-nums ${tone === "ok" ? "text-emerald-700" : tone === "bad" ? "text-red-700" : tone === "muted" ? "text-[var(--muted)]" : "text-[var(--navy)]"}`}>{value}</div>
   </div>;
 }
 
@@ -21,7 +21,7 @@ function Parties({ kind, m }: { kind: "client" | "supplier"; m: PartyMatch }) {
   const rows = useMemo(() => m.rows.filter((r: MRow) => (all || r.daftra === null || Math.abs(r.diff || 0) >= 1) && (!q || r.name.includes(q.trim()))), [m, all, q]);
   const t = m.totals;
   return <section className="space-y-2">
-    <h3 className="text-[14px] font-extrabold text-[var(--navy)]">{isC ? "العملاء" : "الموردون"}</h3>
+    <h3 className="text-[14px] font-bold text-[var(--navy)]">{isC ? "العملاء" : "الموردون"}</h3>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <Stat label={isC ? "عملاء لهم رصيد" : "موردون لهم رصيد"} value={t.parties} />
       <Stat label="مطابق لدفترة" value={t.matched} tone="ok" />
@@ -66,7 +66,7 @@ export function DaftraMatch() {
       الفرق يعني حركة في جهة دون الأخرى: قيد يدوي على حساب العميل، أو رصيد افتتاحي، أو مستند لم يصل بعد — افتح الكشف وقارنه بكشف دفترة.</p>
     {d.synced.parties === 0 && <p className="rounded-xl bg-amber-50 p-3 text-[12px] font-bold text-amber-900">لم تُقرأ بطاقات العملاء والموردين من دفترة بعد. اضغط «حدّث من دفترة» وانتظر اكتمال المزامنة ثم افتح هذه الصفحة.</p>}
     <section className="space-y-2">
-      <h3 className="text-[14px] font-extrabold text-[var(--navy)]">الإجماليات</h3>
+      <h3 className="text-[14px] font-bold text-[var(--navy)]">الإجماليات</h3>
       <table className="w-full text-[12.5px]"><thead><tr className="border-b border-[var(--border-strong)] text-[11px] text-[var(--muted)]"><th className="p-2 text-right font-bold">الرصيد</th><th className="p-2 text-left font-bold">في البرنامج</th><th className="p-2 text-left font-bold">في دفاتر دفترة</th><th className="p-2 text-left font-bold">الفرق</th></tr></thead>
         <tbody>{b.controls.map(c => <tr key={c.key} className="border-b border-[var(--border)]"><td className="p-2 font-bold">{c.label}</td><td className="p-2 text-left tabular-nums" dir="ltr">{n(c.app)}</td><td className="p-2 text-left tabular-nums" dir="ltr">{n(c.books)}</td>
           <td className={`p-2 text-left font-bold tabular-nums ${Math.abs(c.diff) >= 1 ? "text-red-700" : "text-emerald-700"}`} dir="ltr">{Math.abs(c.diff) >= 1 ? n(c.diff) : "✓"}</td></tr>)}</tbody></table>
@@ -74,7 +74,7 @@ export function DaftraMatch() {
     <Parties kind="client" m={d.customers} />
     <Parties kind="supplier" m={d.suppliers} />
     <section className="space-y-2">
-      <h3 className="text-[14px] font-extrabold text-[var(--navy)]">أرصدة الحسابات</h3>
+      <h3 className="text-[14px] font-bold text-[var(--navy)]">أرصدة الحسابات</h3>
       {b.accounts.compared === 0 ? <p className="text-[12px] text-[var(--muted)]">لم ترسل دفترة أرصدة الحسابات، فلا يمكن مقارنة كل حساب برصيده هناك.</p>
         : gaps.length === 0 ? <p className="rounded-xl bg-emerald-50 p-3 text-[12px] font-bold text-emerald-800">أرصدة {b.accounts.compared} حساباً من القيود تساوي أرصدتها في دفترة.</p>
         : <><p className="text-[12px] text-[var(--muted)]">{gaps.length} من {b.accounts.compared} حساباً رصيدها من القيود المنسوخة يختلف عن رصيدها في دفترة — القوائم المالية لهذه الحسابات تحتاج مزامنة كاملة للقيود.</p>

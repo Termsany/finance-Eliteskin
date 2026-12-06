@@ -7,14 +7,14 @@ import { addMonths, daysBetween as days, monthEnd as last, monthLabel as mName, 
 
 export type CatKey = "salaries" | "rent" | "marketing" | "samples" | "travel" | "shipping" | "fees" | "other";
 export const CATS: Record<CatKey, { label: string; color: string; icon: string }> = {
-  salaries: { label: "الرواتب والأجور", color: "#123755", icon: "reps" },
-  rent: { label: "الإيجار والمرافق", color: "#3b90e8", icon: "clinic" },
-  marketing: { label: "التسويق والفعاليات", color: "#e16201", icon: "events" },
-  samples: { label: "العينات والهدايا", color: "#9676e3", icon: "gift" },
-  travel: { label: "السفر والتنقل", color: "#e99608", icon: "travel" },
-  shipping: { label: "الشحن والتوصيل", color: "#c8a56a", icon: "products" },
-  fees: { label: "الرسوم الحكومية والبنكية", color: "#c92f36", icon: "receipt" },
-  other: { label: "مصروفات أخرى", color: "#5f6b7a", icon: "wallet" },
+  salaries: { label: "الرواتب والأجور", color: "#09233d", icon: "reps" },
+  rent: { label: "الإيجار والمرافق", color: "#2c6f97", icon: "clinic" },
+  marketing: { label: "التسويق والفعاليات", color: "#c8a56a", icon: "events" },
+  samples: { label: "العينات والهدايا", color: "#80bbd9", icon: "gift" },
+  travel: { label: "السفر والتنقل", color: "#7a6aa8", icon: "travel" },
+  shipping: { label: "الشحن والتوصيل", color: "#8e6c3a", icon: "products" },
+  fees: { label: "الرسوم الحكومية والبنكية", color: "#b42318", icon: "receipt" },
+  other: { label: "مصروفات أخرى", color: "#8a93a0", icon: "wallet" },
 };
 export const CAT_KEYS = Object.keys(CATS) as CatKey[];
 export const isCat = (k: unknown): k is CatKey => typeof k === "string" && k in CATS;

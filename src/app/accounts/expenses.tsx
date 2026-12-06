@@ -58,7 +58,7 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
     ? void put("/api/admin/finance/overrides", { account_id, treatment }, "تغيّرت معاملة الحساب في البرنامج فقط، دون تغيير في دفترة.")
     : toast("هذه القيود ليس لها حساب في دفترة.", "error");
 
-  if (!d || !a) return <div className="space-y-4"><div className="h-48 animate-pulse rounded-[28px] bg-[var(--card)]" /><div className="h-24 animate-pulse rounded-[22px] bg-[var(--card)]" /><div className="h-72 animate-pulse rounded-[22px] bg-[var(--card)]" /></div>;
+  if (!d || !a) return <div className="space-y-4"><div className="h-48 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-24 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-72 animate-pulse rounded-2xl bg-[var(--card)]" /></div>;
 
   const fixedPct = a.recurring.avg ? Math.min(100, a.recurring.floor / a.recurring.avg * 100) : 0;
   const up = (a.delta ?? 0) > 0;
@@ -71,27 +71,26 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
   // per 100 riyals of sales: what the goods cost, what each heading takes, what is left
   const k = fin.kpi, per = (v: number) => k.sales > 0 ? v / k.sales * 100 : 0;
   const flow = k.sales > 0 ? [
-    { label: "تكلفة البضاعة المبيعة", v: per(k.cogs), color: "#94a3b8" },
+    { label: "تكلفة البضاعة المبيعة", v: per(k.cogs), color: "#d9d3c7" },
     ...a.byCat.filter(c => c.amount > 0).map(c => ({ label: CATS[c.cat].label, v: per(c.amount), color: CATS[c.cat].color, cat: c.cat })),
   ] : [];
   const left = k.sales > 0 ? per(k.net) : 0;
 
   return <div className="space-y-4">
     {/* ── the picture in one glance ── */}
-    <section className="relative overflow-hidden rounded-[28px] p-5 text-white shadow-xl sm:p-6" style={{ background: "linear-gradient(135deg, #3b1d0c 0%, #6b2d0a 45%, #a3440c 100%)" }}>
-      <div aria-hidden className="pointer-events-none absolute -left-16 -top-24 h-64 w-64 rounded-full opacity-30" style={{ background: "radial-gradient(circle, #fb923c 0%, transparent 70%)" }} />
-      <div className="relative grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
+      <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-white/70">المصروفات التشغيلية في الفترة · من دفترة</div>
-          <div className="mt-1 text-[34px] font-extrabold leading-none tabular-nums sm:text-[42px]">{n(a.total)} <span className="text-[16px] font-bold text-white/70">ر.س</span></div>
-          <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-white/10">{a.byCat.filter(c => c.amount > 0).map(c =>
-            <button key={c.cat} type="button" title={`${CATS[c.cat].label}: ${sar(c.amount)} (${c.share}%)`} onClick={() => { setOpenCat(c.cat); focus({ cat: c.cat }); }}
-              className={`h-full transition-all duration-700 hover:brightness-125 ${f.cat && f.cat !== c.cat ? "opacity-30" : ""}`} style={{ width: `${c.share}%`, background: CATS[c.cat].color }} />)}</div>
-          <div className="mt-3 flex flex-wrap gap-2 text-[12px] font-bold">
-            {a.delta !== null && <span className={`rounded-full px-3 py-1.5 ${up ? "bg-red-500/90" : "bg-emerald-500/90"}`}>{up ? "▲" : "▼"} {sar(Math.abs(a.delta))}{a.delta_pct !== null ? ` (${Math.abs(a.delta_pct).toFixed(0)}%)` : ""} عن الفترة السابقة</span>}
-            {a.of_sales !== null && <span className="rounded-full bg-white/15 px-3 py-1.5">{a.of_sales.toFixed(1)}% من المبيعات</span>}
-            {a.months > 1 && <span className="rounded-full bg-white/15 px-3 py-1.5">متوسط الشهر {sar(a.monthly_avg)}</span>}
-            <span className="rounded-full bg-white/10 px-3 py-1.5 font-semibold text-white/80">{entryWord(a.n)}</span>
+          <div className="text-[13px] font-semibold text-[var(--muted)]">المصروفات التشغيلية في الفترة · من دفترة</div>
+          <div className="mt-1 text-[30px] font-bold leading-none tabular-nums text-[var(--navy)] sm:text-[34px]">{n(a.total)} <span className="text-[14px] font-medium text-[var(--muted)]">ر.س</span></div>
+          <div className="mt-3.5 flex h-3.5 gap-0.5 overflow-hidden rounded-lg bg-[var(--bg)]">{a.byCat.filter(c => c.amount > 0).map(c =>
+            <button key={c.cat} type="button" title={`${CATS[c.cat].label}: ${sar(c.amount)} (${c.share}%)`} aria-label={`${CATS[c.cat].label}: ${sar(c.amount)}`} onClick={() => { setOpenCat(c.cat); focus({ cat: c.cat }); }}
+              className={`h-full transition hover:brightness-110 ${f.cat && f.cat !== c.cat ? "opacity-30" : ""}`} style={{ flex: c.amount, background: CATS[c.cat].color }} />)}</div>
+          <div className="mt-3 flex flex-wrap gap-2 text-[12px] font-semibold">
+            {a.delta !== null && <span className={`rounded-full px-3 py-1 ${up ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800"}`}>{up ? "▲" : "▼"} {sar(Math.abs(a.delta))}{a.delta_pct !== null ? ` (${Math.abs(a.delta_pct).toFixed(0)}%)` : ""} عن الفترة السابقة</span>}
+            {a.of_sales !== null && <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-[var(--ink-soft)] ring-1 ring-[var(--border)]">{a.of_sales.toFixed(1)}% من المبيعات</span>}
+            {a.months > 1 && <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-[var(--ink-soft)] ring-1 ring-[var(--border)]">متوسط الشهر {sar(a.monthly_avg)}</span>}
+            <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-[var(--muted)] ring-1 ring-[var(--border)]">{entryWord(a.n)}</span>
           </div>
         </div>
         {a.recurring.list.length > 0 && <FixedRing pct={fixedPct} floor={a.recurring.floor} avg={a.recurring.avg} />}
@@ -100,10 +99,10 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
 
     {/* ── what deserves a look ── */}
     {a.alerts.length > 0 && <section>
-      <div className="mb-2 flex items-center justify-between"><h3 className="flex items-center gap-1.5 font-extrabold text-[var(--navy)]"><Icon name="bell" size={16} />تستحق نظرة</h3>
+      <div className="mb-2 flex items-center justify-between"><h3 className="flex items-center gap-1.5 font-bold text-[var(--navy)]"><Icon name="bell" size={16} />تستحق نظرة</h3>
         {a.alerts.length > 4 && <button type="button" onClick={() => setAllAlerts(!allAlerts)} className="text-xs font-bold text-[var(--sky-deep)]">{allAlerts ? "عرض أقل" : `عرض الكل (${a.alerts.length})`}</button>}</div>
       <div className="grid gap-2 sm:grid-cols-2">{alerts.map((x, i) => { const [box, ink] = ALERT_CLS[x.level];
-        return <button key={i} type="button" onClick={() => x.filter && focus(x.filter)} className={`group flex items-start gap-2.5 rounded-2xl border p-3 text-right transition hover:-translate-y-0.5 hover:shadow-md ${box}`}>
+        return <button key={i} type="button" onClick={() => x.filter && focus(x.filter)} className={`group flex items-start gap-2.5 rounded-2xl border p-3 text-right transition hover:border-[var(--border-strong)] ${box}`}>
           <span className={`mt-0.5 shrink-0 ${ink}`}><Icon name={ALERT_ICON[x.kind]} size={17} /></span>
           <span className="min-w-0"><b className={`block text-[13px] ${ink}`}>{x.title}</b><span className="mt-0.5 block text-[11.5px] leading-5 text-[var(--ink)]/80">{x.text}</span>
             {x.filter && <span className="mt-1 block text-[10.5px] font-bold text-[var(--sky-deep)] opacity-0 transition group-hover:opacity-100">عرض القيود ‹</span>}</span>
@@ -158,7 +157,7 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
             <i className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: x.color }} /><span className="min-w-0 flex-1 truncate">{x.label}</span><b className="tabular-nums">{x.v.toFixed(1)}</b></button>)}
             {k.other_income > 0 && <div className="flex items-center gap-2 px-1.5 py-1 text-[12.5px] text-emerald-700"><i className="h-2.5 w-2.5 rounded-sm bg-emerald-300" /><span className="flex-1">+ إيرادات أخرى</span><b className="tabular-nums">{per(k.other_income).toFixed(1)}</b></div>}
           </div>
-          <div className={`mt-2 flex items-center justify-between rounded-xl px-3 py-2.5 font-extrabold ${left >= 0 ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+          <div className={`mt-2 flex items-center justify-between rounded-xl px-3 py-2.5 font-bold ${left >= 0 ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
             <span>{left >= 0 ? "يتبقّى ربحاً" : "خسارة"}</span><span className="tabular-nums">{Math.abs(left).toFixed(1)} ر.س من كل 100</span></div>
           <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">المبيعات {sar(k.sales)} · صافي الربح {sar(k.net)}. التفصيل الكامل في «الأرباح والخسائر».</p>
         </>}
@@ -193,8 +192,8 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
       <Card title="الثابت والمتغير" hint="الثابت: حسابات تكررت في معظم الأشهر الستة المقفلة الأخيرة (الرواتب والإيجار عادةً). مبلغه هو الوسيط الشهري لكل حساب، وهو الحد الأدنى الذي تدفعه الشركة كل شهر أياً كانت مبيعاتها.">
         {!a.recurring.list.length ? <div className="py-6 text-center text-sm text-[var(--muted)]">{a.recurring.months.length < 3 ? "يلزم ثلاثة أشهر مقفلة على الأقل لاكتشاف المصروفات المتكررة." : "لا توجد حسابات تتكرر شهرياً."}</div> : <>
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-bold text-[var(--muted)]">ثابت شهرياً</div><div className="mt-0.5 text-lg font-extrabold text-[var(--navy)] tabular-nums">{sar(a.recurring.floor)}</div></div>
-            <div className="rounded-2xl bg-amber-50 p-3"><div className="text-[11px] font-bold text-[var(--muted)]">متغير (متوسط)</div><div className="mt-0.5 text-lg font-extrabold text-amber-800 tabular-nums">{sar(Math.max(0, a.recurring.avg - a.recurring.floor))}</div></div>
+            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-bold text-[var(--muted)]">ثابت شهرياً</div><div className="mt-0.5 text-lg font-bold text-[var(--navy)] tabular-nums">{sar(a.recurring.floor)}</div></div>
+            <div className="rounded-2xl bg-amber-50 p-3"><div className="text-[11px] font-bold text-[var(--muted)]">متغير (متوسط)</div><div className="mt-0.5 text-lg font-bold text-amber-800 tabular-nums">{sar(Math.max(0, a.recurring.avg - a.recurring.floor))}</div></div>
           </div>
           <p className="mt-2 rounded-xl bg-[var(--bg)] px-3 py-2 text-[11.5px] leading-5">المصروفات الشهرية المعتمدة في التوقع ونقطة التعادل <b>{sar(fin.plan.monthly_fixed)}</b>{fin.plan.break_even_sales !== null && <> — ولتغطيتها تحتاج الشركة مبيعات شهرية لا تقل عن <b>{sar(fin.plan.break_even_sales)}</b> بهامشها الإجمالي المعتاد ({Math.round(fin.plan.gm)}%)</>}. تُعدَّل من «المصروفات المتوقعة» في صفحة الأرباح والسيولة.</p>
           <div className="mt-3 divide-y divide-[var(--border)]">{a.recurring.list.map(r => <button key={String(r.account_id)} type="button" onClick={() => focus({ account: r.account_id })} className="flex w-full items-center gap-2 py-2 text-right text-[12.5px] hover:bg-[var(--bg)]">
@@ -221,7 +220,7 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-48 flex-1"><input value={q} onChange={e => setQ(e.target.value)} placeholder="ابحث في البيان أو الجهة أو الحساب" className="w-full rounded-xl border border-[var(--border)] py-2 pl-3 pr-9 text-sm" />
             <span className="absolute right-3 top-2.5 text-[var(--muted)]"><Icon name="search" size={16} /></span></div>
-          {filterLabel && <button type="button" onClick={() => setF({})} className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white">{filterLabel}<Icon name="x" size={13} /></button>}
+          {filterLabel && <button type="button" onClick={() => setF({})} className="flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white">{filterLabel}<Icon name="x" size={13} /></button>}
         </div>
         <div className="mb-2 text-[11.5px] text-[var(--muted)]">{entryWord(rows.length)} · المصروف التشغيلي منها <b className="text-[var(--ink)]">{sar(rows.filter(e => e.treatment === "opex").reduce((s, e) => s + e.amount, 0))}</b></div>
         {!rows.length ? <div className="py-8 text-center text-sm text-[var(--muted)]">لا توجد قيود.</div>
@@ -245,11 +244,11 @@ function FixedRing({ pct, floor, avg }: { pct: number; floor: number; avg: numbe
   const R = 40, L = 2 * Math.PI * R;
   return <div className="flex items-center gap-3">
     <svg viewBox="0 0 100 100" className="h-24 w-24 shrink-0 -rotate-90">
-      <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,.14)" strokeWidth="9" />
-      <circle cx="50" cy="50" r={R} fill="none" stroke="#fdba74" strokeWidth="9" strokeLinecap="round" strokeDasharray={L} strokeDashoffset={L * (1 - pct / 100)} style={{ transition: "stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)" }} />
-      <text x="50" y="50" textAnchor="middle" dominantBaseline="central" transform="rotate(90 50 50)" fill="#fff" fontSize="21" fontWeight="800">{Math.round(pct)}%</text>
+      <circle cx="50" cy="50" r={R} fill="none" stroke="var(--bg)" strokeWidth="9" />
+      <circle cx="50" cy="50" r={R} fill="none" stroke="var(--champagne)" strokeWidth="9" strokeLinecap="round" strokeDasharray={L} strokeDashoffset={L * (1 - pct / 100)} style={{ transition: "stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)" }} />
+      <text x="50" y="50" textAnchor="middle" dominantBaseline="central" transform="rotate(90 50 50)" fill="var(--navy)" fontSize="21" fontWeight="700">{Math.round(pct)}%</text>
     </svg>
-    <div className="min-w-0"><div className="text-[13px] font-bold">مصروفات ثابتة</div><div className="mt-0.5 text-[11.5px] leading-5 text-white/70">{sar(floor)} شهرياً من متوسط {sar(avg)}<br />تُدفع أياً كانت المبيعات</div></div>
+    <div className="min-w-0"><div className="text-[13px] font-bold">مصروفات ثابتة</div><div className="mt-0.5 text-[11.5px] leading-5 text-[var(--muted)]">{sar(floor)} شهرياً من متوسط {sar(avg)}<br />تُدفع أياً كانت المبيعات</div></div>
   </div>;
 }
 

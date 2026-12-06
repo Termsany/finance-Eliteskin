@@ -19,7 +19,7 @@ type View = "due" | "age";
 type Sort = "amount" | "overdue" | "oldest";
 type AgeKey = "ok" | keyof Age;
 
-const AGE_SEG: Array<[AgeKey, string, string]> = [["ok", "في الموعد", "#10b981"], ["d30", "1–30 يوماً", "#f59e0b"], ["d60", "31–60 يوماً", "#f97316"], ["d90", "61–90 يوماً", "#ef4444"], ["over", "أكثر من 90 يوماً", "#991b1b"]];
+const AGE_SEG: Array<[AgeKey, string, string]> = [["ok", "لم يحن موعده", "#80bbd9"], ["d30", "1–30 يوماً", "#e3b98a"], ["d60", "31–60 يوماً", "#c2620e"], ["d90", "61–90 يوماً", "#b42318"], ["over", "أكثر من 90 يوماً", "#7a1a12"]];
 const HABIT_CLS: Record<string, string> = { "ممتاز": "bg-emerald-50 text-emerald-700", "جيد": "bg-sky-50 text-sky-700", "متأخر": "bg-amber-50 text-amber-800", "متعثر": "bg-red-50 text-red-700", "جديد": "bg-slate-100 text-slate-600" };
 const n = (x: number) => Math.round(x).toLocaleString("en-US");
 /** Arabic count of customers or suppliers: عميل واحد، عميلان، 3 عملاء، 11 عميلاً. */
@@ -27,7 +27,17 @@ const cnt = (k: number, isC: boolean) => { const [one, two, few, many] = isC ? [
   if (k === 0) return isC ? "لا عملاء" : "لا موردين";
   return k === 1 ? one : k === 2 ? two : k % 100 >= 3 && k % 100 <= 10 ? `${k} ${few}` : `${k} ${many}`; };
 const ageAmount = (p: PartyLine, k: AgeKey) => k === "ok" ? Math.max(0, p.total - p.overdue) : p.age[k];
-const severity = (p: PartyLine) => p.age.over > 0 || p.age.d90 > 0 ? "#dc2626" : p.age.d60 > 0 ? "#f97316" : p.overdue > 0 ? "#f59e0b" : "#10b981";
+const severity = (p: PartyLine) => p.age.over > 0 || p.age.d90 > 0 ? "#b42318" : p.age.d60 > 0 ? "#c2620e" : p.overdue > 0 ? "#e3b98a" : "#80bbd9";
+const ageBtn = (on: boolean) => `flex flex-col items-start gap-0.5 rounded-xl border-[1.5px] px-3 py-2.5 text-right transition ${on ? "border-[var(--navy)] bg-[var(--sky-light)]" : "border-[var(--border)] bg-[var(--card)] hover:border-[var(--border-strong)]"}`;
+/** A flat figure card (the design's KPI row). */
+function Kpi({ label, value, text, sub, tone, onClick }: { label: string; value: number | null; text?: string; sub?: string; tone?: "warn"; onClick?: () => void }) {
+  const El = onClick ? "button" : "div";
+  return <El type={onClick ? "button" : undefined} onClick={onClick} className={`min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-[18px] py-4 text-right ${onClick ? "transition hover:border-[var(--navy)]" : ""}`}>
+    <div className="text-[13px] font-semibold text-[var(--muted)]">{label}</div>
+    <div className={`mt-1 text-[22px] font-bold tabular-nums sm:text-[26px] ${tone === "warn" ? "text-orange-800" : "text-[var(--navy)]"}`}>{text ?? (value === null ? "—" : n(value))}{text === undefined && <span className="ms-1 text-[13px] font-medium text-[var(--muted)]">ر.س</span>}</div>
+    {sub && <div className="mt-0.5 text-[12.5px] text-[var(--muted)]">{sub}</div>}
+  </El>;
+}
 const rowLabel = (r: Row) => r.status === "overdue" ? `متأخرة ${r.days} يوماً` : r.days === 0 ? "تستحق اليوم" : `بعد ${-r.days} يوماً`;
 const ROW_CLS: Record<Row["status"], string> = { overdue: "bg-red-50 text-red-700", week: "bg-amber-50 text-amber-800", month: "bg-emerald-50 text-emerald-700" };
 
@@ -77,7 +87,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const amountOf = useCallback((p: PartyLine) => !pick ? p.total : view === "age" ? ageAmount(p, pick as AgeKey) : p.rows.filter(inPick).reduce((s, r) => s + r.unpaid, 0), [pick, view, inPick]);
 
   const segments = useMemo(() => !d ? [] : view === "due"
-    ? d.buckets.map(b => ({ key: b.key, label: b.key === "later" ? "لاحقاً" : b.label.split(" ")[0], amount: b.amount, late: b.overdue, count: b.parties, color: b.key === d.current ? "#f59e0b" : b.key === "later" ? "#94a3b8" : "#80bbd9" }))
+    ? d.buckets.map(b => ({ key: b.key, label: b.key === "later" ? "لاحقاً" : b.label.split(" ")[0], amount: b.amount, late: b.overdue, count: b.parties, color: b.key === d.current ? "#09233d" : b.key === "later" ? "#d9d3c7" : "#80bbd9" }))
     : AGE_SEG.map(([k, l, c]) => ({ key: k as string, label: l, amount: d.parties.reduce((s, p) => s + ageAmount(p, k), 0), late: 0, count: d.parties.filter(p => ageAmount(p, k) > 0).length, color: c })), [d, view]);
   const max = Math.max(1, ...segments.map(s => s.amount));
 
@@ -113,7 +123,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const seg = (on: boolean) => `rounded-lg px-3 py-1.5 text-xs font-bold transition ${on ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`;
   const pickLabel = pick ? segments.find(s => s.key === pick)?.label || "" : "";
 
-  if (!d) return <div className="space-y-4"><div className="h-44 animate-pulse rounded-[28px] bg-[var(--card)]" /><div className="h-28 animate-pulse rounded-[22px] bg-[var(--card)]" /><div className="h-64 animate-pulse rounded-[22px] bg-[var(--card)]" /></div>;
+  if (!d) return <div className="space-y-4"><div className="h-44 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-64 animate-pulse rounded-2xl bg-[var(--card)]" /></div>;
 
   const latePct = d.totals.open ? Math.round(d.totals.overdue / d.totals.open * 100) : 0;
   const ring = isC
@@ -122,29 +132,28 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
 
   return <div className="space-y-4">
     {/* ── the picture in one glance ── */}
-    <section className="relative overflow-hidden rounded-[28px] p-5 text-white shadow-xl sm:p-6" style={{ background: "linear-gradient(135deg, #09233d 0%, #09233d 45%, #123755 100%)" }}>
-      <div aria-hidden className="pointer-events-none absolute -left-16 -top-24 h-64 w-64 rounded-full opacity-25" style={{ background: "radial-gradient(circle, #80bbd9 0%, transparent 70%)" }} />
-      <div className="relative grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
-        <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-white/70">{isC ? "إجمالي المستحق لك لدى العملاء" : "الصافي المستحق عليك للموردين بعد المقاصة"}</div>
-          <div className="mt-1 text-[34px] font-extrabold leading-none tabular-nums sm:text-[42px]">{n(isC || !net ? d.totals.open : net.totals.net)} <span className="text-[16px] font-bold text-white/70">ر.س</span></div>
-          {!isC && net && net.totals.offset > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-white/80">
-            <span className="rounded-lg bg-white/10 px-2 py-1">في دفترة <b className="tabular-nums text-white">{n(net.totals.daftra)}</b></span><span>−</span>
-            <span className="rounded-lg bg-emerald-400/20 px-2 py-1">مقاصة لم تُخصم <b className="tabular-nums text-emerald-200">{n(net.totals.offset - net.totals.owes_us)}</b></span><span>=</span>
-            <b className="tabular-nums text-white">{n(net.totals.net)}</b>
-            {net.totals.owes_us > 0 && <span className="rounded-lg bg-emerald-400/20 px-2 py-1">ولك فوق ذلك <b className="tabular-nums text-emerald-200">{n(net.totals.owes_us)}</b> مقاصة تزيد على أرصدة بعض الموردين</span>}</div>}
-          <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-white/10">{AGE_SEG.map(([k, l, c]) => { const v = d.parties.reduce((s, p) => s + ageAmount(p, k), 0);
-            return v > 0 ? <button key={k} type="button" title={`${l}: ${sar(v)}`} onClick={() => { setView("age"); setPick(k); }} className="h-full transition-all duration-700 hover:brightness-125" style={{ width: `${v / (d.totals.open || 1) * 100}%`, background: c }} /> : null; })}</div>
-          <div className="mt-3 flex flex-wrap gap-2 text-[12px] font-bold">
-            <button type="button" onClick={() => { setView("age"); setPick(null); setSort("overdue"); }} className={`rounded-full px-3 py-1.5 transition hover:brightness-110 ${d.totals.overdue ? "bg-red-500/90" : "bg-white/15"}`}>{d.totals.overdue ? `متأخر ${sar(d.totals.overdue)} (${latePct}%)` : "لا توجد متأخرات"}</button>
-            <button type="button" onClick={() => { setView("due"); setPick(d.current); }} className="rounded-full bg-white/15 px-3 py-1.5 transition hover:bg-white/25">{isC ? "المطلوب تحصيله هذا الشهر" : "المطلوب دفعه هذا الشهر"} {sar(dueNow)}</button>
-            <span className="rounded-full bg-white/10 px-3 py-1.5 font-semibold text-white/80">{cnt(d.parties.length, isC)} · {d.parties.reduce((s, p) => s + p.rows.length, 0)} فاتورة مفتوحة</span>
-          </div>
-          {conc && conc.of > conc.parties && <p className="mt-3 flex items-start gap-1.5 text-[12.5px] leading-6 text-white/80"><span className="mt-1 shrink-0 text-teal-300"><Icon name="sparkle" size={14} /></span>
-            <span>{cnt(conc.parties, isC)} من أصل {conc.of} {conc.parties === 1 ? "يحمل" : conc.parties === 2 ? "يحملان" : "يحملون"} <b className="text-white">{conc.pct}%</b> من المتأخر ({sar(conc.amount)}) — {conc.parties === 1 ? "البدء به" : "البدء بهم"} يحقق أكبر أثر.</span></p>}
-        </div>
-        <Ring {...ring} />
+    <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <Kpi label={isC ? "لك لدى العملاء" : "عليك للموردين بعد المقاصة"} value={isC || !net ? d.totals.open : net.totals.net} sub={`${cnt(d.parties.length, isC)} · ${d.parties.reduce((s, p) => s + p.rows.length, 0)} فاتورة مفتوحة`} />
+      <Kpi label={isC ? "متأخر" : "متأخر السداد"} value={d.totals.overdue} tone={d.totals.overdue ? "warn" : undefined} sub={d.totals.overdue ? `${latePct}% من الإجمالي` : "لا توجد متأخرات"}
+        onClick={d.totals.overdue ? () => { setView("age"); setPick(null); setSort("overdue"); } : undefined} />
+      <Kpi label={isC ? "المطلوب تحصيله هذا الشهر" : "المطلوب دفعه هذا الشهر"} value={dueNow} sub={ring.sub} onClick={() => { setView("due"); setPick(d.current); }} />
+      {!isC && net && net.totals.offset > 0
+        ? <Kpi label="مقاصة لم تُخصم بعد" value={net.totals.offset - net.totals.owes_us} sub={`في دفترة ${n(net.totals.daftra)}${net.totals.owes_us > 0 ? ` · ولك فوق ذلك ${n(net.totals.owes_us)}` : ""}`} />
+        : <Kpi label={ring.label} value={null} text={`${Math.round(ring.pct)}%`} sub={isC ? "مما يستحق هذا الشهر" : "من الرصيد لم يحن موعده"} />}
+    </section>
+
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-[16px] font-bold text-[var(--navy)]">أعمار الديون</h3>
+        <span className="text-[12.5px] text-[var(--muted)]">اضغط شريحة لتصفية القائمة</span></div>
+      <div className="mt-3.5 flex h-3.5 gap-0.5 overflow-hidden rounded-lg bg-[var(--bg)]">{AGE_SEG.map(([k, l, c]) => { const v = d.parties.reduce((s, p) => s + ageAmount(p, k), 0);
+        return v > 0 ? <button key={k} type="button" title={`${l}: ${sar(v)}`} aria-label={`${l}: ${sar(v)}`} onClick={() => { setView("age"); setPick(pick === k && view === "age" ? null : k); }} className="h-full transition hover:brightness-110" style={{ flex: v, background: c }} /> : null; })}</div>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <button type="button" onClick={() => setPick(null)} aria-pressed={!pick} className={ageBtn(!pick)}><span className="text-[12.5px] text-[var(--muted)]">الكل</span><b className="text-[16px] tabular-nums">{n(d.totals.open)}</b></button>
+        {AGE_SEG.map(([k, l, c]) => { const v = d.parties.reduce((s, p) => s + ageAmount(p, k), 0), on = view === "age" && pick === k;
+          return <button key={k} type="button" disabled={!v} aria-pressed={on} onClick={() => { setView("age"); setPick(on ? null : k); setOpenRow(null); }} className={`${ageBtn(on)} disabled:opacity-40`}>
+            <span className="flex items-center gap-1.5 text-[12.5px] text-[var(--muted)]"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</span><b className="text-[16px] tabular-nums">{v ? n(v) : "—"}</b></button>; })}
       </div>
+      {conc && conc.of > conc.parties && <p className="mt-3 text-[12.5px] leading-6 text-[var(--muted)]">{cnt(conc.parties, isC)} من أصل {conc.of} {conc.parties === 1 ? "يحمل" : conc.parties === 2 ? "يحملان" : "يحملون"} <b className="text-[var(--ink)]">{conc.pct}%</b> من المتأخر ({sar(conc.amount)})، و{conc.parties === 1 ? "البدء به" : "البدء بهم"} يحقق أكبر أثر.</p>}
     </section>
 
     {/* ── suppliers: offsets in the same place ── */}
@@ -153,13 +162,13 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
         <b className="text-[15px] text-[var(--ink)]">المقاصة</b>
         <span className="text-[11.5px] text-[var(--muted)]">فروق الأسعار التي تسجّلها هنا ويخصمها المورد؛ الخصم الفعلي يُسجَّل في دفترة.</span>
         <span className="mr-auto flex flex-wrap gap-1.5">
-          <button type="button" disabled={!off} onClick={() => setForm({ order: "new" })} className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"><Icon name="pen" size={13} />أمر مقاصة جديد</button>
-          <button type="button" disabled={!off} onClick={() => setPrices(true)} className="rounded-full border border-[var(--border)] bg-[var(--card)] px-3.5 py-1.5 text-xs font-bold text-[var(--navy)]">الأسعار المتفق عليها</button>
-          <a href="/report/offsets" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-3.5 py-1.5 text-xs font-bold text-[var(--navy)]"><Icon name="file" size={13} />تقرير المقاصة</a>
+          <button type="button" disabled={!off} onClick={() => setForm({ order: "new" })} className="flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"><Icon name="pen" size={13} />أمر مقاصة جديد</button>
+          <button type="button" disabled={!off} onClick={() => setPrices(true)} className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--navy)]">الأسعار المتفق عليها</button>
+          <a href="/report/offsets" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--navy)]"><Icon name="file" size={13} />تقرير المقاصة</a>
         </span>
       </div>
       {supAlerts.length > 0 && <div className="grid gap-2 sm:grid-cols-2">{supAlerts.slice(0, 6).map((a, i) => <button key={i} type="button" onClick={() => actOn(a)}
-        className={`group flex items-start gap-2.5 rounded-2xl border p-3 text-right transition hover:-translate-y-0.5 hover:shadow-md ${a.level === "danger" ? "border-red-200 bg-red-50" : a.level === "warn" ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
+        className={`group flex items-start gap-2.5 rounded-2xl border p-3 text-right transition hover:border-[var(--border-strong)] ${a.level === "danger" ? "border-red-200 bg-red-50" : a.level === "warn" ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
         <span className={`mt-0.5 shrink-0 ${a.level === "danger" ? "text-red-700" : a.level === "warn" ? "text-amber-800" : "text-emerald-700"}`}><Icon name={a.kind === "unlinked" ? "warn" : a.kind === "ask" ? "wallet" : a.kind === "owes" ? "repeat" : "clock"} size={17} /></span>
         <span className="min-w-0"><b className={`block text-[13px] ${a.level === "danger" ? "text-red-700" : a.level === "warn" ? "text-amber-900" : "text-emerald-800"}`}>{a.title}</b>
           <span className="mt-0.5 block text-[11.5px] leading-5 text-[var(--ink)]/80">{a.text}</span>
@@ -173,11 +182,11 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
       <div className="mb-2 flex items-baseline gap-2 px-1"><b className="text-[15px] text-[var(--ink)]">{isC ? "أولويات التحصيل اليوم" : "أولويات السداد"}</b>
         <span className="text-[11.5px] text-[var(--muted)]">مرتّبة بحسب المبلغ المتأخر ومدة تأخره{isC ? " وعادة العميل في السداد" : ""}</span></div>
       <div className="flex snap-x gap-3 overflow-x-auto pb-1">{top.map((t, i) => { const p = d.parties.find(z => z.key === t.key)!;
-        return <article key={t.key} className="group relative w-[270px] shrink-0 snap-start overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--sky-border)] hover:shadow-lg">
+        return <article key={t.key} className="group relative w-[270px] shrink-0 snap-start overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 transition hover:border-[var(--navy)]">
           <span aria-hidden className="absolute inset-y-0 right-0 w-1.5" style={{ background: severity(p) }} />
           <div className="flex items-start gap-2.5">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--navy)] text-[13px] font-extrabold text-white">{i + 1}</span>
-            <div className="min-w-0"><b className="block truncate text-[14px] text-[var(--ink)]">{t.party}{p.dup && p.party_id ? <span className="mr-1 text-[11px] font-semibold text-[var(--muted)]" dir="ltr">#{p.party_id}</span> : null}</b><span className="text-[19px] font-extrabold tabular-nums text-red-700">{sar(t.amount)}</span></div>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--navy)] text-[13px] font-bold text-white">{i + 1}</span>
+            <div className="min-w-0"><b className="block truncate text-[14px] text-[var(--ink)]">{t.party}{p.dup && p.party_id ? <span className="mr-1 text-[11px] font-semibold text-[var(--muted)]" dir="ltr">#{p.party_id}</span> : null}</b><span className="text-[19px] font-bold tabular-nums text-red-700">{sar(t.amount)}</span></div>
           </div>
           <p className="mt-2 min-h-[2.75rem] text-[11.5px] leading-[1.375rem] text-[var(--muted)]">{t.reason}</p>
           <div className="mt-2 flex gap-1.5">
@@ -188,9 +197,9 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
     </section>}
 
     {/* ── one filter: by due month or by age ── */}
-    <section className="rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex gap-1 rounded-xl bg-[var(--sky-light)] p-1">
+        <div className="flex gap-1 rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]">
           <button type="button" onClick={() => { setView("due"); setPick(null); }} className={seg(view === "due")}>حسب موعد الاستحقاق</button>
           <button type="button" onClick={() => { setView("age"); setPick(null); }} className={seg(view === "age")}>حسب عمر الدين</button>
         </div>
@@ -201,24 +210,24 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
         return <button key={s.key} type="button" disabled={!s.amount} aria-pressed={on} onClick={() => { setPick(on ? null : s.key); setOpenRow(null); }}
           className={`flex flex-col items-stretch rounded-2xl border p-2 text-center transition disabled:opacity-40 ${on ? "border-[var(--navy)] bg-[var(--sky-light)] ring-2 ring-[var(--navy)]/15" : pick ? "border-[var(--border)] opacity-60 hover:opacity-100" : "border-[var(--border)] hover:-translate-y-0.5 hover:border-[var(--sky-border)]"}`}>
           <span className="flex h-16 items-end justify-center"><span className="flex w-8 flex-col justify-end overflow-hidden rounded-t-lg transition-all duration-700" style={{ height: `${Math.max(5, s.amount / max * 100)}%`, background: s.color }}>
-            {s.late > 0 && <span className="w-full bg-red-500" style={{ height: `${s.late / s.amount * 100}%` }} />}</span></span>
+            {s.late > 0 && <span className="w-full bg-red-700" style={{ height: `${s.late / s.amount * 100}%` }} />}</span></span>
           <span className="mt-1.5 text-[11.5px] font-bold text-[var(--ink)]">{s.label}</span>
-          <span className="text-[12px] font-extrabold tabular-nums text-[var(--ink)]">{s.amount ? n(s.amount) : "—"}</span>
+          <span className="text-[12px] font-bold tabular-nums text-[var(--ink)]">{s.amount ? n(s.amount) : "—"}</span>
           {s.late > 0 && <span className="text-[10px] font-bold tabular-nums text-red-700">منه {n(s.late)} متأخر</span>}
           <span className="text-[10px] text-[var(--muted)]">{s.count ? cnt(s.count, isC) : ""}</span>
         </button>; })}</div>
     </section>
 
     {/* ── the one list ── */}
-    <section className="overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--card)]">
+    <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)]">
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-4 py-3 sm:px-5">
         <b className="text-[15px]">{whoPl}{pick ? ` — ${pickLabel}` : ""} <span className="font-semibold text-[var(--muted)]">({rows.length})</span></b>
         <div className="relative"><input value={q} onChange={e => setQ(e.target.value)} placeholder={`ابحث باسم ${isC ? "العميل" : "المورد"}…`} className="w-44 rounded-full border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-3 pr-8 text-xs sm:w-56" />
           <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted)]"><Icon name="search" size={13} /></span></div>
         <span className="mr-auto flex flex-wrap items-center gap-2">
-          <span className="flex gap-1 rounded-xl bg-[var(--sky-light)] p-1">{([["amount", pick ? "مبلغ الفئة" : "الرصيد"], ["overdue", "المتأخر"], ["oldest", "الأقدم"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setSort(k)} className={seg(sort === k)}>{l}</button>)}</span>
-          <a href={report} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white"><Icon name="file" size={13} />PDF</a>
-          <a href={x(isC ? "ar" : "ap")} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">Excel</a>
+          <span className="flex gap-1 rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]">{([["amount", pick ? "مبلغ الفئة" : "الرصيد"], ["overdue", "المتأخر"], ["oldest", "الأقدم"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setSort(k)} className={seg(sort === k)}>{l}</button>)}</span>
+          <a href={report} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white"><Icon name="file" size={13} />PDF</a>
+          <a href={x(isC ? "ar" : "ap")} className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)]">Excel</a>
         </span>
       </div>
       {!rows.length ? <div className="p-10 text-center text-sm text-[var(--muted)]">{q ? "لا توجد نتائج مطابقة للبحث." : `لا توجد مبالغ ${pick ? "في هذه الفئة" : "مستحقة"}.`}</div>
@@ -229,7 +238,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
               <input type="checkbox" checked={checked} onChange={() => toggle(p.key)} aria-label={`تحديد ${p.party}`} className="h-4 w-4 shrink-0" />
               <button type="button" onClick={() => setOpenRow(on ? null : p.key)} aria-expanded={on} className="grid min-w-0 flex-1 grid-cols-2 items-center gap-x-3 gap-y-1.5 py-3 pl-4 text-right transition hover:bg-[var(--sky-light)] sm:pl-5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_110px_110px]">
                 <span className="col-span-2 flex min-w-0 items-center gap-2.5 md:col-span-1">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[13px] font-extrabold text-white" style={{ background: severity(p) }}>{p.party.trim().charAt(0)}</span>
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[13px] font-bold text-white" style={{ background: severity(p) }}>{p.party.trim().charAt(0)}</span>
                   <span className="min-w-0"><b className="flex items-center gap-1.5 truncate text-[14px] text-[var(--ink)]"><span className="truncate">{p.party}</span>{p.dup && p.party_id && <span className="text-[11px] font-semibold text-[var(--muted)]" dir="ltr">#{p.party_id}</span>}
                     {h && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${HABIT_CLS[h.label] || HABIT_CLS["جديد"]}`}>{h.label}</span>}</b>
                     <span className="block truncate text-[11px] text-[var(--muted)]">{p.overdue > 0 ? `أقدم تأخير ${p.oldest} يوماً` : p.next_due ? `أول استحقاق ${p.next_due}` : ""} · {p.rows.length} فاتورة{h?.avg_days != null ? ` · يسدّد خلال ${h.avg_days} يوماً في المتوسط` : ""}</span>
@@ -247,12 +256,12 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
             </div>
             {on && <div className="bg-[var(--bg)] px-4 pb-3 pt-2 sm:px-5">
               <div className="mb-2 flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => open(kind, p.party, p.party_id)} className="rounded-full bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white">كشف الحساب</button>
-                <a href={pdf(p)} target="_blank" rel="noreferrer" className="rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">كشف PDF</a>
+                <button type="button" onClick={() => open(kind, p.party, p.party_id)} className="rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white">كشف الحساب</button>
+                <a href={pdf(p)} target="_blank" rel="noreferrer" className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)]">كشف PDF</a>
                 {isC && <a href={wa(p)} target="_blank" rel="noreferrer" className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">تذكير واتساب</a>}
                 {!isC && nl && nl.orders > 0 && <button type="button" onClick={() => setDrill({ key: p.key, name: p.party, client: null })} className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">أوامر المقاصة ({nl.orders})</button>}
-                {!isC && off && <button type="button" onClick={() => setForm({ order: "new", preset: { id: p.party_id, name: p.party } })} className="rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">+ أمر مقاصة</button>}
-                {p.party_id && <a href={`https://${subdomain}/owner/${isC ? "clients" : "suppliers"}/view/${p.party_id}`} target="_blank" rel="noreferrer" className="rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">فتح في دفترة</a>}
+                {!isC && off && <button type="button" onClick={() => setForm({ order: "new", preset: { id: p.party_id, name: p.party } })} className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)]">+ أمر مقاصة</button>}
+                {p.party_id && <a href={`https://${subdomain}/owner/${isC ? "clients" : "suppliers"}/view/${p.party_id}`} target="_blank" rel="noreferrer" className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)]">فتح في دفترة</a>}
               </div>
               <div className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)]">{p.rows.map(r => <div key={r.id} className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-[12.5px] transition ${pick && !inPick(r) ? "opacity-40" : ""}`}>
                 <a href={docUrl(r.id)} target="_blank" rel="noreferrer" className="w-16 font-bold text-[var(--navy)] hover:underline" dir="ltr">{r.no}</a>
@@ -261,7 +270,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
               </div>)}</div>
             </div>}
           </div>; })}</div>}
-      {rows.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-[var(--border)] bg-[var(--sky-light)] px-4 py-3 text-[13px] font-extrabold sm:px-5">
+      {rows.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-[var(--border)] bg-[var(--sky-light)] px-4 py-3 text-[13px] font-bold sm:px-5">
         <span>الإجمالي ({cnt(rows.length, isC)})</span>
         <span className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums">{pick && <span className="text-[var(--navy)]">{pickLabel}: {sar(rows.reduce((s, r) => s + r.amount, 0))}</span>}
           <span className="text-red-700">متأخر: {sar(rows.reduce((s, r) => s + r.p.overdue, 0))}</span><span>الرصيد: {sar(rows.reduce((s, r) => s + r.p.total, 0))}</span>
@@ -270,13 +279,13 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
     </section>
 
     {/* ── analysis, out of the way ── */}
-    <section className="rounded-[22px] border border-[var(--border)] bg-[var(--card)]">
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)]">
       <button type="button" onClick={() => setAnalysis(a => !a)} aria-expanded={analysis} className="flex w-full items-center justify-between px-4 py-3 text-right sm:px-5">
         <span><b className="text-[15px]">{isC ? "تحليل العملاء في الفترة" : "المشتريات حسب المورد في الفترة"}</b><span className="mr-2 text-[11.5px] text-[var(--muted)]">{isC ? "أكبر العملاء مبيعاً وربحاً" : "حسب الفترة المختارة أعلى الصفحة"}</span></span>
         <span className="text-[var(--muted)]">{analysis ? "▲" : "▼"}</span></button>
       {analysis && <div className="border-t border-[var(--border)] p-4 sm:p-5">
         {isC ? <>
-          <div className="mb-3 flex gap-1 rounded-xl bg-[var(--sky-light)] p-1" style={{ width: "fit-content" }}>
+          <div className="mb-3 flex gap-1 rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]" style={{ width: "fit-content" }}>
             <button type="button" onClick={() => setByProfit(false)} className={seg(!byProfit)}>بالمبيعات</button><button type="button" onClick={() => setByProfit(true)} className={seg(byProfit)}>بالربح</button></div>
           <Bars rows={(byProfit ? [...fin.salesByClient].filter(c => c.gross !== 0).sort((a, b) => b.gross - a.gross) : fin.salesByClient).slice(0, 10).map(c => ({ label: c.name, value: byProfit ? c.gross : c.net,
             sub: byProfit ? `ربح ${sar(c.gross)}${c.margin !== null ? ` · هامش ${c.margin}%` : " · تكلفة غير معروفة"} · مبيعات ${sar(c.net)}` : `${c.share}% من مبيعاتك · ${c.n} فاتورة · آخر فاتورة ${c.last}` }))}
@@ -338,7 +347,7 @@ function LinkNames({ off, reload, toast }: { off: NonNullable<ReturnType<typeof 
     {off.unlinked.map(name => <div key={name} className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3">
       <b className="min-w-0 flex-1 text-[14px]">{name}</b>
       <input list="link-sup" value={pick[name] || ""} onChange={e => setPick(x => ({ ...x, [name]: e.target.value }))} placeholder="ابحث عن المورد في دفترة" className="w-64 rounded-xl border border-[var(--border)] px-3 py-1.5 text-sm" />
-      <button type="button" onClick={() => void link(name)} className="rounded-full bg-[var(--navy)] px-4 py-1.5 text-xs font-bold text-white">ربط</button>
+      <button type="button" onClick={() => void link(name)} className="rounded-lg bg-[var(--navy)] px-4 py-1.5 text-xs font-semibold text-white">ربط</button>
     </div>)}
   </div>;
 }

@@ -112,7 +112,7 @@ function EditBudget({ b, onClose, onSaved }: { b: Budget; onClose: () => void; o
   const inp = "w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm", lbl = "mb-1 block text-xs font-bold text-[var(--muted)]";
   return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={onClose}>
     <div className="w-full max-w-lg rounded-2xl bg-[var(--card)] p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
-      <h3 className="font-extrabold text-[var(--navy)]">{b.product_name} — {mLabel(b.month, true)}</h3>
+      <h3 className="font-bold text-[var(--navy)]">{b.product_name} — {mLabel(b.month, true)}</h3>
       <p className="mb-4 mt-1 text-xs text-[var(--muted)]">مبيعات الشهر السابق: {num(b.prev_units)} وحدة بقيمة {sar(b.prev_sales)}</p>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">

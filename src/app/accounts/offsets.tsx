@@ -59,8 +59,8 @@ export function Drill({ d, supplier, pick, client, onPick, onBack, onClose, move
   return <div dir="rtl" className="fixed inset-0 z-[90] flex items-end justify-center bg-[#09233d]/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
     <div onClick={e => e.stopPropagation()} className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-[var(--card)] sm:rounded-3xl">
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
-        <button type="button" onClick={onBack} aria-label="رجوع" className="flex items-center gap-1 rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--navy)] hover:bg-[var(--sky-light)]"><span className="text-[14px]">›</span>رجوع</button>
-        <div className="min-w-0"><div className="truncate text-[15px] font-extrabold text-[var(--ink)]">{title}</div>
+        <button type="button" onClick={onBack} aria-label="رجوع" className="flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--sky-light)]"><span className="text-[14px]">›</span>رجوع</button>
+        <div className="min-w-0"><div className="truncate text-[15px] font-bold text-[var(--ink)]">{title}</div>
           <div className="text-[11.5px] text-[var(--muted)]">{client ? `${orders.length} فاتورة` : `${clients.length} عميل`} · مطلوب مقاصته {sar(openTotal)}</div></div>
         <button type="button" onClick={onClose} aria-label="إغلاق" className="mr-auto grid h-8 w-8 place-items-center rounded-full text-lg hover:bg-[var(--sky-light)]">✕</button>
       </div>
@@ -230,7 +230,7 @@ export function Prices({ d, reload, toast }: { d: Data; reload: () => Promise<vo
   async function del(id: number) { const r = await fetch(`/api/admin/finance/offsets/prices?id=${id}`, { method: "DELETE" }); if (r.ok) { toast("تم الحذف", "success"); await reload(); } }
   const diff = (Number(cp) || 0) - (Number(mp) || 0);
   return <div className="space-y-4">
-    <div className="rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
       <b className="text-[14px]">تسجيل سعر متفق عليه</b>
       <p className="mb-3 mt-0.5 text-[12px] text-[var(--muted)]">اترك حقل العميل فارغاً إذا كان السعر موحّداً لجميع العملاء لدى هذا المورد. يظهر السعر تلقائياً عند كتابة الصنف في الطلب.</p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
@@ -248,7 +248,7 @@ export function Prices({ d, reload, toast }: { d: Data; reload: () => Promise<vo
       <datalist id="off-cli">{d.clients_list.map(c => <option key={c} value={c} />)}</datalist>
       <datalist id="off-prod">{d.products.map(p => <option key={p.id} value={p.name} />)}</datalist>
     </div>
-    <div className="overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--card)]">
+    <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)]">
       {!d.prices.length ? <div className="p-8 text-center text-sm text-[var(--muted)]">لا توجد أسعار متفق عليها بعد</div>
         : <div className="-mx-0 overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
           <thead className="bg-[var(--sky-light)] text-[11px] text-[var(--muted)]"><tr><th className="p-2.5 text-right">المورد</th><th className="p-2.5 text-right">العميل</th><th className="p-2.5 text-right">الصنف</th><th className="p-2.5 text-left">سعر العميل</th><th className="p-2.5 text-left">سعري</th><th className="p-2.5 text-left">الفرق</th><th /></tr></thead>

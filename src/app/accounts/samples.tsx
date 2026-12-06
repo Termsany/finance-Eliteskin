@@ -31,7 +31,7 @@ export function SamplesTab() {
   const monthList = months();
   const ready = ins.data && !ins.loading;
   return <div className="space-y-4">
-    <div className="flex gap-1 overflow-x-auto rounded-xl bg-[var(--sky-light)] p-1">
+    <div className="flex gap-1 overflow-x-auto rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]">
       {SUB_TABS.map(([k, l, ic]) => <button key={k} type="button" onClick={() => setSub(k)} className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold transition ${sub === k ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`}><Icon name={ic} size={14} />{l}</button>)}
     </div>
     {(INSIGHT_TABS.includes(sub) || sub === "reconcile") && <MonthBar month={month} months={monthList} onMonth={setMonth} data={ins.data} sync={() => void ins.sync()} syncing={ins.syncing} />}
@@ -288,7 +288,7 @@ function PromoForm({ reps, budgets, onClose, onSave }: { reps: RepSummary[]; bud
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={onClose}>
     <div className="w-full max-w-lg rounded-2xl bg-[var(--card)] p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
-      <h3 className="mb-4 font-extrabold text-[var(--navy)]">تسجيل مصروف دعائي</h3>
+      <h3 className="mb-4 font-bold text-[var(--navy)]">تسجيل مصروف دعائي</h3>
       <div className="space-y-3">
         <div><label className="mb-1 block text-xs font-bold text-[var(--muted)]">المندوب</label>
           <select value={repId ?? ""} onChange={e => setRepId(Number(e.target.value) || null)} className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
@@ -422,7 +422,7 @@ function RepForm({ rep, onClose, onSave }: { rep: RepRow | null; onClose: () => 
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
     <div className="mx-4 w-full max-w-lg rounded-2xl bg-[var(--card)] p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
-      <h3 className="mb-4 font-extrabold text-[var(--navy)]">{rep ? "تعديل المندوب" : "إضافة مندوب"}</h3>
+      <h3 className="mb-4 font-bold text-[var(--navy)]">{rep ? "تعديل المندوب" : "إضافة مندوب"}</h3>
       <div className="space-y-3">
         <div><label className="mb-1 block text-xs font-bold text-[var(--muted)]">اسم المندوب</label>
           <input value={name} onChange={e => setName(e.target.value)} className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm" placeholder="مثلاً: أحمد" /></div>
@@ -521,7 +521,7 @@ function OverBudgetModal({ title, lines, reason, onReasonChange, onCancel, onCon
 }) {
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={onCancel}>
     <div className="mx-4 w-full max-w-sm rounded-2xl bg-red-50 p-5 shadow-2xl ring-2 ring-red-300" onClick={e => e.stopPropagation()}>
-      <div className="mb-3 flex items-center gap-2 text-red-700"><Icon name="warn" size={22} /><h3 className="font-extrabold">{title}</h3></div>
+      <div className="mb-3 flex items-center gap-2 text-red-700"><Icon name="warn" size={22} /><h3 className="font-bold">{title}</h3></div>
       <div className="space-y-1 text-sm text-red-900">{lines.map((l, i) => <p key={i}>{l}</p>)}</div>
       <div className="mt-3">
         <label className="mb-1 block text-xs font-bold text-red-700">سبب التجاوز (مطلوب)</label>

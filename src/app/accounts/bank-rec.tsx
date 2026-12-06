@@ -10,7 +10,7 @@ const n = (x: number) => x.toLocaleString("en-US", { minimumFractionDigits: 2, m
 
 function List({ title, xs, hint }: { title: string; xs: Array<{ date: string; description: string; amount: number }>; hint: string }) {
   return <div>
-    <h4 className="mb-1 text-[13px] font-extrabold text-[var(--navy)]">{title} <span className="text-[11px] font-normal text-[var(--muted)]">({xs.length}) — {hint}</span></h4>
+    <h4 className="mb-1 text-[13px] font-bold text-[var(--navy)]">{title} <span className="text-[11px] font-normal text-[var(--muted)]">({xs.length}) — {hint}</span></h4>
     {xs.length === 0 ? <p className="text-[12px] text-emerald-700">لا شيء ✓</p> : <table className="w-full text-[12px]"><tbody>{xs.map((x, i) => <tr key={i} className="border-b border-[var(--border)]">
       <td className="w-24 p-1.5 text-[var(--muted)]" dir="ltr">{x.date}</td><td className="p-1.5">{x.description || "—"}</td>
       <td className={`w-28 p-1.5 text-left tabular-nums ${x.amount < 0 ? "text-red-700" : ""}`} dir="ltr">{n(x.amount)}</td></tr>)}</tbody></table>}
@@ -55,8 +55,8 @@ export function BankRec({ range }: { range: [string, string] }) {
         <tr className="border-b border-[var(--border)]"><td className="p-1.5">رصيد الحساب في الدفاتر في {range[1]}</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.book_balance)}</td></tr>
         <tr className="border-b border-[var(--border)]"><td className="p-1.5">+ في البنك وليس في الدفاتر</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.totals.only_bank)}</td></tr>
         <tr className="border-b border-[var(--border)]"><td className="p-1.5">− في الدفاتر ولم يظهر في البنك</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(-res.totals.only_books)}</td></tr>
-        <tr className="border-t-2 border-[var(--navy)] font-extrabold"><td className="p-1.5">الرصيد المعدَّل (يجب أن يساوي رصيد البنك)</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.adjusted)}</td></tr>
-        {res.closing !== null && <tr className={`font-extrabold ${Math.abs(res.diff || 0) < 0.05 ? "text-emerald-700" : "text-red-700"}`}><td className="p-1.5">{Math.abs(res.diff || 0) < 0.05 ? "✓ مطابق لرصيد الكشف" : "فرق غير مفسَّر عن رصيد الكشف"}</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.diff || 0)}</td></tr>}
+        <tr className="border-t-2 border-[var(--navy)] font-bold"><td className="p-1.5">الرصيد المعدَّل (يجب أن يساوي رصيد البنك)</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.adjusted)}</td></tr>
+        {res.closing !== null && <tr className={`font-bold ${Math.abs(res.diff || 0) < 0.05 ? "text-emerald-700" : "text-red-700"}`}><td className="p-1.5">{Math.abs(res.diff || 0) < 0.05 ? "✓ مطابق لرصيد الكشف" : "فرق غير مفسَّر عن رصيد الكشف"}</td><td className="p-1.5 text-left tabular-nums" dir="ltr">{n(res.diff || 0)}</td></tr>}
       </tbody></table>
       <p className="text-[12px] text-[var(--muted)]">طوبقت {res.matched.length} حركة من {res.matched.length + res.only_bank.length}.</p>
       <List title="في البنك وليس في الدفاتر" xs={res.only_bank} hint="رسوم بنكية أو تحويلات لم تُقيَّد بعد — تُسجَّل في دفترة" />
