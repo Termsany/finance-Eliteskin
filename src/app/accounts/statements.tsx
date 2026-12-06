@@ -40,7 +40,7 @@ function Recon({ r }: { r: BalanceRecon }) {
         <tbody>{r.controls.map(c => <tr key={c.key} className="border-t border-current/10"><td className="p-1 font-bold">{c.label}</td>
           <td className="p-1 text-left tabular-nums" dir="ltr">{acc(c.app)}</td><td className="p-1 text-left tabular-nums" dir="ltr">{acc(c.books)}</td>
           <td className={`p-1 text-left font-bold tabular-nums ${Math.abs(c.diff) >= 1 ? "text-red-700" : ""}`} dir="ltr">{acc(c.diff)}</td></tr>)}</tbody></table>
-      <p className="opacity-80">الفرق في العملاء أو الموردين يعني مستنداً أو دفعة موجودة في جهة دون الأخرى: قيد يدوي على حساب العميل، أو دفعة غير مربوطة بفاتورة، أو رصيد افتتاحي. راجع العملاء في تبويب التدقيق تحت «فواتير مسددة دون سند قبض».</p>
+      <p className="opacity-80">الفرق في العملاء أو الموردين يعني مستنداً أو دفعة موجودة في جهة دون الأخرى: قيد يدوي على حساب العميل، أو دفعة غير مربوطة بفاتورة، أو رصيد افتتاحي.</p>
       {r.accounts.compared === 0 ? <p className="opacity-80">لم ترسل دفترة أرصدة الحسابات، فلا يمكن مقارنة كل حساب برصيده هناك.</p>
         : gaps.length === 0 ? <p className="font-bold">أرصدة {r.accounts.compared} حساباً في القيود تساوي أرصدتها في دفترة.</p>
         : <div><p className="mb-1 font-bold">حسابات رصيدها من القيود يختلف عن رصيدها في دفترة ({gaps.length} من {r.accounts.compared}) — القيود المنسوخة ناقصة أو زائدة لهذه الحسابات:</p>

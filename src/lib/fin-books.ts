@@ -53,6 +53,25 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
         note: isRet(p) ? "مرتجعات غير مربوطة بفاتورة شراء" : p.method ? `دفعة (${p.method})` : "دفعة" });
     }
   }
+  // Daftra's own figure for what is paid on each invoice is the reference: where it counts an invoice as paid and no receipt
+  // reached the app for it (a payment the API does not list, one on another customer card, an invoice marked paid by hand),
+  // the statement deducts that amount all the same, on the invoice's date, so the balance always equals Daftra's. Payments tied to the invoice cover
+  // it first, then the customer's untied payments, oldest invoice first; what is left is the gap to look for in Daftra.
+  const unbacked: Array<{ id: number; no: string; date: string; amount: number }> = [];
+  if (kind === "client") {
+    const linked = new Map<number, number>(); let loose = 0;
+    for (const p of pays) { if (isRet(p) || (p.invoice_id && returnedIds.has(p.invoice_id))) continue; if (p.invoice_id) linked.set(p.invoice_id, (linked.get(p.invoice_id) || 0) + p.amount); else loose += p.amount; }
+    // a payment tied to an invoice beyond what that invoice shows paid is money towards the others
+    for (const d of docs) { const paid = Math.max(0, d.total - d.refund - d.unpaid), l = linked.get(d.id) || 0; if (l > paid) loose += l - paid; }
+    for (const d of docs.filter(x => !fullyReturned(x)).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
+      let gap = Math.max(0, d.total - d.refund - d.unpaid) - (linked.get(d.id) || 0);
+      if (gap <= 0) continue;
+      const use = Math.min(gap, loose); loose -= use; gap = r2(gap - use);
+      if (gap < 0.01) continue;
+      unbacked.push({ id: d.id, no: d.no, date: d.date, amount: gap });
+      lines.push({ date: d.date, kind: "payment", ref: d.no, doc_id: d.id, debit: 0, credit: gap, note: `مسدد على ${d.no} حسب دفترة` });
+    }
+  }
   const order = { invoice: 0, refund: 1, offset: 2, payment: 3 } as const;
   lines.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);
   let bal = 0;
@@ -71,26 +90,10 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
     .filter(o => o.unpaid > 0)
     .sort((a, b) => b.days_late - a.days_late);
   const openTotal = r2(open.reduce((s, o) => s + o.unpaid, 0));
-  // the other way round: invoices Daftra counts as paid with no payment on record to show for it (a payment left out of
-  // the sync, recorded on another customer card, or an invoice marked paid by hand). Payments tied to the invoice cover
-  // it first, then the customer's untied payments, oldest invoice first; what is left is the gap to look for in Daftra.
-  const unbacked: Array<{ id: number; no: string; date: string; amount: number }> = [];
-  if (kind === "client") {
-    const linked = new Map<number, number>(); let loose = 0;
-    for (const p of pays) { if (isRet(p) || (p.invoice_id && returnedIds.has(p.invoice_id))) continue; if (p.invoice_id) linked.set(p.invoice_id, (linked.get(p.invoice_id) || 0) + p.amount); else loose += p.amount; }
-    // a payment tied to an invoice beyond what that invoice shows paid is money towards the others
-    for (const d of docs) { const paid = Math.max(0, d.total - d.refund - d.unpaid), l = linked.get(d.id) || 0; if (l > paid) loose += l - paid; }
-    for (const d of docs.filter(x => !fullyReturned(x)).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
-      let gap = Math.max(0, d.total - d.refund - d.unpaid) - (linked.get(d.id) || 0);
-      if (gap <= 0) continue;
-      const use = Math.min(gap, loose); loose -= use; gap = r2(gap - use);
-      if (gap >= 1) unbacked.push({ id: d.id, no: d.no, date: d.date, amount: gap });
-    }
-  }
   return {
     lines: out,
     totals: { invoiced: r2(docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + d.total, 0)), refunds: r2(docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + d.refund, 0) + pays.filter(p => isRet(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)),
-      paid: r2(kind === "client" ? pays.filter(p => !isRet(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)
+      paid: r2(kind === "client" ? pays.filter(p => !isRet(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0) + unbacked.reduce((t, u) => t + u.amount, 0)
         : hasPays ? pays.filter(p => !isRet(p) && !isOff(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)
         : docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + Math.max(0, d.total - d.refund - d.unpaid), 0)),
       offsets: r2(pays.filter(p => isOff(p)).reduce((s, p) => s + p.amount, 0)),

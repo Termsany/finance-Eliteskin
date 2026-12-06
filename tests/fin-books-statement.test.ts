@@ -55,11 +55,12 @@ describe("statementPeriod / aging", () => {
 
 describe("invoices paid in Daftra without a payment on record", () => {
   const d = (o: Partial<StDoc>): StDoc => ({ id: 1, no: "A1", date: "2026-10-01", due_days: 0, status: 2, total: 1000, paid: 0, unpaid: 0, refund: 0, ...o });
-  it("lists what no payment covers, after tied and untied payments", () => {
+  it("deducts what Daftra counts as paid where no payment covers it, so the balance equals the open invoices", () => {
     const s = statement("client", [d({ id: 1, no: "A1", total: 1000 }), d({ id: 2, no: "A2", date: "2026-10-05", total: 500 }), d({ id: 3, no: "A3", date: "2026-10-09", total: 300, unpaid: 300, status: 0 })],
       [{ id: 9, date: "2026-10-02", amount: 1000, invoice_id: 1, method: "" }, { id: 10, date: "2026-10-06", amount: 200, invoice_id: null, method: "" }], "2026-10-10");
     expect(s.unbacked).toEqual([{ id: 2, no: "A2", date: "2026-10-05", amount: 300 }]);
     expect(s.totals.unbacked).toBe(300);
-    expect(s.totals.balance - s.totals.open).toBe(300);
+    expect(s.totals).toMatchObject({ balance: 300, open: 300, unallocated: 0, paid: 1500 });
+    expect(s.lines.find(l => l.note.includes("حسب دفترة"))).toMatchObject({ date: "2026-10-05", credit: 300, doc_id: 2 });
   });
 });
