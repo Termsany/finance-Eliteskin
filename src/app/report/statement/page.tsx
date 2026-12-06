@@ -83,7 +83,16 @@ export default async function StatementReport({ searchParams }: { searchParams: 
       <button type="submit" style={{ background: C.navy, color: "#fff", borderColor: C.navy }}>عرض</button>
     </form>
     {missing && <div className="warn no-print">بيانات الشركة ناقصة ({[!co.vat && "الرقم الضريبي", !co.iban && "الحساب البنكي"].filter(Boolean).join(" و")}) — <a href="/settings" style={{ fontWeight: 800, color: C.navy }}>أكملها من الإعدادات ← «بيانات الشركة على المطبوعات»</a> لتظهر على الكشف المرسل إلى العميل.</div>}
-    {gap && <div className="warn no-print">تنبيه لك (لا يُطبع): يوجد فرق قدره {m2(Math.abs(s.totals.unallocated))} ر.س بين رصيد الحركة ({m2(s.totals.balance)}) ومجموع الفواتير المفتوحة ({m2(s.totals.open)}) — غالباً بسبب دفعة غير مربوطة بفاتورة في دفترة. راجعها قبل إرسال الكشف.</div>}
+    {gap && <div className="warn no-print" style={{ background: "#fdecec", color: "#7a1414", lineHeight: 1.8 }}>
+      <b>لا تُرسل هذا الكشف للمصادقة قبل حسم الفرق (هذا التنبيه لا يُطبع، وقسم مصادقة {isC ? "العميل" : "المورد"} محجوب من المطبوع حتى يُحسم):</b><br />
+      رصيد الحركة {m2(s.totals.balance)} ر.س، ومجموع الفواتير المفتوحة في دفترة {m2(s.totals.open)} ر.س — الفرق {m2(Math.abs(s.totals.unallocated))} ر.س.
+      {s.totals.unallocated > 0 && s.unbacked.length > 0 && <><br />فواتير تعدّها دفترة مسددة ولا يظهر لها سند قبض في البرنامج (المجموع {m2(s.totals.unbacked)} ر.س):
+        <ul style={{ margin: "4px 0", paddingRight: 18 }}>{s.unbacked.map(u => <li key={u.id}>فاتورة <span dir="ltr">{u.no}</span> بتاريخ {dmy(u.date)}: {m2(u.amount)} ر.س</li>)}</ul></>}
+      {s.excluded.length > 0 && <>دفعات للعميل في دفترة لم تُحسب في الكشف (غير مكتملة أو تطبيق لرصيده الدائن) — مجموعها {m2(s.excluded.reduce((t, x) => t + x.amount, 0))} ر.س:
+        <ul style={{ margin: "4px 0", paddingRight: 18 }}>{s.excluded.map(x => <li key={x.id}>{dmy(x.date)}: {m2(x.amount)} ر.س · الحالة «{x.status || "—"}»{x.method ? ` · ${x.method}` : ""}{x.invoice_no ? ` · على فاتورة ${x.invoice_no}` : ""}</li>)}</ul></>}
+      {s.other_cards.length > 0 && <>يوجد في دفترة {s.other_cards.length} بطاقة عميل أخرى بالاسم نفسه ({s.other_cards.map(c => `رقم ${c.id}: ${c.invoices} فاتورة`).join("، ")}) — قد تكون الدفعات مسجّلة عليها.<br /></>}
+      <b>العلاج في دفترة:</b> {s.totals.unallocated > 0 ? "سجّل سند القبض الناقص على العميل نفسه واربطه بالفاتورة، أو انقل الدفعة من البطاقة الأخرى، أو ألغِ علامة «مدفوعة» عن الفاتورة إن لم تُدفع فعلاً" : "اربط الدفعة غير المربوطة بالفاتورة المفتوحة"} — ثم «حدّث من دفترة» وأعد فتح الكشف.
+    </div>}
 
     <div className="sheet">
       {/* letterhead */}
@@ -162,11 +171,11 @@ export default async function StatementReport({ searchParams }: { searchParams: 
             <span className="k">رقم الآيبان</span><b dir="ltr" style={{ textAlign: "right", gridColumn: "span 3", letterSpacing: ".04em" }}>{co.iban || "—"}</b>
           </div></>}
 
-        <div style={{ marginTop: 12, fontSize: "9pt", color: C.ink, background: C.band, borderRadius: 8, padding: "8px 12px" }}>
+        {!gap && <div style={{ marginTop: 12, fontSize: "9pt", color: C.ink, background: C.band, borderRadius: 8, padding: "8px 12px" }}>
           يُرجى مراجعة هذا الكشف ومطابقته. في حال وجود أي ملاحظة يُرجى إبلاغ الإدارة المالية كتابياً خلال <b>15 يوماً</b> من تاريخ الإصدار، وبانقضائها دون ملاحظات يُعدّ الرصيد الظاهر أعلاه صحيحاً ومطابقاً.
-        </div>
+        </div>}
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 14 }}>
+        {!gap && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 14 }}>
           <div className="box" style={{ minHeight: "30mm" }}>
             <div style={{ fontWeight: 700, color: C.navy }}>{coName} — الإدارة المالية</div>
             <div className="k" style={{ marginTop: 3 }}>الاسم: {co.signer || "...................................."}</div>
@@ -177,7 +186,7 @@ export default async function StatementReport({ searchParams }: { searchParams: 
             <div className="k" style={{ marginTop: 3 }}>نصادق على صحة الرصيد البالغ <b style={{ color: C.ink }} dir="ltr">{m2(Math.abs(closing))}</b> ر.س{side(closing) ? ` (${side(closing)})` : ""} حتى {dmy(asOf)}.</div>
             <div className="k" style={{ marginTop: 6 }}>الاسم: .................................... &nbsp; التوقيع والختم:</div>
           </div>
-        </div>
+        </div>}
 
         <div style={{ marginTop: 10, paddingTop: 6, borderTop: `1px solid ${C.border}`, fontSize: "7.5pt", color: C.muted, display: "flex", justifyContent: "space-between", gap: 10 }}>
           <span>صادر من النظام المحاسبي بتاريخ {dmy(today)} · رقم الكشف <span dir="ltr" style={{ whiteSpace: "nowrap" }}>{refNo}</span></span>

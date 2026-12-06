@@ -39,10 +39,22 @@ export async function loadStatement(kind: "client" | "supplier", name: string, i
        FROM offset_orders o WHERE o.status = 'settled' AND (o.supplier_id = ANY($2::bigint[]) OR (o.supplier_id IS NULL AND o.supplier = $1))`, [name, ids]).catch(none)).rows;
     for (const r of offRows) if (r.amount > 0) pays.push({ id: r.id, date: r.date, amount: r.amount, invoice_id: null, method: "offset" });
   }
+  // the customer's payments the statement leaves out (not complete in Daftra, or an application of their own credit) — shown
+  // to the owner when the invoices say more was paid than the statement can show
+  const excluded = kind === "client" && ids.length ? (await query<{ id: string; date: string; amount: number; status: string; method: string; invoice_no: string | null }>(
+    `SELECT c.id, c.pay_date::text date, c.amount::float8, c.status, c.method, i.no invoice_no FROM daftra_client_payments c LEFT JOIN daftra_invoices i ON i.id = c.invoice_id
+       WHERE c.client_id = ANY($1::bigint[]) AND c.status <> '1'
+     UNION ALL
+     SELECT p.id, coalesce(p.pay_date, i.invoice_date)::text, p.amount::float8, p.status, p.method, i.no FROM daftra_invoice_payments p JOIN daftra_invoices i ON i.id = p.invoice_id
+       WHERE coalesce(p.client_id, i.client_id) = ANY($1::bigint[]) AND (p.status NOT IN ('1', '') OR p.method ~* 'credit') AND p.id NOT IN (SELECT id FROM daftra_client_payments)
+     ORDER BY 2, 1`, [ids]).catch(none)).rows.map(r => ({ ...r, id: Number(r.id) })) : [];
+  // other customer cards with the same name in Daftra (a branch or a duplicate) whose payments may hold the difference
+  const others = kind === "client" && name ? (await query<{ id: string; n: number }>(
+    "SELECT client_id::text id, count(*)::int n FROM daftra_invoices WHERE client_name=$1 AND client_id IS NOT NULL AND NOT (client_id = ANY($2::bigint[])) GROUP BY 1", [name, ids]).catch(none)).rows.map(r => ({ id: Number(r.id), invoices: r.n })) : [];
   const rating = kind === "client"
     ? rateCustomer(docs.map(d => ({ id: Number(d.id), date: d.date, total: d.total })), pays.map(p => ({ date: p.date, amount: p.amount, invoice_id: p.invoice_id ? Number(p.invoice_id) : null })))
     : null;
-  return { kind, name, party_ids: ids.map(Number), rating,
+  return { kind, name, party_ids: ids.map(Number), rating, excluded, other_cards: others,
     ...statement(kind, docs.map(d => ({ ...d, id: Number(d.id) })), pays.map(p => ({ ...p, id: Number(p.id), invoice_id: p.invoice_id ? Number(p.invoice_id) : null })), riyadhToday()) };
 }
 

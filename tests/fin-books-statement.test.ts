@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aging, statementPeriod, statement } from "@/lib/fin-books";
+import { aging, statementPeriod, statement, type StDoc } from "@/lib/fin-books";
 
 const d = (o: Partial<Parameters<typeof statement>[1][number]>) => ({ id: 1, no: "1", date: "2026-10-01", due_days: 30, status: 0, total: 0, paid: 0, unpaid: 0, refund: 0, ...o });
 
@@ -50,5 +50,16 @@ describe("statementPeriod / aging", () => {
   it("buckets open invoices by days late", () => {
     expect(aging([{ unpaid: 100, days_late: 0 }, { unpaid: 50, days_late: 30 }, { unpaid: 20, days_late: 31 }, { unpaid: 10, days_late: 90 }, { unpaid: 5, days_late: 200 }]))
       .toEqual({ current: 100, d30: 50, d60: 20, d90: 10, over: 5 });
+  });
+});
+
+describe("invoices paid in Daftra without a payment on record", () => {
+  const d = (o: Partial<StDoc>): StDoc => ({ id: 1, no: "A1", date: "2026-10-01", due_days: 0, status: 2, total: 1000, paid: 0, unpaid: 0, refund: 0, ...o });
+  it("lists what no payment covers, after tied and untied payments", () => {
+    const s = statement("client", [d({ id: 1, no: "A1", total: 1000 }), d({ id: 2, no: "A2", date: "2026-10-05", total: 500 }), d({ id: 3, no: "A3", date: "2026-10-09", total: 300, unpaid: 300, status: 0 })],
+      [{ id: 9, date: "2026-10-02", amount: 1000, invoice_id: 1, method: "" }, { id: 10, date: "2026-10-06", amount: 200, invoice_id: null, method: "" }], "2026-10-10");
+    expect(s.unbacked).toEqual([{ id: 2, no: "A2", date: "2026-10-05", amount: 300 }]);
+    expect(s.totals.unbacked).toBe(300);
+    expect(s.totals.balance - s.totals.open).toBe(300);
   });
 });

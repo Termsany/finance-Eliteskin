@@ -68,6 +68,22 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
     .filter(o => o.unpaid > 0)
     .sort((a, b) => b.days_late - a.days_late);
   const openTotal = r2(open.reduce((s, o) => s + o.unpaid, 0));
+  // the other way round: invoices Daftra counts as paid with no payment on record to show for it (a payment left out of
+  // the sync, recorded on another customer card, or an invoice marked paid by hand). Payments tied to the invoice cover
+  // it first, then the customer's untied payments, oldest invoice first; what is left is the gap to look for in Daftra.
+  const unbacked: Array<{ id: number; no: string; date: string; amount: number }> = [];
+  if (kind === "client") {
+    const linked = new Map<number, number>(); let loose = 0;
+    for (const p of pays) { if (isRet(p) || (p.invoice_id && returnedIds.has(p.invoice_id))) continue; if (p.invoice_id) linked.set(p.invoice_id, (linked.get(p.invoice_id) || 0) + p.amount); else loose += p.amount; }
+    // a payment tied to an invoice beyond what that invoice shows paid is money towards the others
+    for (const d of docs) { const paid = Math.max(0, d.total - d.refund - d.unpaid), l = linked.get(d.id) || 0; if (l > paid) loose += l - paid; }
+    for (const d of docs.filter(x => !fullyReturned(x)).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
+      let gap = Math.max(0, d.total - d.refund - d.unpaid) - (linked.get(d.id) || 0);
+      if (gap <= 0) continue;
+      const use = Math.min(gap, loose); loose -= use; gap = r2(gap - use);
+      if (gap >= 1) unbacked.push({ id: d.id, no: d.no, date: d.date, amount: gap });
+    }
+  }
   return {
     lines: out,
     totals: { invoiced: r2(docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + d.total, 0)), refunds: r2(docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + d.refund, 0) + pays.filter(p => isRet(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)),
@@ -77,8 +93,8 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
       offsets: r2(pays.filter(p => isOff(p)).reduce((s, p) => s + p.amount, 0)),
       balance: r2(bal), open: openTotal, overdue: r2(open.filter(o => o.days_late > 0).reduce((s, o) => s + o.unpaid, 0)),
       // customer credit already netted off the open invoices above; what's left is an advance beyond every open invoice
-      credit_applied: r2(credit0 - credit), unallocated: r2(bal - openTotal) },
-    open,
+      credit_applied: r2(credit0 - credit), unallocated: r2(bal - openTotal), unbacked: r2(unbacked.reduce((t, u) => t + u.amount, 0)) },
+    open, unbacked,
     last_invoice: docs.length ? docs[docs.length - 1].date : null,
     last_payment: pays.filter(p => !isRet(p) && !isOff(p)).at(-1)?.date ?? null,
   };
