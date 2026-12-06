@@ -2,24 +2,72 @@ import { r2, addDays, daysBetween as days } from "@/lib/fmt";
 /** Pure helpers for the accounts page: party statements. No I/O. */
 
 export type StDoc = { id: number; no: string; date: string; due_days: number; status: number; total: number; paid: number; unpaid: number; refund: number };
-export type StPay = { id: number; date: string; amount: number; invoice_id: number | null; method: string };
+export type StPay = { id: number; date: string; amount: number; invoice_id: number | null; method: string; ref?: string | null };
 export type StLine = { date: string; kind: "invoice" | "refund" | "payment" | "offset"; ref: string; doc_id: number | null; debit: number; credit: number; balance: number; note: string };
 
+
+export type StReturn = { id: number; no: string; date: string; amount: number; originalId: number | null };
+
+/** Keep a linked return at its real date, and subtract only the portion not already in the invoice summary. */
+function customerReturns(docs: StDoc[], returns: StReturn[]) {
+  const linked = new Map<number, StReturn[]>();
+  const loose: StReturn[] = [];
+  const ids = new Set(docs.map(d => d.id));
+  for (const r of new Map(returns.map(r => [r.id, r])).values()) {
+    if (r.amount <= 0 || !r.date) continue;
+    if (r.originalId && ids.has(r.originalId)) linked.set(r.originalId, [...(linked.get(r.originalId) || []), r]);
+    else if (!r.originalId) loose.push(r);
+  }
+  const moves: StPay[] = [];
+  const shown = new Set<number>(), refundLeft = new Map<number, number>();
+  let reserve = 0;
+  for (const d of docs) {
+    const found = linked.get(d.id) || [];
+    const full = d.status === 3;
+    const summarized = full ? Math.max(d.total, d.refund) : d.refund;
+    const sum = r2(found.reduce((total, r) => total + r.amount, 0));
+    // Conflicting linked documents must not increase a summarized refund automatically.
+    const rows = sum <= summarized || (!full && summarized === 0 && found.length === 1) ? found : [];
+    const known = rows.length ? sum : 0;
+    const residual = r2(Math.max(0, summarized - known));
+    reserve += residual;
+    if (full && (known < d.total || !rows.length)) continue;
+    if (full) shown.add(d.id);
+    refundLeft.set(d.id, residual);
+    for (const r of rows) moves.push({ id: r.id, ref: r.no, invoice_id: d.id, date: r.date, amount: r.amount, method: "return" });
+  }
+  // Some tenants omit the original invoice ID. Do not deduct ambiguous returns twice:
+  // reserve the refund already in the invoices. An unattributable remainder is labeled as such.
+  const excess = r2(loose.reduce((t, r) => t + r.amount, 0) - reserve);
+  if (excess > 0) {
+    if (r2(reserve) === 0) {
+      for (const r of loose) moves.push({ id: r.id, ref: r.no, invoice_id: null, date: r.date, amount: r.amount, method: "return" });
+    } else {
+      const date = loose.map(r => r.date).sort().at(-1)!;
+      moves.push({ id: 0, ref: "", invoice_id: null, date, amount: excess, method: "return" });
+    }
+  }
+  return { moves, shown, refundLeft };
+}
+
+export const needsStatementReview = (difference: number) => Math.abs(r2(difference)) >= 0.01;
 
 /**
  * Running statement. Customer: invoice = debit (they owe you), payment / refund = credit.
  * Supplier: purchase = credit (you owe them); Daftra supplier payments aren't mirrored, so the paid part of each
- * purchase is shown as one debit line on the purchase date. The closing balance always equals the open amounts.
+ * purchase is shown as one debit line on the purchase date. An unexplained difference is surfaced, never forced to zero.
  */
-export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPay[], today: string) {
+export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPay[], today: string, returns: StReturn[] = []) {
   const lines: Omit<StLine, "balance">[] = [];
+  const credits = customerReturns(docs, kind === "client" ? returns : []);
   const fullyReturned = (d: StDoc) => d.status === 3;
   const returnedIds = new Set(docs.filter(fullyReturned).map(d => d.id));
   for (const d of docs) {
-    if (fullyReturned(d)) continue;
+    if (fullyReturned(d) && !credits.shown.has(d.id)) continue;
     if (kind === "client") {
       lines.push({ date: d.date, kind: "invoice", ref: d.no, doc_id: d.id, debit: d.total, credit: 0, note: `فاتورة ${d.no}` });
-      if (d.refund > 0) lines.push({ date: d.date, kind: "refund", ref: d.no, doc_id: d.id, debit: 0, credit: d.refund, note: `مرتجع على ${d.no}` });
+      const remainder = credits.refundLeft.get(d.id) ?? d.refund;
+      if (remainder > 0) lines.push({ date: d.date, kind: "refund", ref: d.no, doc_id: d.id, debit: 0, credit: remainder, note: `مرتجع على ${d.no}` });
     } else {
       lines.push({ date: d.date, kind: "invoice", ref: d.no, doc_id: d.id, debit: 0, credit: d.total, note: `فاتورة شراء ${d.no}` });
       if (d.refund > 0) lines.push({ date: d.date, kind: "refund", ref: d.no, doc_id: d.id, debit: d.refund, credit: 0, note: `مرتجع على ${d.no}` });
@@ -34,9 +82,9 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
   const isRet = (p: StPay) => p.method === "return";
   const isOff = (p: StPay) => p.method === "offset";
   // Skip payments linked to fully-returned invoices (the invoice itself is excluded above)
-  if (kind === "client") for (const p of pays) {
-    if (p.invoice_id && returnedIds.has(p.invoice_id)) continue;
-    lines.push({ date: p.date, kind: isRet(p) ? "refund" : "payment", ref: String(p.id), doc_id: p.invoice_id, debit: 0, credit: p.amount,
+  if (kind === "client") for (const p of [...pays, ...credits.moves]) {
+    if (p.invoice_id && returnedIds.has(p.invoice_id) && !(isRet(p) && credits.shown.has(p.invoice_id))) continue;
+    lines.push({ date: p.date, kind: isRet(p) ? "refund" : "payment", ref: p.ref ?? String(p.id), doc_id: p.invoice_id, debit: 0, credit: p.amount,
       note: isRet(p) ? "مرتجعات غير مربوطة بفاتورة" : p.method ? `دفعة (${p.method})` : "دفعة" });
   }
   if (kind === "supplier") for (const p of pays) {
@@ -56,17 +104,12 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
   let bal = 0;
   const sign = kind === "client" ? 1 : -1; // positive = they owe you (client) / you owe them (supplier)
   const out: StLine[] = lines.map(l => { bal += sign * (l.debit - l.credit); return { ...l, debit: r2(l.debit), credit: r2(l.credit), balance: r2(bal) }; });
-  // a customer's payments Daftra didn't apply to an invoice still owe nothing — net them off the open invoices, oldest first
-  const allocPaid = docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + Math.max(0, d.total - d.refund - d.unpaid), 0);
-  const totalPaid = pays.reduce((s, p) => s + p.amount, 0);
-  let credit = kind === "client" ? Math.max(0, r2(totalPaid - allocPaid)) : 0;
-  const credit0 = credit;
+  // An unapplied payment is reflected in the movement balance, not allocated to an invoice by guesswork.
   const open = docs.filter(d => !fullyReturned(d) && d.unpaid > 0 && (d.status === 0 || d.status === 1))
-    .map(d => ({ id: d.id, no: d.no, date: d.date, due: addDays(d.date, d.due_days || 0), unpaid: d.unpaid }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.due.localeCompare(b.due))   // oldest invoice date first for FIFO
-    .map(o => { let u = o.unpaid; if (credit > 0) { const used = Math.min(credit, u); u = r2(u - used); credit = r2(credit - used); } return { ...o, unpaid: r2(u), days_late: Math.max(0, days(o.due, today)) }; })
-    .filter(o => o.unpaid > 0)
-    .sort((a, b) => b.days_late - a.days_late);
+    .map(d => {
+      const due = addDays(d.date, d.due_days || 0);
+      return { id: d.id, no: d.no, date: d.date, due, unpaid: r2(d.unpaid), days_late: Math.max(0, days(due, today)) };
+    }).sort((a, b) => b.days_late - a.days_late || a.date.localeCompare(b.date));
   const openTotal = r2(open.reduce((s, o) => s + o.unpaid, 0));
   // the other way round: invoices Daftra counts as paid with no payment on record to show for it (a payment left out of
   // the sync, recorded on another customer card, or an invoice marked paid by hand). Payments tied to the invoice cover
@@ -86,14 +129,12 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
   }
   return {
     lines: out,
-    totals: { invoiced: r2(docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + d.total, 0)), refunds: r2(docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + d.refund, 0) + pays.filter(p => isRet(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)),
-      paid: r2(kind === "client" ? pays.filter(p => !isRet(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)
-        : pays.length > 0 ? pays.filter(p => !isRet(p) && !isOff(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)
-        : docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + Math.max(0, d.total - d.refund - d.unpaid), 0)),
+    totals: { invoiced: r2(out.filter(l => l.kind === "invoice").reduce((t, l) => t + l.debit + l.credit, 0)),
+      refunds: r2(out.filter(l => l.kind === "refund").reduce((t, l) => t + l.debit + l.credit, 0)),
+      paid: r2(out.filter(l => l.kind === "payment").reduce((t, l) => t + l.debit + l.credit, 0)),
       offsets: r2(pays.filter(p => isOff(p)).reduce((s, p) => s + p.amount, 0)),
       balance: r2(bal), open: openTotal, overdue: r2(open.filter(o => o.days_late > 0).reduce((s, o) => s + o.unpaid, 0)),
-      // customer credit already netted off the open invoices above; what's left is an advance beyond every open invoice
-      credit_applied: r2(credit0 - credit), unallocated: r2(bal - openTotal), unbacked: r2(unbacked.reduce((t, u) => t + u.amount, 0)) },
+      credit_applied: 0, unallocated: r2(bal - openTotal) || 0, unbacked: r2(unbacked.reduce((t, u) => t + u.amount, 0)) },
     open, unbacked,
     last_invoice: docs.length ? docs[docs.length - 1].date : null,
     last_payment: pays.filter(p => !isRet(p) && !isOff(p)).at(-1)?.date ?? null,
