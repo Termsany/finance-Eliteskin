@@ -46,6 +46,11 @@ function Parties({ kind, m }: { kind: "client" | "supplier"; m: PartyMatch }) {
           <td className="p-2 text-[11px] text-[var(--muted)]">{r.source ? SOURCE[r.source] : "غير موجود"}</td>
           <td className="p-2"><a href={`/report/statement?kind=${kind}&id=${r.id}`} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-[var(--navy)] underline">الكشف</a></td>
         </tr>; })}</tbody></table></div>}
+    {m.others.length > 0 && <div className="rounded-xl bg-amber-50 p-3 text-[12px] text-amber-900 ring-1 ring-amber-200">
+      <b>حسابات تحت {isC ? "العملاء" : "الموردين"} في دفترة لا تخص {isC ? "عميلاً" : "مورداً"} بعينه</b> — رصيدها داخل الإجمالي في دفاتر دفترة ولا يظهر في أي {isC ? "عميل" : "مورد"}، فهي تفسّر فرق الإجمالي:
+      <table className="mt-1 w-full"><tbody>{m.others.map(o => <tr key={o.id} className="border-t border-amber-200"><td className="p-1">{o.name}</td><td className="p-1 text-left font-bold tabular-nums" dir="ltr">{n(o.amount)}</td></tr>)}</tbody></table>
+      <p className="mt-1">افتح كل حساب منها في دفترة: إن كان قيداً يخص {isC ? "عميلاً" : "مورداً"} فانقله إلى حسابه، وإن كان حساباً آخر (أوراق قبض، مستحقات…) فانقله إلى مكانه الصحيح في شجرة الحسابات.</p>
+    </div>}
   </section>;
 }
 

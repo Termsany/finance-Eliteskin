@@ -24,20 +24,24 @@ export function partyMatch(kind: "client" | "supplier", app: Map<number, { name:
   // an account's figure in the party's terms (what they owe / what is owed to them): its journal movement when the
   // mirror has any, else the size of the balance Daftra reports (its sign convention is not documented)
   const fromAccount = (a: MAccount, ref: number) => a.journal !== null ? r2(sign * a.journal) : a.balance !== null ? r2(Math.sign(ref || 1) * Math.abs(a.balance)) : null;
-  const rows: MRow[] = [];
+  const rows: MRow[] = [], usedAcc = new Set<number>();
   for (const id of new Set([...app.keys(), ...parties.map(p => p.id)])) {
     const p = rec.get(id), mine = app.get(id), amount = r2(mine?.amount || 0), name = mine?.name || p?.name || String(id);
     let daftra: number | null = null, source: MRow["source"] = null;
     const acc = byEntity.get(id), named = byName.get(clean(name));
-    if (acc) { daftra = fromAccount(acc, amount); source = daftra === null ? null : "account"; }
+    if (acc) { usedAcc.add(acc.id); daftra = fromAccount(acc, amount); source = daftra === null ? null : "account"; }
     if (daftra === null && p && p.balance !== null) { daftra = r2(p.balance); source = "record"; }
+    if (named?.length === 1) usedAcc.add(named[0].id);
     if (daftra === null && named?.length === 1) { daftra = fromAccount(named[0], amount); source = daftra === null ? null : "name"; }
     if (!mine && daftra === null && !(p && p.opening)) continue;   // nothing on either side
     rows.push({ id, name, app: amount, daftra, diff: daftra === null ? null : r2(amount - daftra), source, opening: p?.opening || 0 });
   }
   const off = rows.filter(r => r.diff !== null && Math.abs(r.diff) >= 1);
   rows.sort((a, b) => Math.abs(b.diff ?? 0) - Math.abs(a.diff ?? 0) || (a.daftra === null ? 0 : 1) - (b.daftra === null ? 0 : 1) || b.app - a.app);
-  return { rows, totals: { parties: rows.length, matched: rows.filter(r => r.diff !== null && Math.abs(r.diff) < 1).length, off: off.length,
+  // accounts under customers / suppliers that belong to no party: their balance is in the books' total but in no party's
+  const others = accounts.filter(a => a.line === line && !usedAcc.has(a.id) && !(a.entity_id && TYPE[kind].test(a.entity_type)) && a.journal !== null && Math.abs(a.journal) >= 0.01)
+    .map(a => ({ id: a.id, name: a.name, amount: r2(sign * (a.journal as number)) })).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+  return { rows, others, totals: { parties: rows.length, matched: rows.filter(r => r.diff !== null && Math.abs(r.diff) < 1).length, off: off.length,
     unknown: rows.filter(r => r.daftra === null).length, app: r2(rows.reduce((s, r) => s + r.app, 0)), diff: r2(off.reduce((s, r) => s + (r.diff || 0), 0)) } };
 }
 export type PartyMatch = ReturnType<typeof partyMatch>;
