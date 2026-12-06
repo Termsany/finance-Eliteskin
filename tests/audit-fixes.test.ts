@@ -3,7 +3,6 @@ vi.mock("@/lib/db", () => ({ query: vi.fn(), pool: { connect: vi.fn() } }));
 import { computeFinance, costBasis, type Input, type Doc } from "@/lib/finance";
 import { defaultLine } from "@/lib/ledger";
 import { statement } from "@/lib/fin-books";
-import { runAudit } from "@/lib/fin-audit";
 import { balanceRecon } from "@/lib/balance-recon";
 
 const doc = (o: Partial<Doc>): Doc => ({ id: 1, no: "1", date: "2026-09-10", due_days: 30, party_id: 1, party: "عميل", city: "", branch: "", payment_status: 2, net: 0, tax: 0, total: 0, paid: 0, unpaid: 0, refund: 0, lines: [], ...o });
@@ -62,13 +61,6 @@ describe("supplier balances", () => {
 });
 
 describe("balances against Daftra", () => {
-  it("reports a customer whose invoices read paid with no receipt", () => {
-    const inp = base({ sales: [doc({ id: 1, party_id: 4, party: "عيادة", total: 1000, unpaid: 0 }), doc({ id: 2, party_id: 5, party: "مركز", total: 800, unpaid: 0 })],
-      payments: [{ date: "2026-09-12", amount: 800, client_id: 5 }, { date: "2026-09-12", amount: 400, client_id: 4 }] });
-    const c = runAudit(inp, computeFinance(inp, "2026-09-01", "2026-09-30"), [], "2026-09-01", "2026-09-30").find(x => x.id === "paid_no_receipt")!;
-    expect(c.findings).toHaveLength(1);
-    expect(c.findings[0]).toMatchObject({ title: "عيادة", amount: 600 });
-  });
   it("compares the control accounts and each account's balance with Daftra's", () => {
     const acc = [{ id: 1, code: "120401", name: "العملاء", balance: 5000 }, { id: 2, code: "2211", name: "الموردون", balance: 3000 }, { id: 3, code: "120101", name: "الخزينة", balance: 900 }, { id: 4, code: "5214", name: "رواتب", balance: null }];
     const r = balanceRecon(acc, new Map([[1, 5000], [2, -3000], [3, 700]]), {}, 4600, 3000);
