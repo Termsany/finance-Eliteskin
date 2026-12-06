@@ -7,7 +7,8 @@ import { sar, num } from "./kit";
 
 export type PartyKind = "client" | "supplier";
 
-type St = { kind: PartyKind; name: string; lines: StLine[]; totals: { invoiced: number; refunds: number; paid: number; offsets?: number; balance: number; open: number; overdue: number; credit_applied?: number; unallocated: number };
+type St = { kind: PartyKind; name: string; lines: StLine[]; totals: { invoiced: number; refunds: number; paid: number; offsets?: number; balance: number; open: number; overdue: number; credit_applied?: number; unallocated: number; unbacked?: number };
+  unbacked?: Array<{ id: number; no: string; date: string; amount: number }>; excluded?: Array<{ id: number; date: string; amount: number; status: string; method: string; invoice_no: string | null }>; other_cards?: Array<{ id: number; invoices: number }>;
   open: Array<{ id: number; no: string; date: string; due: string; unpaid: number; days_late: number }>; last_invoice: string | null; last_payment: string | null;
   rating?: { avg_days: number | null; paid_invoices: number; label: string; suggested_credit: number | null } | null };
 const RATE_CLS: Record<string, string> = { "ممتاز": "bg-emerald-50 text-emerald-700", "جيد": "bg-sky-50 text-sky-700", "متأخر": "bg-amber-50 text-amber-800", "متعثر": "bg-red-50 text-red-700", "جديد": "bg-slate-100 text-slate-600" };
@@ -44,6 +45,13 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
             <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">{isC ? "المحصّل" : "المدفوع"}</div><div className="text-[17px] font-extrabold tabular-nums text-emerald-700">{sar(s.totals.paid)}</div></div>
             <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">متأخر</div><div className={`text-[17px] font-extrabold tabular-nums ${s.totals.overdue ? "text-red-700" : ""}`}>{sar(s.totals.overdue)}</div></div>
           </div>
+          {isC && Math.abs(s.totals.unallocated) >= 1 && <div className="rounded-2xl bg-red-50 p-3 text-[12px] leading-6 text-red-900 ring-1 ring-red-200">
+            <b>رصيد الحركة ({sar(s.totals.balance)}) لا يساوي الفواتير المفتوحة ({sar(s.totals.open)}) — الفرق {sar(Math.abs(s.totals.unallocated))}.</b> لا تُرسل الكشف للمصادقة قبل حسمه.
+            {s.totals.unallocated > 0 && (s.unbacked?.length || 0) > 0 && <div className="mt-1">فواتير تعدّها دفترة مسددة بلا سند قبض ظاهر: {s.unbacked!.map(u => `${u.no} (${sar(u.amount)})`).join("، ")}</div>}
+            {(s.excluded?.length || 0) > 0 && <div className="mt-1">دفعات في دفترة لم تُحسب (غير مكتملة أو من رصيد العميل): {sar(s.excluded!.reduce((t, x) => t + x.amount, 0))} في {s.excluded!.length} دفعة.</div>}
+            {(s.other_cards?.length || 0) > 0 && <div className="mt-1">توجد {s.other_cards!.length} بطاقة عميل أخرى بالاسم نفسه في دفترة — قد تكون الدفعات عليها.</div>}
+            <div className="mt-1 font-bold">التفاصيل في «كشف حساب PDF» أعلى الصفحة (لا تُطبع).</div>
+          </div>}
           <div className="text-[12px] text-[var(--muted)]">إجمالي الفواتير {sar(s.totals.invoiced)}{s.totals.refunds ? ` · مرتجعات ${sar(s.totals.refunds)}` : ""}{!isC && (s.totals.offsets || 0) > 0 ? ` · مقاصة ${sar(s.totals.offsets)}` : ""} · آخر فاتورة {s.last_invoice || "—"}{isC ? ` · آخر دفعة ${s.last_payment || "—"}` : ""}</div>
           {isC && s.rating && <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] px-3 py-2.5 text-[12px]">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${RATE_CLS[s.rating.label] || RATE_CLS["جديد"]}`}>عميل {s.rating.label}</span>
