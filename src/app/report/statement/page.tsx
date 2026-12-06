@@ -28,10 +28,12 @@ export default async function StatementReport({ searchParams }: { searchParams: 
     kind === "client" ? query<{ city: string }>(`SELECT client_city city FROM daftra_invoices WHERE ${id ? "client_id" : "client_name"}=$1 AND client_city<>'' ORDER BY invoice_date DESC LIMIT 1`, [id ?? (sp.name || "").trim()]).catch(() => ({ rows: [] as Array<{ city: string }> })) : Promise.resolve({ rows: [] as Array<{ city: string }> })]);
   const name = s.name, isC = kind === "client", p = statementPeriod(s.lines, from, to), asOf = to || today;
   const noOf = new Map(s.lines.filter(l => l.kind === "invoice" && l.doc_id).map(l => [l.doc_id!, l.ref]));
-  const text = (l: StLine) => l.note.startsWith("رصيد افتتاحي") ? l.note : l.kind === "invoice" ? (isC ? "فاتورة مبيعات" : "فاتورة مشتريات")
+  // a statement from Daftra's journal carries Daftra's own wording for each movement (e.g. «مرتجع مشتريات #000004»)
+  const ledger = s.source === "ledger";
+  const text = (l: StLine) => ledger || l.note.startsWith("رصيد افتتاحي") ? l.note : l.kind === "invoice" ? (isC ? "فاتورة مبيعات" : "فاتورة مشتريات")
     : l.kind === "refund" ? (l.doc_id ? `مرتجع ${isC ? "مبيعات" : "مشتريات"}` : "إشعار دائن — مرتجع")
     : `${isC ? "سداد" : "دفعة"}${l.note.includes("(") ? ` — ${method(l.note.slice(l.note.indexOf("(") + 1, l.note.lastIndexOf(")")))}` : ""}`;
-  const refOf = (l: StLine) => l.kind === "payment" ? (l.doc_id && noOf.get(l.doc_id) ? noOf.get(l.doc_id)! : "") : l.doc_id ? noOf.get(l.doc_id) || l.ref : "";
+  const refOf = (l: StLine) => ledger ? (l.note.match(/#\s*([\w-]+)/)?.[1] ?? "") : l.kind === "payment" ? (l.doc_id && noOf.get(l.doc_id) ? noOf.get(l.doc_id)! : "") : l.doc_id ? noOf.get(l.doc_id) || l.ref : "";
   const showOpen = !to && s.open.length > 0, ag = aging(s.open);
   const refNo = `ES-${isC ? "C" : "S"}${s.party_ids[0] ?? 0}-${today.replace(/-/g, "")}`;
   const coName = co.name || "Elite Skin";

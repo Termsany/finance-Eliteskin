@@ -1,6 +1,6 @@
 import { query } from "@/lib/db";
 import { getSetting, setSetting } from "@/lib/settings";
-import { statement } from "@/lib/fin-books";
+import { statement, ledgerStatement, type LedgerLine } from "@/lib/fin-books";
 import { rateCustomer } from "@/lib/fin-rating";
 import { riyadhToday } from "@/lib/finance";
 
@@ -62,10 +62,28 @@ export async function loadStatement(kind: "client" | "supplier", name: string, i
   const rating = kind === "client"
     ? rateCustomer(docs.map(d => ({ id: Number(d.id), date: d.date, total: d.total })), pays.map(p => ({ date: p.date, amount: p.amount, invoice_id: p.invoice_id ? Number(p.invoice_id) : null })))
     : null;
-  return { kind, name, party_ids: ids.map(Number), rating, excluded, other_cards: others,
-    ...statement(kind, [...(opening && opening.amount > 0 ? [{ id: 0, no: "رصيد افتتاحي", date: opening.date, due_days: 0, status: 0, total: opening.amount, paid: 0, unpaid: opening.amount, refund: 0 }] : []),
+  const base = statement(kind, [...(opening && opening.amount > 0 ? [{ id: 0, no: "رصيد افتتاحي", date: opening.date, due_days: 0, status: 0, total: opening.amount, paid: 0, unpaid: opening.amount, refund: 0 }] : []),
       ...docs.map(d => ({ ...d, id: Number(d.id) }))],
-      [...(opening && opening.amount < 0 ? [{ id: 0, date: opening.date, amount: -opening.amount, invoice_id: null, method: "opening" }] : []), ...pays.map(p => ({ ...p, id: Number(p.id), invoice_id: p.invoice_id ? Number(p.invoice_id) : null }))], riyadhToday()) };
+      [...(opening && opening.amount < 0 ? [{ id: 0, date: opening.date, amount: -opening.amount, invoice_id: null, method: "opening" }] : []), ...pays.map(p => ({ ...p, id: Number(p.id), invoice_id: p.invoice_id ? Number(p.invoice_id) : null }))], riyadhToday());
+  // Daftra's own statement is the movement on the party's account in its chart of accounts: when the mirror holds that
+  // account's journal lines, the statement is built from them, so every line, date and the closing balance are Daftra's
+  const entries = await ledgerLines(kind, ids, name);
+  const st = entries.length ? ledgerStatement(kind, entries, base, riyadhToday()) : { ...base, source: "documents" as const };
+  return { kind, name, party_ids: ids.map(Number), rating, excluded, other_cards: others, ...st };
+}
+
+/** The journal lines on the party's own account in Daftra: the account linked to the party, else the one account bearing its exact name. */
+async function ledgerLines(kind: "client" | "supplier", ids: string[], name: string): Promise<LedgerLine[]> {
+  const type = kind === "client" ? "(client|customer|عميل)" : "(supplier|vendor|مورد)";
+  let acc = ids.length ? (await query<{ id: string }>(`SELECT id FROM daftra_accounts WHERE entity_id = ANY($1::bigint[]) AND entity_type ~* $2`, [ids, type]).catch(none)).rows : [];
+  if (!acc.length && name.trim()) {
+    const named = (await query<{ id: string }>(`SELECT id FROM daftra_accounts WHERE btrim(regexp_replace(name, '\\s+', ' ', 'g')) = btrim(regexp_replace($1, '\\s+', ' ', 'g'))
+      AND (entity_id IS NULL OR entity_type = '')`, [name]).catch(none)).rows;
+    if (named.length === 1) acc = named;
+  }
+  if (!acc.length) return [];
+  return (await query<LedgerLine>(`SELECT entry_date::text date, entry_id::float8 entry_id, entry_no, entity_type, description, debit::float8, credit::float8
+    FROM daftra_journal_entries WHERE account_id = ANY($1::bigint[]) ORDER BY entry_date, entry_id, id`, [acc.map(a => a.id)]).catch(none)).rows;
 }
 
 /** The company's own details printed on documents handed to customers (statement header, bank details, signature). */

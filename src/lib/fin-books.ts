@@ -124,3 +124,65 @@ export function aging(open: Array<{ unpaid: number; days_late: number }>) {
   for (const o of open) b[o.days_late <= 0 ? "current" : o.days_late <= 30 ? "d30" : o.days_late <= 60 ? "d60" : o.days_late <= 90 ? "d90" : "over"] += o.unpaid;
   return { current: r2(b.current), d30: r2(b.d30), d60: r2(b.d60), d90: r2(b.d90), over: r2(b.over) };
 }
+
+/** One movement on the party's own account in Daftra's journal (its sub-account under customers or suppliers). */
+export type LedgerLine = { date: string; entry_id: number; entry_no: string; entity_type: string; description: string; debit: number; credit: number };
+
+/** What a journal movement is, from the source Daftra records on its entry (and its wording when the source says nothing). */
+export function ledgerKind(type: string, text: string): "invoice" | "refund" | "payment" | "opening" {
+  const t = `${type} ${text}`.toLowerCase();
+  if (/opening|starting|افتتاح/.test(t)) return "opening";
+  if (/refund|return|credit_?note|debit_?note|مرتجع|اشعار|إشعار/.test(t)) return "refund";
+  if (/payment|receipt|expense|income|transfer|treasury|bank|دفع|سداد|قبض|صرف|تحويل/.test(t)) return "payment";
+  return "invoice";
+}
+
+/**
+ * The statement exactly as Daftra keeps it: every movement on the party's own account, in date order, so the running balance
+ * and the closing figure are Daftra's to the halala — returns and debit notes not yet applied to an invoice, payments on
+ * account and manual entries included. `base` is the statement built from documents: it keeps the open invoices, which are
+ * netted, oldest first, by whatever the account holds against them beyond what the invoices show open.
+ */
+export function ledgerStatement(kind: "client" | "supplier", entries: LedgerLine[], base: ReturnType<typeof statement>, today: string) {
+  const sign = kind === "client" ? 1 : -1;
+  const byEntry = new Map<string, LedgerLine>();
+  for (const e of entries) {
+    const k = `${e.entry_id}`, o = byEntry.get(k);
+    byEntry.set(k, o ? { ...o, debit: o.debit + e.debit, credit: o.credit + e.credit, description: o.description || e.description } : { ...e });
+  }
+  const label = { invoice: kind === "client" ? "فاتورة" : "فاتورة شراء", refund: kind === "client" ? "مرتجع / إشعار دائن" : "مرتجع / إشعار مدين", payment: kind === "client" ? "سند قبض" : "سند صرف" };
+  let bal = 0; const sums = { invoice: 0, refund: 0, payment: 0 };
+  const lines: StLine[] = [...byEntry.values()]
+    .map(e => { const net = r2(e.debit - e.credit); return { ...e, debit: net > 0 ? net : 0, credit: net < 0 ? -net : 0 }; })
+    .filter(e => e.debit || e.credit)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.entry_id - b.entry_id)
+    .map(e => {
+      const k = ledgerKind(e.entity_type, e.description), move = sign * (e.debit - e.credit);
+      const kind2: "invoice" | "refund" | "payment" = k === "opening" ? (move >= 0 ? "invoice" : "payment") : k;
+      sums[kind2] += move;
+      bal += move;
+      const note = k === "opening" ? (move >= 0 ? "رصيد افتتاحي" : "رصيد افتتاحي دائن") : e.description.trim() || `${label[k]}${e.entry_no ? ` — قيد ${e.entry_no}` : ""}`;
+      return { date: e.date, kind: kind2, ref: e.entry_no, doc_id: null, debit: r2(e.debit), credit: r2(e.credit), balance: r2(bal), note };
+    });
+  const balance = r2(bal);
+  // offsets are notes for the owner, never part of the balance: kept where the documents put them
+  const offsets = base.lines.filter(l => l.kind === "offset");
+  const all = [...lines, ...offsets.map(o => ({ ...o, balance: lines.filter(l => l.date <= o.date).at(-1)?.balance ?? 0 }))]
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.kind === "offset" ? 1 : 0) - (b.kind === "offset" ? 1 : 0));
+  // what the account holds against the party beyond what the invoices show open (a return or a payment not yet applied to
+  // an invoice) settles the oldest open invoices first, as the documents do with their own credit
+  let extra = r2(base.open.reduce((s, o) => s + o.unpaid, 0) - Math.max(0, balance)); const extra0 = Math.max(0, extra);
+  const open = [...base.open].sort((a, b) => a.date.localeCompare(b.date) || a.due.localeCompare(b.due))
+    .map(o => { if (extra <= 0) return o; const used = Math.min(extra, o.unpaid); extra = r2(extra - used); return { ...o, unpaid: r2(o.unpaid - used) }; })
+    .filter(o => o.unpaid > 0).sort((a, b) => b.days_late - a.days_late);
+  const openTotal = r2(open.reduce((s, o) => s + o.unpaid, 0));
+  void today;
+  return {
+    ...base, source: "ledger" as const, lines: all, open,
+    totals: { ...base.totals, invoiced: r2(sums.invoice), refunds: r2(-sums.refund) || 0, paid: r2(-sums.payment) || 0, balance, open: openTotal,
+      overdue: r2(open.filter(o => o.days_late > 0).reduce((s, o) => s + o.unpaid, 0)), credit_applied: r2((base.totals.credit_applied || 0) + extra0 - Math.max(0, extra)),
+      unallocated: r2(balance - openTotal), unbacked: 0 },
+    unbacked: [],
+    last_payment: lines.filter(l => l.kind === "payment" && l.note !== "رصيد افتتاحي دائن").at(-1)?.date ?? base.last_payment,
+  };
+}

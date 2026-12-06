@@ -7,7 +7,7 @@ import { sar, num } from "./kit";
 
 export type PartyKind = "client" | "supplier";
 
-type St = { kind: PartyKind; name: string; lines: StLine[]; totals: { invoiced: number; refunds: number; paid: number; offsets?: number; balance: number; open: number; overdue: number; credit_applied?: number; unallocated: number; unbacked?: number };
+type St = { kind: PartyKind; name: string; source?: "ledger" | "documents"; lines: StLine[]; totals: { invoiced: number; refunds: number; paid: number; offsets?: number; balance: number; open: number; overdue: number; credit_applied?: number; unallocated: number; unbacked?: number };
   unbacked?: Array<{ id: number; no: string; date: string; amount: number }>; excluded?: Array<{ id: number; date: string; amount: number; status: string; method: string; invoice_no: string | null }>; other_cards?: Array<{ id: number; invoices: number }>;
   open: Array<{ id: number; no: string; date: string; due: string; unpaid: number; days_late: number }>; last_invoice: string | null; last_payment: string | null;
   rating?: { avg_days: number | null; paid_invoices: number; label: string; suggested_credit: number | null } | null };
@@ -81,6 +81,7 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
                 {!lines.length && <tr><td colSpan={5} className="p-4 text-center text-[var(--muted)]">لا توجد حركة</td></tr>}</tbody></table></div>
             {isC && <ReconcilePanel customer={name} appBalance={s.totals.open} />}
             {!isC && <SupplierConfirm supplier={name} appBalance={s.totals.open} />}
+            {s.source === "ledger" && <div className="mt-1.5 text-[11px] text-[var(--muted)]">الحركة من قيود حساب {isC ? "العميل" : "المورد"} في دفترة نفسها — كل سطر وتاريخ والرصيد الختامي كما في كشف دفترة.</div>}
             {!isC && <div className="mt-1.5 text-[11px] text-[var(--muted)]">المدفوعات من دفترة. المقاصة المسوّاة تظهر للعلم فقط ولا تؤثر في الرصيد — ويتم الخصم الفعلي عبر إشعار دفترة.</div>}
           </div>
         </>}
