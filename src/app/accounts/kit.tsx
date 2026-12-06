@@ -29,14 +29,14 @@ export function Kpi({ label, value, sub, icon, color = C.teal, hint, onClick, to
 }
 
 export function Card({ title, hint, right, children, className = "" }: { title?: string; hint?: string; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
-  return <section className={`min-w-0 rounded-2xl border border-[var(--border)] bg-white p-4 ${className}`}>
-    {(title || right) && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">{title && <h3 className="font-extrabold text-[var(--navy)]">{title}{hint && <Hint text={hint} />}</h3>}{right}</div>}
+  return <section className={`min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-4 py-4 sm:px-5 sm:py-[18px] ${className}`}>
+    {(title || right) && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">{title && <h3 className="text-[16px] font-bold text-[var(--navy)]">{title}{hint && <Hint text={hint} />}</h3>}{right}</div>}
     {children}
   </section>;
 }
 
 export function ExcelBtn({ href, label = "Excel" }: { href: string; label?: string }) {
-  return <a href={href} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200 transition hover:bg-emerald-100"><Icon name="reports" size={14} />{label}</a>;
+  return <a href={href} className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[var(--border-strong)] bg-[var(--card)] px-4 text-sm font-semibold text-[var(--navy)] transition hover:border-[var(--navy)]"><Icon name="reports" size={14} />{label}</a>;
 }
 
 /** Horizontal share bars (top N) — clickable rows. */
