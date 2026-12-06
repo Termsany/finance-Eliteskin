@@ -14,13 +14,13 @@ export type StLine = { date: string; kind: "invoice" | "refund" | "payment" | "o
 export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPay[], today: string) {
   const lines: Omit<StLine, "balance">[] = [];
   // payment receipts mirrored from Daftra; returns and offsets travel in `pays` too but are not payments
-  const hasPays = pays.some(p => p.method !== "return" && p.method !== "offset");
+  const hasPays = pays.some(p => p.method !== "return" && p.method !== "offset" && p.method !== "opening");
   const fullyReturned = (d: StDoc) => d.status === 3;
   const returnedIds = new Set(docs.filter(fullyReturned).map(d => d.id));
   for (const d of docs) {
     if (fullyReturned(d)) continue;
     if (kind === "client") {
-      lines.push({ date: d.date, kind: "invoice", ref: d.no, doc_id: d.id, debit: d.total, credit: 0, note: `فاتورة ${d.no}` });
+      lines.push({ date: d.date, kind: "invoice", ref: d.no, doc_id: d.id || null, debit: d.total, credit: 0, note: d.id ? `فاتورة ${d.no}` : "رصيد افتتاحي" });
       if (d.refund > 0) lines.push({ date: d.date, kind: "refund", ref: d.no, doc_id: d.id, debit: 0, credit: d.refund, note: `مرتجع على ${d.no}` });
     } else {
       lines.push({ date: d.date, kind: "invoice", ref: d.no, doc_id: d.id, debit: 0, credit: d.total, note: `فاتورة شراء ${d.no}` });
@@ -39,7 +39,7 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
   if (kind === "client") for (const p of pays) {
     if (p.invoice_id && returnedIds.has(p.invoice_id)) continue;
     lines.push({ date: p.date, kind: isRet(p) ? "refund" : "payment", ref: String(p.id), doc_id: p.invoice_id, debit: 0, credit: p.amount,
-      note: isRet(p) ? "مرتجعات غير مربوطة بفاتورة" : p.method ? `دفعة (${p.method})` : "دفعة" });
+      note: p.method === "opening" ? "رصيد افتتاحي دائن" : isRet(p) ? "مرتجعات غير مربوطة بفاتورة" : p.method ? `دفعة (${p.method})` : "دفعة" });
   }
   if (kind === "supplier") for (const p of pays) {
     if (p.invoice_id && returnedIds.has(p.invoice_id)) continue;
@@ -102,7 +102,7 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
       credit_applied: r2(credit0 - credit), unallocated: r2(bal - openTotal), unbacked: r2(unbacked.reduce((t, u) => t + u.amount, 0)) },
     open, unbacked,
     last_invoice: docs.length ? docs[docs.length - 1].date : null,
-    last_payment: pays.filter(p => !isRet(p) && !isOff(p)).at(-1)?.date ?? null,
+    last_payment: pays.filter(p => !isRet(p) && !isOff(p) && p.method !== "opening").at(-1)?.date ?? null,
   };
 }
 

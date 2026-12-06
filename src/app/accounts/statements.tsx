@@ -8,11 +8,12 @@ import { Card, Hint, MONTHS } from "./kit";
 import type { BalanceRecon } from "@/lib/balance-recon";
 import { BankRec } from "./bank-rec";
 import { Registers } from "./registers";
+import { DaftraMatch } from "./daftra-match";
 import { monthLabel, prevMonth, r2 } from "@/lib/fmt";
 
 type Data = Statements & { recon: BalanceRecon | null; fiscal_year_start: number; journal_lines: number; synced_at: string | null };
-type View = "income" | "balance" | "cash" | "tb" | "bank" | "reg";
-const VIEWS: Array<[View, string]> = [["income", "قائمة الدخل"], ["balance", "المركز المالي"], ["cash", "التدفقات النقدية"], ["tb", "ميزان المراجعة"], ["bank", "مطابقة البنك"], ["reg", "الأصول والالتزامات"]];
+type View = "income" | "balance" | "cash" | "tb" | "bank" | "reg" | "match";
+const VIEWS: Array<[View, string]> = [["income", "قائمة الدخل"], ["balance", "المركز المالي"], ["cash", "التدفقات النقدية"], ["tb", "ميزان المراجعة"], ["bank", "مطابقة البنك"], ["reg", "الأصول والالتزامات"], ["match", "المطابقة مع دفترة"]];
 
 /** Accounting style: 12,400 · (3,150) for negatives · — for zero. */
 const acc = (n: number | null | undefined, d = 0) => n === null || n === undefined || Math.abs(n) < (d ? 0.005 : 0.5) ? "—"
@@ -26,7 +27,7 @@ const per = (from: string, to: string): Head => ({ k: `${from}:${to}`, top: "ا�
 const at = (d: string): Head => ({ k: d, top: "في", date: d });
 
 /** The app's balances next to Daftra's, as they stand today. */
-function Recon({ r }: { r: BalanceRecon }) {
+function Recon({ r, open: openAll }: { r: BalanceRecon; open: () => void }) {
   const [open, setOpen] = useState(false);
   const off = r.controls.filter(c => Math.abs(c.diff) >= 1).length, gaps = r.accounts.gaps;
   const ok = !off && !gaps.length;
@@ -40,6 +41,7 @@ function Recon({ r }: { r: BalanceRecon }) {
         <tbody>{r.controls.map(c => <tr key={c.key} className="border-t border-current/10"><td className="p-1 font-bold">{c.label}</td>
           <td className="p-1 text-left tabular-nums" dir="ltr">{acc(c.app)}</td><td className="p-1 text-left tabular-nums" dir="ltr">{acc(c.books)}</td>
           <td className={`p-1 text-left font-bold tabular-nums ${Math.abs(c.diff) >= 1 ? "text-red-700" : ""}`} dir="ltr">{acc(c.diff)}</td></tr>)}</tbody></table>
+      <button type="button" onClick={openAll} className="font-bold underline">مطابقة كل عميل وكل مورد مع دفترة ←</button>
       <p className="opacity-80">الفرق في العملاء أو الموردين يعني مستنداً أو دفعة موجودة في جهة دون الأخرى: قيد يدوي على حساب العميل، أو دفعة غير مربوطة بفاتورة، أو رصيد افتتاحي.</p>
       {r.accounts.compared === 0 ? <p className="opacity-80">لم ترسل دفترة أرصدة الحسابات، فلا يمكن مقارنة كل حساب برصيده هناك.</p>
         : gaps.length === 0 ? <p className="font-bold">أرصدة {r.accounts.compared} حساباً في القيود تساوي أرصدتها في دفترة.</p>
@@ -198,7 +200,7 @@ export function StatementsTab({ range }: { range: [string, string] }) {
       <button type="button" onClick={() => window.print()} className="mr-auto inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg)] px-3 py-1.5 text-xs font-bold text-[var(--navy)] ring-1 ring-[var(--border)]"><Icon name="file" size={14} />طباعة</button>
     </div>
     {d.checks.length > 0 && <div className="space-y-1.5 print:hidden">{d.checks.map((c, i) => <div key={i} className={`rounded-xl p-3 text-xs font-bold ring-1 ${c.level === "danger" ? "bg-red-50 text-red-800 ring-red-200" : c.level === "warn" ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-sky-50 text-sky-900 ring-sky-200"}`}>{c.text}</div>)}</div>}
-    {d.recon && <Recon r={d.recon} />}
+    {d.recon && view !== "match" && <Recon r={d.recon} open={() => setView("match")} />}
     <MonthClose />
     <Card title={title} hint="من قيود اليومية في دفترة (دفتر الأستاذ) — وهي الأرقام نفسها التي يستخرجها المحاسب من دفترة. اضغط على أي بند لعرض الحسابات المندرجة تحته." right={<span className="text-[11px] text-[var(--muted)]">{d.journal_lines.toLocaleString("en-US")} سطر قيد · ر.س</span>}>
       {view === "income" && <Income d={d} />}
@@ -206,6 +208,7 @@ export function StatementsTab({ range }: { range: [string, string] }) {
       {view === "cash" && <Cash d={d} />}
       {view === "tb" && <TrialBalance d={d} reload={() => void load()} />}
       {view === "bank" && <BankRec range={range} />}
+      {view === "match" && <DaftraMatch />}
       {view === "reg" && <Registers range={range} />}
     </Card>
     <p className="text-[11px] leading-5 text-[var(--muted)]">قوائم إدارية من دفاتر دفترة. القوائم المعتمدة رسمياً (للبنك أو هيئة الزكاة) يجب أن يراجعها ويوقّعها محاسب قانوني مرخّص.</p>

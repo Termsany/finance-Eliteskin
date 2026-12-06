@@ -18,7 +18,12 @@ export async function loadStatement(kind: "client" | "supplier", name: string, i
   const docs = (await query<{ id: string; no: string; date: string; due_days: number; party_id: string | null; status: number; total: number; paid: number; unpaid: number; refund: number }>(
     `SELECT id, no, invoice_date::text date, due_days, ${t.id} party_id, payment_status status, total::float8, paid::float8, unpaid::float8, refund::float8 FROM ${t.table} WHERE ${byId ? t.id : t.name}=$1 ORDER BY invoice_date, id`, [byId ? id : name])).rows;
   if (byId && docs.length) name = (await query<{ n: string }>(`SELECT ${t.name} n FROM ${t.table} WHERE ${t.id}=$1 ORDER BY invoice_date DESC, id DESC LIMIT 1`, [id])).rows[0]?.n || name;
-  const ids = [...new Set(docs.map(d => d.party_id).filter(Boolean))] as string[];
+  const ids = [...new Set([...docs.map(d => d.party_id), byId ? String(id) : null].filter(Boolean))] as string[];
+  // the customer's opening balance in Daftra (carried before their first invoice there): owed like an invoice, or a credit
+  const op = kind === "client" && ids.length ? (await query<{ opening: number; date: string | null; name: string }>(
+    "SELECT sum(opening)::float8 opening, min(opening_date)::text date, max(name) name FROM daftra_parties WHERE kind='client' AND id = ANY($1::bigint[]) AND opening <> 0", [ids]).catch(none)).rows[0] : undefined;
+  if (byId && !docs.length && op?.name) name = op.name;
+  const opening = op && Math.abs(op.opening || 0) >= 0.01 ? { amount: op.opening, date: op.date || docs[0]?.date || riyadhToday() } : null;
   let pays: Pay[] = [];
   if (kind === "client" && ids.length) {
     pays = (await query<Pay>("SELECT id, pay_date::text date, amount::float8, invoice_id, method FROM daftra_payments_all WHERE client_id = ANY($1::bigint[]) ORDER BY pay_date, id", [ids])).rows;
@@ -58,7 +63,9 @@ export async function loadStatement(kind: "client" | "supplier", name: string, i
     ? rateCustomer(docs.map(d => ({ id: Number(d.id), date: d.date, total: d.total })), pays.map(p => ({ date: p.date, amount: p.amount, invoice_id: p.invoice_id ? Number(p.invoice_id) : null })))
     : null;
   return { kind, name, party_ids: ids.map(Number), rating, excluded, other_cards: others,
-    ...statement(kind, docs.map(d => ({ ...d, id: Number(d.id) })), pays.map(p => ({ ...p, id: Number(p.id), invoice_id: p.invoice_id ? Number(p.invoice_id) : null })), riyadhToday()) };
+    ...statement(kind, [...(opening && opening.amount > 0 ? [{ id: 0, no: "رصيد افتتاحي", date: opening.date, due_days: 0, status: 0, total: opening.amount, paid: 0, unpaid: opening.amount, refund: 0 }] : []),
+      ...docs.map(d => ({ ...d, id: Number(d.id) }))],
+      [...(opening && opening.amount < 0 ? [{ id: 0, date: opening.date, amount: -opening.amount, invoice_id: null, method: "opening" }] : []), ...pays.map(p => ({ ...p, id: Number(p.id), invoice_id: p.invoice_id ? Number(p.invoice_id) : null }))], riyadhToday()) };
 }
 
 /** The company's own details printed on documents handed to customers (statement header, bank details, signature). */

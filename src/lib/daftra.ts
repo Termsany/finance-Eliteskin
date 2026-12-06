@@ -101,6 +101,23 @@ export function mapInvoicePayments(data: Json, invoiceId: number, clientId: numb
   return out;
 }
 
+/**
+ * A customer or supplier record: its name, the opening balance Daftra carries for it (not an invoice, but part of what it
+ * owes) and any balance Daftra reports on the record. Field names vary by Daftra version, so several are tried. Exported for tests.
+ */
+export function mapParty(x: Json) {
+  const pick = (...ks: string[]) => { for (const k of ks) if (x[k] !== undefined && x[k] !== null && String(x[k]).trim() !== "") return x[k]; return undefined; };
+  const bal = pick("balance", "current_balance", "account_balance", "total_balance");
+  return { id: num(x.id), name: String(x.business_name || [x.first_name, x.last_name].filter(Boolean).join(" ") || "").trim(),
+    opening: r2(num(pick("starting_balance", "opening_balance"))), opening_date: isoDate(pick("starting_balance_date", "opening_balance_date")) || null,
+    balance: bal === undefined ? null : r2(num(bal)) };
+}
+/** The customer or supplier an account in the chart of accounts belongs to, when Daftra says so. Exported for tests. */
+export function accountEntity(a: Json) {
+  const type = String(a.entity_type ?? a.entity_key ?? "").trim(), id = num(a.entity_id);
+  return { entity_type: type, entity_id: id > 0 ? id : null };
+}
+
 /** Expense/income entry → net-of-VAT amount + VAT. */
 export function mapCash(e: Json, kind: "expense" | "income") {
   const amount = num(e.amount), tax = r2(num(e.tax1_amount) + num(e.tax2_amount));
@@ -327,9 +344,20 @@ async function doSync(): Promise<SyncResult> {
         unlinked: tally(payments.filter(p => !num(p.invoice_id)), () => "unlinked", p => num(p.amount)).unlinked || { n: 0, sum: 0 },
         no_client: payments.filter(p => !num(p.client_id)).length } }));
     const accounts = await listAll("journal_accounts", "JournalAccount");
-    await replaceAll("daftra_accounts", ["id", "code", "name", "cat_id", "balance", "debit_total", "credit_total"],
+    await replaceAll("daftra_accounts", ["id", "code", "name", "cat_id", "balance", "debit_total", "credit_total", "entity_type", "entity_id"],
       accounts.map(a => [num(a.id), String(a.code || ""), String(a.name || "").trim(), a.journal_cat_id ? num(a.journal_cat_id) : null,
-        a.balance !== undefined ? num(a.balance) : null, a.debit_total !== undefined ? num(a.debit_total) : null, a.credit_total !== undefined ? num(a.credit_total) : null]));
+        a.balance !== undefined ? num(a.balance) : null, a.debit_total !== undefined ? num(a.debit_total) : null, a.credit_total !== undefined ? num(a.credit_total) : null,
+        accountEntity(a).entity_type, accountEntity(a).entity_id]));
+    // customers and suppliers as Daftra holds them — matched against the app's balances; a failure never stops the sync
+    const fields: Record<string, string[]> = { journal_accounts: accounts[0] ? Object.keys(accounts[0]) : [] };
+    for (const [kind, endpoint, key] of [["client", "clients", "Client"], ["supplier", "suppliers", "Supplier"]] as const) {
+      try {
+        const list = await listAll(endpoint, key); fields[endpoint] = list[0] ? Object.keys(list[0]) : [];
+        await replaceAll("daftra_parties", ["kind", "id", "name", "opening", "opening_date", "balance", "raw"],
+          list.map(x => ({ p: mapParty(x), x })).filter(({ p }) => p.id).map(({ p, x }) => [kind, p.id, p.name, p.opening, p.opening_date, p.balance, JSON.stringify(x)]), `WHERE kind='${kind}'`, r => String(r[1]));
+      } catch (e) { console.error(`daftra ${endpoint}`, e); fields[endpoint] = [`error: ${String((e as Error).message).slice(0, 120)}`]; }
+    }
+    await setSetting("party_diag", JSON.stringify({ at: new Date().toISOString(), fields })).catch(() => {});
     // Journal entries (the general ledger). Whatever happens is recorded in `journal_diag` — never silent —
     // because the financial statements depend on knowing whether Daftra really sends them.
     await setSetting("journal_diag", JSON.stringify(await syncJournals())).catch(e => console.error("journal_diag", e));
