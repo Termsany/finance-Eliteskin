@@ -6,7 +6,7 @@ import { tabLabel } from "@/lib/nav";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { FinData } from "./types";
-import { monthEnd as lastDay } from "@/lib/fmt";
+import { monthEnd as lastDay, quarters } from "@/lib/fmt";
 import { ExcelBtn, sar } from "./kit";
 import { Summary } from "./summary";
 import { StatementDrawer, type PartyKind } from "./parties";
@@ -118,6 +118,9 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     {!NO_RANGE[tab] && <div className="flex flex-wrap items-center gap-2">
       <div className="flex flex-wrap gap-1 rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]">{PRESETS.map(([l, f], i) => <button key={l} type="button" onClick={() => { setPreset(i); setRange(f()); }} className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${preset === i ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`}>{l}</button>)}</div>
       <div className="flex items-center gap-1 text-xs"><input type="date" value={range[0]} max={range[1]} onChange={e => { setPreset(-1); setRange([e.target.value, range[1]]); }} className="rounded-lg border border-[var(--border)] px-2 py-1.5" /><span className="text-[var(--muted)]">←</span><input type="date" value={range[1]} min={range[0]} onChange={e => { setPreset(-1); setRange([range[0], e.target.value]); }} className="rounded-lg border border-[var(--border)] px-2 py-1.5" /></div>
+      {tab === "vat" && <div className="flex flex-wrap gap-1.5" aria-label="أرباع السنة">{quarters(today()).map(qq => { const on = range[0] === qq.from && range[1] === qq.to;
+        return <button key={qq.from} type="button" aria-pressed={on} onClick={() => { setPreset(-1); setRange([qq.from, qq.to]); }}
+          className={`rounded-[10px] border px-3 py-1.5 text-xs font-semibold transition ${on ? "border-[var(--navy)] bg-[var(--sky-soft)] text-[var(--navy)]" : "border-[var(--border-strong)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--navy)]"}`}>{qq.label}</button>; })}</div>}
       {EXCEL[tab] && <span className="mr-auto"><ExcelBtn href={x(EXCEL[tab]!)} /></span>}
     </div>}
 
@@ -128,7 +131,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
         {tab === "suppliers" && <Receivables d={d} kind="supplier" subdomain={subdomain} open={open} x={x} />}
         {tab === "expenses" && <Expenses d={d} range={range} reload={load} pickMonth={pickMonth} subdomain={subdomain} />}
         {tab === "pnl" && <ProfitCash d={d} pickMonth={pickMonth} go={go} focusCash={q === "cash"} />}
-        {tab === "vat" && <Vat d={d} />}
+        {tab === "vat" && <Vat d={d} range={range} today={today()} />}
         {tab === "samples" && <SamplesTab />}
         {tab === "deals" && <DealsTab />}
         {tab === "products" && <Products d={d} reload={load} subdomain={subdomain} x={x} go={go} />}

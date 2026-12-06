@@ -123,3 +123,12 @@ export function monthlyPlan(docs: OpenDoc[], today: string, sel: string, ahead =
       by_end: selKey === "later" ? sum(p => p.total) : r2(buckets.filter(x => x.key !== "later" && x.key <= selKey).reduce((s, x) => s + x.amount, 0)) },
   };
 }
+
+/** The payment schedule by week: overdue, this week (the next 7 days), next week, the week after, later. */
+export const WEEKS = [["late", "متأخر"], ["w1", "هذا الأسبوع"], ["w2", "الأسبوع القادم"], ["w3", "بعد أسبوعين"], ["later", "لاحقاً"]] as const;
+export type WeekKey = typeof WEEKS[number][0];
+export function weekOf(due: string, today: string): WeekKey {
+  if (due < today) return "late";
+  const plus = (n: number) => { const t = new Date(`${today}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  return due <= plus(7) ? "w1" : due <= plus(14) ? "w2" : due <= plus(21) ? "w3" : "later";
+}

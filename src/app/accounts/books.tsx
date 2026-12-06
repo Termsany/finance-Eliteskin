@@ -3,6 +3,7 @@ import { Icon } from "@/components/Icon";
 import type { AccData } from "./AccountsHub";
 import { sar, num, pct, mLabel, C, Card, MonthChart } from "./kit";
 import { Tile } from "./summary";
+import { daysBetween, quarters, vatDeadline } from "@/lib/fmt";
 
 type Mo = { m: string; sales: number; cogs: number; gross: number; opex: number; other: number; net: number; purchases: number; collected: number; vat_out: number; vat_in: number };
 const months = (d: AccData) => d.monthly as unknown as Mo[];
@@ -46,13 +47,23 @@ export function Pnl({ d, pickMonth }: { d: AccData; pickMonth: (m: string) => vo
 }
 
 /* ═══════════════ الضريبة ═══════════════ */
-export function Vat({ d }: { d: AccData }) {
+export function Vat({ d, range, today }: { d: AccData; range: [string, string]; today: string }) {
   const ms = months(d), k = d.kpi, vb = d.books?.vat;
+  // one whole calendar quarter picked → its filing and payment deadline
+  const q = quarters(range[1]).find(x => x.from === range[0] && x.to === range[1]);
+  const due = q ? vatDeadline(q.to) : "", left = due ? daysBetween(today, due) : 0;
+  const dueNote = !q ? (k.vat_payable > 0 ? "الواجب سداده للهيئة" : "لك استرداد")
+    : today <= q.to ? `يُقدَّم ويُسدَّد قبل ${dLabel(due)} — بعد انتهاء الربع`
+    : left >= 0 ? `يُقدَّم ويُسدَّد قبل ${dLabel(due)} — بعد ${left} يوماً` : `كان موعد التقديم والسداد ${dLabel(due)}`;
   return <div className="space-y-4">
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <Tile label="ضريبة المبيعات (المخرجات)" value={sar(k.vat_out)} sub="المحصّلة من العملاء" />
       <Tile label="ضريبة المشتريات والمصروفات (المدخلات)" value={sar(k.vat_in)} sub="المدفوعة للموردين" />
-      <Tile label="الصافي المستحق (تقديري)" value={sar(k.vat_payable)} tone={k.vat_payable > 0 ? "warn" : "good"} sub={k.vat_payable > 0 ? "الواجب سداده للهيئة" : "لك استرداد"} />
+      <div className="rounded-2xl bg-[var(--navy)] px-5 py-4 text-white">
+        <div className="text-[13px] font-semibold opacity-85">{k.vat_payable >= 0 ? "صافي المستحق للهيئة (تقديري)" : "صافي لك استرداده (تقديري)"}</div>
+        <div className="mt-1 text-[26px] font-bold tabular-nums">{sar(Math.abs(k.vat_payable))}</div>
+        <div className={`mt-0.5 text-[12.5px] ${q && today > q.to && left >= 0 && left <= 10 ? "font-bold text-[var(--champagne)]" : "opacity-90"}`}>{dueNote}</div>
+      </div>
     </div>
     {d.vat_return && <Card title="الإقرار الضريبي للفترة (صيغة هيئة الزكاة والضريبة)" hint="تقسيم تقديري من الفواتير والمصروفات على خانات الإقرار. ضريبة الاستيراد المدفوعة في الجمارك تُخصم ضريبةَ مدخلات لا مصروفًا (من حساب أو سند صرف اسمه يذكر ضريبة الاستيراد أو الجمارك). الإقرار الرسمي يُراجَع مع المحاسب.">
       <div className="grid gap-4 lg:grid-cols-2 text-[13px] tabular-nums">
@@ -83,3 +94,5 @@ export function Vat({ d }: { d: AccData }) {
   </div>;
 }
 
+const AR_M = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const dLabel = (iso: string) => `${+iso.slice(8, 10)} ${AR_M[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
