@@ -33,7 +33,7 @@ export function clampRange(inp: Pick<Input, "settings">, from: string, to: strin
   const st = inp.settings.books_start || "";
   return [st && from < st ? st : from, to];
 }
-export type Input = { sales: Doc[]; purchases: Doc[]; products: Product[]; payments: Payment[]; returns?: Payment[]; supplier_returns?: Payment[]; credits?: { sale: Credit[]; purchase: Credit[] }; entries: Entry[]; accounts: Account[]; overrides: Record<number, Treatment>; fixed: Fixed[]; settings: Settings; today: string };
+export type Input = { sales: Doc[]; purchases: Doc[]; products: Product[]; payments: Payment[]; returns?: Payment[]; supplier_returns?: Payment[]; openings?: Array<{ id: number; name: string; amount: number; date: string }>; credits?: { sale: Credit[]; purchase: Credit[] }; entries: Entry[]; accounts: Account[]; overrides: Record<number, Treatment>; fixed: Fixed[]; settings: Settings; today: string };
 
 /* ───────────────────────── helpers ───────────────────────── */
 const month = (d: string) => d.slice(0, 7);
@@ -305,7 +305,11 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
   // customers' unapplied credit: money received (client_payments) beyond what Daftra applied to their invoices.
   // Daftra leaves such a payment off the invoice's `unpaid`, so without this the balance stays overstated.
-  const creditByParty = unallocatedCredit(inp.sales, [...inp.payments, ...(inp.returns || [])]);   // returns not tied to an invoice count as credit, not cash
+  // a customer's opening balance in Daftra counts as their oldest open item; a credit opening as credit
+  const openDocs: Doc[] = (inp.openings || []).filter(o => o.amount > 0).map(o => ({ id: -o.id, no: "رصيد افتتاحي", date: o.date, due_days: 0, party_id: o.id, party: o.name, city: "", branch: "",
+    payment_status: 0, net: o.amount, tax: 0, total: o.amount, paid: 0, unpaid: o.amount, refund: 0, lines: [] }));
+  const arDocs = [...openDocs, ...inp.sales];
+  const creditByParty = unallocatedCredit(arDocs, [...inp.payments, ...(inp.returns || []), ...(inp.openings || []).filter(o => o.amount < 0).map(o => ({ amount: -o.amount, client_id: o.id }))]);   // returns not tied to an invoice count as credit, not cash
 
   // ── receivables / payables (as of today, all open documents). `credit` (by party) is netted oldest-invoice-first.
   const ageBook = (docs: Doc[], credit?: Map<string, number>) => {
@@ -314,6 +318,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     const open: Array<{ id: number; no: string; date: string; party: string; party_id: number | null; unpaid: number; due: string; days: number }> = [];
     // group each party's open invoices, then subtract their credit oldest-due first
     // Group by party_id when available, fall back to party name
+    const used = new Map<string, number>();
     const byParty = new Map<string, { name: string; id: number | null; list: Array<{ d: Doc; due: string; days: number }> }>();
     for (const d of docs) {
       if (!(d.unpaid > 0) || !(d.payment_status === 0 || d.payment_status === 1)) continue;
@@ -325,10 +330,12 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     }
     for (const [key, { name, id, list }] of byParty) {
       list.sort((a, b) => a.d.date.localeCompare(b.d.date) || a.due.localeCompare(b.due));   // oldest invoice date first
-      let c = credit?.get(key) || 0;
+      let c = credit?.get(key) || 0; const c0 = c;
+      const note = () => used.set(key, r2(c0 - c));
       for (const { d, due, days } of list) {
         let u = d.unpaid;
         if (c > 0) { const used = Math.min(c, u); u = r2(u - used); c = r2(c - used); }
+        note();
         if (!(u > 0)) continue;   // fully covered by the customer's credit
         const bk = bucket(days);
         totals[bk] += u; open.push({ id: d.id, no: d.no, date: d.date, party: name, party_id: id, unpaid: u, due, days });
@@ -338,12 +345,14 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       }
     }
     const total = Object.values(totals).reduce((s, v) => s + v, 0);
-    return { total: r2(total), overdue: r2(total - totals.current), buckets: totals, parties: [...parties.values()].map(p => ({ ...p, unpaid: r2(p.unpaid), overdue: r2(p.overdue), b: Object.fromEntries(Object.entries(p.b).map(([k, v]) => [k, r2(v as number)])) as typeof p.b })).sort((a, b) => b.unpaid - a.unpaid), open: open.sort((a, b) => b.days - a.days) };
+    // credit beyond every open item: the party is in credit (a customer who paid ahead, a supplier who owes a return back)
+    const credit_left = [...(credit || new Map<string, number>())].map(([k, c]) => ({ key: k, amount: r2(c - (used.get(k) || 0)) })).filter(x => x.amount >= 0.01);
+    return { credit_left, total: r2(total), overdue: r2(total - totals.current), buckets: totals, parties: [...parties.values()].map(p => ({ ...p, unpaid: r2(p.unpaid), overdue: r2(p.overdue), b: Object.fromEntries(Object.entries(p.b).map(([k, v]) => [k, r2(v as number)])) as typeof p.b })).sort((a, b) => b.unpaid - a.unpaid), open: open.sort((a, b) => b.days - a.days) };
   };
   // a supplier's returns not tied to a purchase are owed back by them: off their oldest open purchases, as in their statement
   const supCredit = new Map<string, number>();
   for (const r of inp.supplier_returns || []) if (r.client_id != null && r.amount > 0) supCredit.set(`id:${Number(r.client_id)}`, r2((supCredit.get(`id:${Number(r.client_id)}`) || 0) + r.amount));
-  const ar = ageBook(inp.sales, creditByParty), ap = ageBook(inp.purchases, supCredit);
+  const ar = ageBook(arDocs, creditByParty), ap = ageBook(inp.purchases, supCredit);
 
   // ── month series
   const monthly = [...M.values()].map(m => ({ ...m, gross: m.sales - m.cogs, net: m.sales - m.cogs - m.opex + m.other }));
@@ -569,7 +578,7 @@ export async function loadInput(today: string): Promise<Input> {
     const by = new Map<number, Line[]>(); for (const l of lines.rows as Array<Line & { doc: string }>) { const k = Number(l.doc); (by.get(k) || by.set(k, []).get(k)!).push({ product_id: l.product_id === null ? null : Number(l.product_id), item: l.item, quantity: l.quantity, net: l.net, tax: l.tax }); }
     return (head.rows as Array<Omit<Doc, "lines">>).map(d => ({ ...d, id: Number(d.id), party_id: d.party_id === null ? null : Number(d.party_id), lines: by.get(Number(d.id)) || [] }));
   };
-  const [sales, purchases, products, payments, entries, accounts, overrides, fixed, settings, returns, credits, supReturns] = await Promise.all([
+  const [sales, purchases, products, payments, entries, accounts, overrides, fixed, settings, returns, credits, supReturns, openings] = await Promise.all([
     docs("daftra_invoices", "daftra_invoice_items", "invoice_id", "client", "client_city", "branch"),
     docs("daftra_purchases", "daftra_purchase_items", "purchase_id", "supplier", "''", "''"),
     query("SELECT id, name, code, list_price::float8, buy_price::float8, average_cost::float8, min_price::float8, stock::float8, active FROM daftra_products"),
@@ -582,6 +591,8 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
     loadCredits(),
     query("SELECT pay_date::text date, amount::float8, supplier_id client_id FROM daftra_supplier_standalone_returns").catch(() => ({ rows: [] })),
+    query(`SELECT p.id, p.name, p.opening::float8 amount, coalesce(p.opening_date, (SELECT min(invoice_date) FROM daftra_invoices i WHERE i.client_id = p.id), current_date)::text date
+      FROM daftra_parties p WHERE p.kind='client' AND p.opening <> 0`).catch(() => ({ rows: [] })),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
   const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; spread?: string | null }) | undefined);
@@ -589,6 +600,7 @@ export async function loadInput(today: string): Promise<Input> {
   return { sales: toRiyals(sales, S.fx_rates), purchases: toRiyals(purchases, S.fx_rates), credits,
     products: (products.rows as Product[]).map(p => ({ ...p, id: Number(p.id) })),
     payments: payments.rows as Payment[], returns: returns.rows as Payment[], supplier_returns: supReturns.rows as Payment[],
+    openings: (openings.rows as Array<{ id: string; name: string; amount: number; date: string }>).map(o => ({ ...o, id: Number(o.id) })),
     // Only actual Daftra entries in P&L — app_expenses are for forecasting/planning, not actual opex
     // a payment the owner marked as covering several months (prepaid rent, insurance…) counts a part in each of them
     entries: spreadEntries((entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })), spread),

@@ -146,7 +146,7 @@ export function runAudit(inp: Input, fin: ReturnType<typeof computeFinance>, dis
   add({ id: "ar_old", severity: "high", title: "مستحقات لدى العملاء متأخرة أكثر من 90 يوم",
     why: "كلما تقادم الدين تراجع احتمال تحصيله سريعًا، وبعد 90 يومًا يُعدّ دينًا معرّضًا للخطر.",
     fix: "تواصل مع العميل، واتفق على جدول سداد، وأوقف البيع الآجل له حتى يسدد." },
-    fin.ar.open.filter(o => o.days > 90).map(o => ({ key: `ar90:${o.id}`, title: `فاتورة ${o.no} — ${o.party}`, detail: `متأخرة ${o.days} يوم — المتبقي ${o.unpaid} ر.س`, amount: o.unpaid, date: o.date, link: { kind: "sale", id: o.id } as Link })));
+    fin.ar.open.filter(o => o.days > 90).map(o => ({ key: `ar90:${o.id}`, title: `${o.id > 0 ? "فاتورة " : ""}${o.no} — ${o.party}`, detail: `متأخرة ${o.days} يوم — المتبقي ${o.unpaid} ر.س`, amount: o.unpaid, date: o.date, link: (o.id > 0 ? { kind: "sale", id: o.id } : { kind: "tab", tab: "ar" }) as Link })));
 
   // 17. customer concentration in receivables
   add({ id: "ar_conc", severity: "medium", title: "عميل واحد عليه أكثر من 30% من المديونية",

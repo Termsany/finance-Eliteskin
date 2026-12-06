@@ -65,7 +65,7 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
             {isC && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">انسخ رسالة تذكير</button>}
           </div>
           {s.open.length > 0 && <div><div className="mb-1.5 text-sm font-extrabold">الفواتير المفتوحة ({s.open.length})</div>
-            <div className="space-y-1.5">{s.open.map(o => <a key={o.id} href={url(o.id)} target="_blank" rel="noreferrer" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-xs hover:bg-[var(--sky-light)]">
+            <div className="space-y-1.5">{s.open.map(o => <a key={o.id} href={o.id ? url(o.id) : undefined} target="_blank" rel="noreferrer" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-xs hover:bg-[var(--sky-light)]">
               <b dir="ltr" className="text-[var(--navy)]">{o.no}</b><span>فاتورة {o.date}</span><span>استحقاق {o.due}</span>
               <span className={o.days_late ? "font-bold text-red-700" : "text-emerald-700"}>{o.days_late ? `متأخرة ${o.days_late} يوم` : "في الموعد"}</span><b className="tabular-nums">{sar(o.unpaid)}</b></a>)}</div></div>}
           <div>
