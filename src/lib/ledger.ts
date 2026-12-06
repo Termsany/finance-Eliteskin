@@ -43,6 +43,7 @@ export type LineKey = keyof typeof LINES;
 export const isLineKey = (s: string): s is LineKey => s in LINES;
 const isPL = (k: LineKey) => LINES[k].section === "income" || LINES[k].section === "expense";
 
+const OTHER_PARTY = /(أطراف|اطراف|ذمم)\s+(مدينة|دائنة)\s+(أخرى|اخرى)|مدينون\s+(آخرون|اخرون)|دائنون\s+(آخرون|اخرون)|تمارا|تابي|tamara|tabby/i;
 const SELLING = /تسويق|دعاي|إعلان|اعلان|عمول|شحن|هدايا|عينات|معارض/;
 /** Statement line from the chart-of-accounts code (1 assets · 2 liabilities · 3 equity · 4 revenue · 5 expenses). null = can't tell. */
 export function defaultLine(a: LAccount): LineKey | null {
@@ -54,6 +55,10 @@ export function defaultLine(a: LAccount): LineKey | null {
   if (c.startsWith("5") && dep) return "depreciation";
   if (c.startsWith("1201") || c.startsWith("1202")) return "cash";
   if (c.startsWith("1203")) return "inventory";
+  // «other debtors / creditors» and payment providers (Tamara, Tabby…) sit under customers / suppliers in Daftra's chart,
+  // but they are not customers or suppliers: other current assets / liabilities, so the customers' and suppliers' totals compare like with like
+  if (OTHER_PARTY.test(n) && c.startsWith("1")) return "other_current_assets";
+  if (OTHER_PARTY.test(n) && c.startsWith("2")) return "other_current_liabilities";
   if (c.startsWith("1204")) return "receivables";
   if (c.startsWith("11")) return "fixed_assets";
   if (c.startsWith("1")) return "other_current_assets";

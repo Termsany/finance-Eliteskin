@@ -99,3 +99,13 @@ describe("defaultLine — purchase freight", () => {
     expect(defaultLine({ id: 2, code: "5205", name: "مصاريف شحن وتوصيل" })).toBe("selling");
   });
 });
+
+describe("other debtors and creditors", () => {
+  it("keeps them out of customers and suppliers", () => {
+    expect(defaultLine({ id: 1, code: "120499", name: "أطراف مدينة أخرى" })).toBe("other_current_assets");
+    expect(defaultLine({ id: 2, code: "221099", name: "أطراف دائنة أخرى" })).toBe("other_current_liabilities");
+    expect(defaultLine({ id: 3, code: "221005", name: "tamara - تمارا" })).toBe("other_current_liabilities");
+    expect(defaultLine({ id: 4, code: "120401", name: "عيادة النور" })).toBe("receivables");
+    expect(defaultLine({ id: 5, code: "221001", name: "مورد" })).toBe("payables");
+  });
+});
