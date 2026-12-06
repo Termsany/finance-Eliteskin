@@ -1,6 +1,6 @@
 import { query } from "@/lib/db";
 import { getSetting, setSetting } from "@/lib/settings";
-import { statement } from "@/lib/fin-books";
+import { statement, type StReturn } from "@/lib/fin-books";
 import { rateCustomer } from "@/lib/fin-rating";
 import { riyadhToday } from "@/lib/finance";
 
@@ -19,12 +19,23 @@ export async function loadStatement(kind: "client" | "supplier", name: string, i
     `SELECT id, no, invoice_date::text date, due_days, ${t.id} party_id, payment_status status, total::float8, paid::float8, unpaid::float8, refund::float8 FROM ${t.table} WHERE ${byId ? t.id : t.name}=$1 ORDER BY invoice_date, id`, [byId ? id : name])).rows;
   if (byId && docs.length) name = (await query<{ n: string }>(`SELECT ${t.name} n FROM ${t.table} WHERE ${t.id}=$1 ORDER BY invoice_date DESC, id DESC LIMIT 1`, [id])).rows[0]?.n || name;
   const ids = [...new Set(docs.map(d => d.party_id).filter(Boolean))] as string[];
-  let pays: Pay[] = [];
+  let pays: Array<Pay & { ref?: string | null }> = [];
+  let returns: StReturn[] = [];
   if (kind === "client" && ids.length) {
-    pays = (await query<Pay>("SELECT id, pay_date::text date, amount::float8, invoice_id, method FROM daftra_payments_all WHERE client_id = ANY($1::bigint[]) ORDER BY pay_date, id", [ids])).rows;
-    // sales returns not tied to an invoice in the books: deducted from what the customer owes (not cash)
-    for (const r of (await query<{ date: string; amount: number }>("SELECT pay_date::text date, amount::float8 FROM daftra_standalone_returns WHERE client_id = ANY($1::bigint[])", [ids]).catch(none)).rows)
-      pays.push({ id: "0", date: r.date, amount: r.amount, invoice_id: null, method: "return" });
+    pays = (await query<Pay & { ref?: string | null }>(`SELECT v.id, v.pay_date::text date, v.amount::float8, v.invoice_id, v.method,
+       nullif(coalesce(CASE WHEN v.source='account' THEN c.raw->>'code' ELSE coalesce(f.raw->>'code', p.raw->>'code') END, ''),'') ref
+       FROM daftra_payments_all v
+       LEFT JOIN daftra_client_payments c ON v.source='account' AND c.id=v.id
+       LEFT JOIN daftra_invoice_payments_feed f ON v.source='invoice' AND f.id=v.id
+       LEFT JOIN daftra_invoice_payments p ON v.source='invoice' AND p.id=v.id
+       WHERE v.client_id = ANY($1::bigint[]) ORDER BY v.pay_date, v.id`, [ids])).rows;
+    returns = (await query<{ id: string; no: string; date: string; amount: number; original_id: string | null }>(
+      `SELECT o.id, o.no, o.doc_date::text date, abs(o.total)::float8 amount,
+           coalesce(r.orig_id::text, nullif(o.raw->>'subscription_id','0'), nullif(o.raw->>'invoice_id','0')) original_id
+        FROM daftra_other_docs o LEFT JOIN daftra_returns r ON r.kind='sale' AND r.id=o.id
+        WHERE o.kind='sale' AND NOT o.draft AND o.type IN ('5','6') AND o.doc_date IS NOT NULL
+          AND o.party_id = ANY($1::bigint[]) ORDER BY o.doc_date,o.id`, [ids])).rows
+      .map(r => ({ id: Number(r.id), no: r.no, date: r.date, amount: r.amount, originalId: Number(r.original_id) || null }));
   } else if (kind === "supplier") {
     if (ids.length) {
       pays = (await query<Pay>("SELECT id, pay_date::text date, amount::float8, purchase_id invoice_id, method FROM daftra_purchase_payments WHERE supplier_id = ANY($1::bigint[]) ORDER BY pay_date, id", [ids]).catch(none)).rows;
@@ -55,7 +66,7 @@ export async function loadStatement(kind: "client" | "supplier", name: string, i
     ? rateCustomer(docs.map(d => ({ id: Number(d.id), date: d.date, total: d.total })), pays.map(p => ({ date: p.date, amount: p.amount, invoice_id: p.invoice_id ? Number(p.invoice_id) : null })))
     : null;
   return { kind, name, party_ids: ids.map(Number), rating, excluded, other_cards: others,
-    ...statement(kind, docs.map(d => ({ ...d, id: Number(d.id) })), pays.map(p => ({ ...p, id: Number(p.id), invoice_id: p.invoice_id ? Number(p.invoice_id) : null })), riyadhToday()) };
+    ...statement(kind, docs.map(d => ({ ...d, id: Number(d.id) })), pays.map(p => ({ ...p, id: Number(p.id), invoice_id: p.invoice_id ? Number(p.invoice_id) : null })), riyadhToday(), returns) };
 }
 
 /** The company's own details printed on documents handed to customers (statement header, bank details, signature). */

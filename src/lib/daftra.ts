@@ -45,6 +45,50 @@ async function listAll(endpoint: string, key: string): Promise<Json[]> {
   seenKeys[endpoint] = [...keys];
   return out;
 }
+/** Dedicated document feeds must not replace a snapshot with a truncated/malformed response. */
+async function listStatementFeed(endpoint: string, key: string): Promise<Json[]> {
+  const rows = new Map<number, Json>();
+  let expected = 0, pages = 0;
+  for (let page = 1; page < 500; page++) {
+    const j = await get(`${endpoint}.json?limit=100&page=${page}`);
+    if (!Array.isArray(j.data)) throw new Error(`${endpoint}: invalid data`);
+    const pg = j.pagination as Json | undefined;
+    expected = Math.max(expected, num(pg?.total_results));
+    pages = Math.max(pages, num(pg?.page_count));
+    for (const wrapper of j.data as Json[]) {
+      const row = wrapper?.[key] as Json | undefined;
+      const id = num(row?.id);
+      if (!row || !Number.isSafeInteger(id) || id <= 0) throw new Error(`${endpoint}: invalid ${key}`);
+      rows.set(id, row);
+    }
+    if (!pg?.next) {
+      if (page < pages || rows.size < expected) throw new Error(`${endpoint}: incomplete listing`);
+      return [...rows.values()];
+    }
+  }
+  throw new Error(`${endpoint}: page limit reached`);
+}
+
+export function normalizeStatementPayment(p: Json) {
+  const id = num(p.id), invoiceId = num(p.invoice_id), date = isoDate(p.date);
+  const amount = Number(p.amount);
+  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(invoiceId) || invoiceId <= 0
+      || !date || p.amount == null || !Number.isFinite(amount) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  return [id, invoiceId, num(p.client_id) || null, date, r2(amount), String(p.payment_method || ""), String(p.status ?? ""), JSON.stringify(p)];
+}
+
+export function mergeSalesOtherDocs(invoices: Json[], credits: Json[], type: "5" | "6" = "5") {
+  const rows = new Map(invoices.map(x => [num(x.id), x]));
+  for (const credit of credits) {
+    const id = num(credit.id);
+    if (!id) continue;
+    const previous = rows.get(id);
+    // Daftra document IDs are used here, not customer-facing numbers.
+    rows.set(id, { ...previous, ...credit, type });
+  }
+  return [...rows.values()];
+}
+
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 /** Count and sum items per label. */
 function tally<T>(xs: T[], label: (x: T) => string, amount: (x: T) => number) {
@@ -162,8 +206,27 @@ async function syncDocs(kind: "sale" | "purchase") {
   const isPlain = (x: Json) => String(x.type) === "0" && String(x.draft) !== "1";
   // credit notes / returns and drafts aren't invoices, but they move the customer's balance in Daftra — keep them for reconciliation
   const pf = kind === "sale" ? "client" : "supplier";
+  let other = all.filter(x => !isPlain(x));
+  const listedIds = new Set(all.map(x => num(x.id)));
+  const plainIds = new Set(all.filter(isPlain).map(x => num(x.id)));
+  if (kind === "sale") {
+    for (const [endpoint, key, documentType] of [["credit_notes", "CreditNote", "5"], ["refund_receipts", "RefundReceipt", "6"]] as const) {
+      try {
+        const rows = await listStatementFeed(endpoint, key);
+        if (rows.some(x => !num(x.client_id) || !isoDate(x.date) || x.summary_total == null || !Number.isFinite(Number(x.summary_total)))) {
+          throw new Error(`${endpoint}: missing client, date or total`);
+        }
+        other = mergeSalesOtherDocs(other, rows.filter(x => !plainIds.has(num(x.id))), documentType);
+      } catch (e) {
+        console.warn(`Daftra ${endpoint} unavailable; retaining previously imported rows`, (e as Error).message);
+        // An unavailable dedicated endpoint is not a deletion signal.
+        const prior = (await query<{ raw: Json }>("SELECT raw FROM daftra_other_docs WHERE kind='sale' AND type=$1 AND raw IS NOT NULL", [documentType])).rows;
+        other = mergeSalesOtherDocs(other, prior.map(x => x.raw).filter(x => !listedIds.has(num(x.id))), documentType);
+      }
+    }
+  }
   await replaceAll("daftra_other_docs", ["id", "kind", "type", "no", "doc_date", "party_id", "party_name", "total", "draft", "raw"],
-    all.filter(x => !isPlain(x)).map(x => [num(x.id), kind, String(x.type ?? ""), String(x.no || ""), isoDate(x.date) || null,
+    other.map(x => [num(x.id), kind, String(x.type ?? ""), String(x.no || ""), isoDate(x.date) || null,
       x[`${pf}_id`] ? num(x[`${pf}_id`]) : null, String(x[`${pf}_business_name`] || [x[`${pf}_first_name`], x[`${pf}_last_name`]].filter(Boolean).join(" ") || "").trim(),
       num(x.summary_total), String(x.draft) === "1", JSON.stringify(x)]), `WHERE kind='${kind}'`);
   docTypes[kind] = tally(all, x => `${String(x.type ?? "?")}${String(x.draft) === "1" ? " (draft)" : ""}`, x => num(x.summary_total));
@@ -321,7 +384,18 @@ async function doSync(): Promise<SyncResult> {
     const payments = await listAll("client_payments", "ClientPayment");
     await replaceAll("daftra_client_payments", ["id", "pay_date", "amount", "client_id", "invoice_id", "method", "status", "raw"],
       payments.filter(p => isoDate(p.date)).map(p => [num(p.id), isoDate(p.date), num(p.amount), p.client_id && num(p.client_id) ? num(p.client_id) : null, p.invoice_id && num(p.invoice_id) ? num(p.invoice_id) : null, String(p.payment_method || ""), String(p.status ?? ""), JSON.stringify(p)]));
-    await setSetting("sync_diag", JSON.stringify({ at: new Date().toISOString(), keys: seenKeys, doc_types: docTypes,
+    let invoicePayments = { ok: false, count: 0 };
+    try {
+      const feed = await listStatementFeed("invoice_payments", "InvoicePayment");
+      const rows = feed.map(normalizeStatementPayment);
+      if (rows.some(r => !r)) throw new Error("invoice_payments: missing or invalid fields");
+      await replaceAll("daftra_invoice_payments_feed", ["id", "invoice_id", "client_id", "pay_date", "amount", "method", "status", "raw"],
+        rows.filter(r => r !== null));
+      invoicePayments = { ok: true, count: rows.length };
+    } catch (e) {
+      console.warn("Daftra invoice payment feed unavailable; retaining existing payment data", (e as Error).message);
+    }
+    await setSetting("sync_diag", JSON.stringify({ at: new Date().toISOString(), keys: seenKeys, doc_types: docTypes, invoice_payments: invoicePayments,
       payments: { total: payments.length, by_status: tally(payments, p => String(p.status ?? "?"), p => num(p.amount)),
         linked: tally(payments.filter(p => num(p.invoice_id)), () => "linked", p => num(p.amount)).linked || { n: 0, sum: 0 },
         unlinked: tally(payments.filter(p => !num(p.invoice_id)), () => "unlinked", p => num(p.amount)).unlinked || { n: 0, sum: 0 },

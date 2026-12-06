@@ -48,3 +48,19 @@ describe("journal entry mapping", () => {
     expect(j.lineKey).toBeNull(); expect(j.lines).toHaveLength(0); expect(j.date).toBe("2026-03-05");
   });
 });
+
+describe("dedicated Daftra statement feeds", () => {
+  it("keeps real payment references as metadata, never as the internal key", async () => {
+    const { normalizeStatementPayment } = await import("@/lib/daftra");
+    const p = { id: 812, code: "S-019", invoice_id: 41, client_id: null, amount: "155.25", date: "2026-06-06 00:00:00", status: 1, payment_method: "bank_transfer" };
+    expect(normalizeStatementPayment(p)?.slice(0, 7)).toEqual([812, 41, null, "2026-06-06", 155.25, "bank_transfer", "1"]);
+    expect(normalizeStatementPayment({ ...p, invoice_id: null })).toBeNull();
+  });
+
+  it("merges credit notes by API ID, never by document display number", async () => {
+    const { mergeSalesOtherDocs } = await import("@/lib/daftra");
+    expect(mergeSalesOtherDocs([{ id: 5, no: "CN-37", type: "5" }, { id: 6, no: "CN-37", type: "6" }],
+      [{ id: 5, no: "CN-37", summary_total: "1200" }])).toEqual([
+      { id: 5, no: "CN-37", type: "5", summary_total: "1200" }, { id: 6, no: "CN-37", type: "6" }]);
+  });
+});

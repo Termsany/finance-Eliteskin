@@ -23,7 +23,8 @@ describe("party statement", () => {
 describe("statement with a sales return not tied to an invoice", () => {
   it("lowers the balance as a return, not as money received", () => {
     const s = statement("client", [d({ id: 1, total: 5000, unpaid: 5000 })], [{ id: 0, date: "2026-10-10", amount: 1000, invoice_id: null, method: "return" }], "2026-11-20");
-    expect(s.totals.open).toBe(4000);
+    expect(s.totals.open).toBe(5000); // no fabricated allocation against the invoice
+    expect(s.totals.unallocated).toBe(-1000);
     expect(s.totals.paid).toBe(0);
     expect(s.totals.refunds).toBe(1000);
     expect(s.lines.at(-1)).toMatchObject({ kind: "refund", credit: 1000, balance: 4000 });
@@ -61,5 +62,45 @@ describe("invoices paid in Daftra without a payment on record", () => {
     expect(s.unbacked).toEqual([{ id: 2, no: "A2", date: "2026-10-05", amount: 300 }]);
     expect(s.totals.unbacked).toBe(300);
     expect(s.totals.balance - s.totals.open).toBe(300);
+  });
+});
+
+describe("customer statement source reconciliation", () => {
+  it("reconciles the five missing movements and prints a verified zero-net full return at both dates", () => {
+    // Synthetic identifiers and a compact equivalent of the reported ledger.
+    const docs = [
+      d({ id: 1, no: "A", total: 1000, unpaid: 0, status: 2 }),
+      d({ id: 2, no: "B", total: 100, unpaid: 0, status: 2 }),
+      d({ id: 3, no: "C", total: 200, unpaid: 0, status: 2 }),
+      d({ id: 4, no: "D", total: 3700, unpaid: 1900, status: 1, refund: 100 }),
+      d({ id: 5, no: "E", date: "2026-12-02", total: 250, status: 3 }),
+    ];
+    const received = [
+      { id: 1, date: "2026-10-10", invoice_id: 1, amount: 500, method: "bank" },
+      { id: 2, date: "2026-10-10", invoice_id: 4, amount: 1500, method: "bank" },
+    ];
+    const dates = "2026-12-06";
+    expect(statement("client", docs, received, dates).totals.balance).toBe(2900);
+    const additions = [
+      { id: 3, date: "2026-10-11", invoice_id: 1, amount: 300, method: "bank", ref: "P1" },
+      { id: 4, date: "2026-10-12", invoice_id: 2, amount: 100, method: "bank", ref: "P2" },
+      { id: 5, date: "2026-10-12", invoice_id: 3, amount: 200, method: "bank", ref: "P3" },
+      { id: 6, date: "2026-10-13", invoice_id: 1, amount: 150, method: "bank", ref: "P4" },
+    ];
+    const returns = [
+      { id: 7, no: "R1", date: "2026-10-15", originalId: 4, amount: 100 },
+      { id: 8, no: "R2", date: "2026-12-02", originalId: 5, amount: 250 },
+      { id: 9, no: "C1", date: "2026-11-01", originalId: null, amount: 250 },
+    ];
+    const s = statement("client", docs, [...received, ...additions], dates, [...returns, returns[2]]);
+    expect(s.totals).toMatchObject({ balance: 1900, open: 1900, unallocated: 0 });
+    expect(s.lines.filter(l => l.doc_id === 5).map(l => [l.kind, l.ref, l.debit, l.credit])).toEqual([["invoice","E",250,0], ["refund","R2",0,250]]);
+    expect(s.lines.filter(l => l.ref === "C1")).toHaveLength(1);
+    expect(s.lines.find(l => l.ref === "R1")?.date).toBe("2026-10-15");
+  });
+
+  it("keeps account payments without invoice allocation out of the invoice breakdown", () => {
+    const s = statement("client", [d({ total: 1000, unpaid: 1000 })], [{ id: 7, date: "2026-10-30", invoice_id: null, amount: 200, method: "bank" }], "2026-12-06");
+    expect(s.totals).toMatchObject({ balance: 800, open: 1000, unallocated: -200 });
   });
 });

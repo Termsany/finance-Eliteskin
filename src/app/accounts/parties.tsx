@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/Toast";
-import type { StLine } from "@/lib/fin-books";
+import { needsStatementReview, type StLine } from "@/lib/fin-books";
 import { sar, num } from "./kit";
 
 export type PartyKind = "client" | "supplier";
@@ -25,8 +25,9 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; document.addEventListener("keydown", h); return () => document.removeEventListener("keydown", h); }, [onClose]);
   const url = (id: number) => `https://${subdomain}/owner/${kind === "client" ? "invoices" : "purchase_invoices"}/view/${id}`;
   const isC = kind === "client";
+  const gap = !!s && needsStatementReview(s.totals.unallocated);
   const reminder = s ? `السلام عليكم ${name}،\nنودّ تذكيركم بأن الرصيد المستحق لنا لديكم ${Math.round(s.totals.open).toLocaleString("en-US")} ر.س${s.totals.overdue ? `، منه ${Math.round(s.totals.overdue).toLocaleString("en-US")} ر.س تجاوز موعد استحقاقه` : ""}.\n${s.open.slice(0, 6).map(o => `• فاتورة ${o.no} بتاريخ ${o.date}: ${Math.round(o.unpaid).toLocaleString("en-US")} ر.س${o.days_late ? ` (متأخرة ${o.days_late} يوم)` : ""}`).join("\n")}\nنرجو تأكيد موعد السداد. شكراً لكم.` : "";
-  const copy = async () => { try { await navigator.clipboard.writeText(reminder); toast("تم نسخ رسالة التذكير — الصقها في واتساب", "success"); } catch { toast("تعذر النسخ", "error"); } };
+  const copy = async () => { if (gap) return; try { await navigator.clipboard.writeText(reminder); toast("تم نسخ رسالة التذكير — الصقها في واتساب", "success"); } catch { toast("تعذر النسخ", "error"); } };
   const lines = s ? (all ? s.lines : s.lines.slice(-25)) : [];
   if (typeof document === "undefined") return null;
   return createPortal(<div dir="rtl" className="fixed inset-0 z-[90]">
@@ -41,16 +42,16 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
         {!s && !err && <div className="space-y-2">{[0, 1, 2, 3].map(i => <div key={i} className="h-12 animate-pulse rounded-xl bg-[var(--bg)]" />)}</div>}
         {s && <>
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">الرصيد</div><div className="text-[17px] font-extrabold tabular-nums">{sar(s.totals.open)}</div></div>
+            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">الفواتير المفتوحة</div><div className="text-[17px] font-extrabold tabular-nums">{sar(s.totals.open)}</div></div>
             <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">{isC ? "المحصّل" : "المدفوع"}</div><div className="text-[17px] font-extrabold tabular-nums text-emerald-700">{sar(s.totals.paid)}</div></div>
             <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">متأخر</div><div className={`text-[17px] font-extrabold tabular-nums ${s.totals.overdue ? "text-red-700" : ""}`}>{sar(s.totals.overdue)}</div></div>
           </div>
-          {isC && Math.abs(s.totals.unallocated) >= 1 && <div className="rounded-2xl bg-red-50 p-3 text-[12px] leading-6 text-red-900 ring-1 ring-red-200">
+          {gap && <div className="rounded-2xl bg-red-50 p-3 text-[12px] leading-6 text-red-900 ring-1 ring-red-200">
             <b>رصيد الحركة ({sar(s.totals.balance)}) لا يساوي الفواتير المفتوحة ({sar(s.totals.open)}) — الفرق {sar(Math.abs(s.totals.unallocated))}.</b> لا تُرسل الكشف للمصادقة قبل حسمه.
             {s.totals.unallocated > 0 && (s.unbacked?.length || 0) > 0 && <div className="mt-1">فواتير تعدّها دفترة مسددة بلا سند قبض ظاهر: {s.unbacked!.map(u => `${u.no} (${sar(u.amount)})`).join("، ")}</div>}
             {(s.excluded?.length || 0) > 0 && <div className="mt-1">دفعات في دفترة لم تُحسب (غير مكتملة أو من رصيد العميل): {sar(s.excluded!.reduce((t, x) => t + x.amount, 0))} في {s.excluded!.length} دفعة.</div>}
             {(s.other_cards?.length || 0) > 0 && <div className="mt-1">توجد {s.other_cards!.length} بطاقة عميل أخرى بالاسم نفسه في دفترة — قد تكون الدفعات عليها.</div>}
-            <div className="mt-1 font-bold">التفاصيل في «كشف حساب PDF» أعلى الصفحة (لا تُطبع).</div>
+            <div className="mt-1 font-bold">التفاصيل في «معاينة داخلية». التصدير والتذكير متوقفان لحد المطابقة.</div>
           </div>}
           <div className="text-[12px] text-[var(--muted)]">إجمالي الفواتير {sar(s.totals.invoiced)}{s.totals.refunds ? ` · مرتجعات ${sar(s.totals.refunds)}` : ""}{!isC && (s.totals.offsets || 0) > 0 ? ` · مقاصة ${sar(s.totals.offsets)}` : ""} · آخر فاتورة {s.last_invoice || "—"}{isC ? ` · آخر دفعة ${s.last_payment || "—"}` : ""}</div>
           {isC && s.rating && <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] px-3 py-2.5 text-[12px]">
@@ -58,11 +59,9 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
             {s.rating.avg_days !== null ? <span className="text-[var(--muted)]">يسدّد خلال <b className="text-[var(--ink)]">{s.rating.avg_days} يوم</b> في المتوسط · {s.rating.paid_invoices} فاتورة مسدَّدة</span> : <span className="text-[var(--muted)]">لم يسدّد أي فاتورة بعد</span>}
             {s.rating.suggested_credit !== null && <span className="text-[var(--muted)]">· حد ائتمان مقترح <b className="text-[var(--ink)]">{sar(s.rating.suggested_credit)}</b></span>}
           </div>}
-          {(s.totals.credit_applied || 0) >= 1 && <div className="rounded-xl bg-emerald-50 p-2.5 text-[12px] text-emerald-900">خُصم {sar(s.totals.credit_applied)} من دفعات مسجّلة على العميل غير مرتبطة بفواتير محددة في دفترة — الرصيد والمتأخر أعلاه بعد الخصم.</div>}
-          {Math.abs(s.totals.unallocated) >= 1 && <div className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-900">يوجد فرق قدره {sar(Math.abs(s.totals.unallocated))} بين الحركة والفواتير المفتوحة — غالباً بسبب دفعة {s.totals.unallocated < 0 ? "مقدمة أو " : ""}غير مرتبطة بفاتورة في دفترة.</div>}
           <div className="flex flex-wrap gap-2">
-            <a href={pdf} target="_blank" rel="noreferrer" className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">كشف حساب PDF {isC ? "للعميل" : "للمورد"}</a>
-            {isC && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">انسخ رسالة تذكير</button>}
+            <a href={pdf} target="_blank" rel="noreferrer" className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">{gap ? "معاينة داخلية غير مطابقة" : `كشف حساب PDF ${isC ? "للعميل" : "للمورد"}`}</a>
+            {isC && !gap && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">انسخ رسالة تذكير</button>}
           </div>
           {s.open.length > 0 && <div><div className="mb-1.5 text-sm font-extrabold">الفواتير المفتوحة ({s.open.length})</div>
             <div className="space-y-1.5">{s.open.map(o => <a key={o.id} href={url(o.id)} target="_blank" rel="noreferrer" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-xs hover:bg-[var(--sky-light)]">
