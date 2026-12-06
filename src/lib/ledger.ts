@@ -70,7 +70,8 @@ export function defaultLine(a: LAccount): LineKey | null {
   if (c.startsWith("4")) return "other_income";
   if (/زكا/.test(n)) return "zakat";
   if (/فوائد|تمويل/.test(n)) return "finance_cost";
-  if (c.startsWith("51") && /مشتريات/.test(n)) return "cogs";   // freight and other costs of buying the goods belong to their cost
+  // freight, customs and other costs of bringing the goods in belong to their cost — as in the invoice view (51xx = cost of sales)
+  if (c.startsWith("51") && /مشتريات|شحن|جمارك|جمرك|تخليص|نقل/.test(n)) return "cogs";
   if (SELLING.test(n)) return "selling";
   if (c.startsWith("51")) return "cogs";
   if (c.startsWith("54")) return "other_expense";

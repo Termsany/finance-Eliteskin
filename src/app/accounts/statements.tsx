@@ -5,11 +5,12 @@ import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { Detail, LineKey, Statements } from "@/lib/ledger";
 import { Card, Hint, MONTHS } from "./kit";
+import type { BalanceRecon } from "@/lib/balance-recon";
 import { BankRec } from "./bank-rec";
 import { Registers } from "./registers";
 import { monthLabel, prevMonth, r2 } from "@/lib/fmt";
 
-type Data = Statements & { fiscal_year_start: number; journal_lines: number; synced_at: string | null };
+type Data = Statements & { recon: BalanceRecon | null; fiscal_year_start: number; journal_lines: number; synced_at: string | null };
 type View = "income" | "balance" | "cash" | "tb" | "bank" | "reg";
 const VIEWS: Array<[View, string]> = [["income", "قائمة الدخل"], ["balance", "المركز المالي"], ["cash", "التدفقات النقدية"], ["tb", "ميزان المراجعة"], ["bank", "مطابقة البنك"], ["reg", "الأصول والالتزامات"]];
 
@@ -23,6 +24,32 @@ type Row = { label: string; values: Array<number | null>; kind?: "total" | "gran
 type Head = { k: string; top: string; date: string; date2?: string };
 const per = (from: string, to: string): Head => ({ k: `${from}:${to}`, top: "الفترة", date: from, date2: to });
 const at = (d: string): Head => ({ k: d, top: "في", date: d });
+
+/** The app's balances next to Daftra's, as they stand today. */
+function Recon({ r }: { r: BalanceRecon }) {
+  const [open, setOpen] = useState(false);
+  const off = r.controls.filter(c => Math.abs(c.diff) >= 1).length, gaps = r.accounts.gaps;
+  const ok = !off && !gaps.length;
+  return <div className={`rounded-xl p-3 text-xs ring-1 print:hidden ${ok ? "bg-emerald-50 text-emerald-900 ring-emerald-200" : "bg-amber-50 text-amber-900 ring-amber-200"}`}>
+    <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 text-right font-bold">
+      <span className="w-3 text-[10px]">{open ? "▾" : "◂"}</span>
+      <span>مطابقة الأرصدة مع دفترة (اليوم): {ok ? "الأرصدة متطابقة" : [off ? `${off === 1 ? "رصيد إجمالي واحد" : "الرصيدان الإجماليان"} غير مطابق` : "", gaps.length ? `${gaps.length} حساب يختلف رصيده عن دفترة` : ""].filter(Boolean).join(" · ")}</span>
+    </button>
+    {open && <div className="mt-2 space-y-3">
+      <table className="w-full text-[12px]"><thead><tr className="text-[11px] opacity-70"><th className="p-1 text-right">الرصيد</th><th className="p-1 text-left">من الفواتير</th><th className="p-1 text-left">في دفاتر دفترة</th><th className="p-1 text-left">الفرق</th></tr></thead>
+        <tbody>{r.controls.map(c => <tr key={c.key} className="border-t border-current/10"><td className="p-1 font-bold">{c.label}</td>
+          <td className="p-1 text-left tabular-nums" dir="ltr">{acc(c.app)}</td><td className="p-1 text-left tabular-nums" dir="ltr">{acc(c.books)}</td>
+          <td className={`p-1 text-left font-bold tabular-nums ${Math.abs(c.diff) >= 1 ? "text-red-700" : ""}`} dir="ltr">{acc(c.diff)}</td></tr>)}</tbody></table>
+      <p className="opacity-80">الفرق في العملاء أو الموردين يعني مستنداً أو دفعة موجودة في جهة دون الأخرى: قيد يدوي على حساب العميل، أو دفعة غير مربوطة بفاتورة، أو رصيد افتتاحي. راجع العملاء في تبويب التدقيق تحت «فواتير مسددة دون سند قبض».</p>
+      {r.accounts.compared === 0 ? <p className="opacity-80">لم ترسل دفترة أرصدة الحسابات، فلا يمكن مقارنة كل حساب برصيده هناك.</p>
+        : gaps.length === 0 ? <p className="font-bold">أرصدة {r.accounts.compared} حساباً في القيود تساوي أرصدتها في دفترة.</p>
+        : <div><p className="mb-1 font-bold">حسابات رصيدها من القيود يختلف عن رصيدها في دفترة ({gaps.length} من {r.accounts.compared}) — القيود المنسوخة ناقصة أو زائدة لهذه الحسابات:</p>
+          <table className="w-full text-[12px]"><thead><tr className="text-[11px] opacity-70"><th className="p-1 text-right">الحساب</th><th className="p-1 text-left">من القيود</th><th className="p-1 text-left">في دفترة</th><th className="p-1 text-left">الفرق</th></tr></thead>
+            <tbody>{gaps.slice(0, 30).map(g => <tr key={g.id} className="border-t border-current/10"><td className="p-1">{g.code} · {g.name}</td>
+              <td className="p-1 text-left tabular-nums" dir="ltr">{acc(g.journal)}</td><td className="p-1 text-left tabular-nums" dir="ltr">{acc(g.daftra)}</td><td className="p-1 text-left font-bold tabular-nums text-red-700" dir="ltr">{acc(g.diff)}</td></tr>)}</tbody></table></div>}
+    </div>}
+  </div>;
+}
 
 function StatementTable({ head, rows }: { head: Head[]; rows: Row[] }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -171,6 +198,7 @@ export function StatementsTab({ range }: { range: [string, string] }) {
       <button type="button" onClick={() => window.print()} className="mr-auto inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg)] px-3 py-1.5 text-xs font-bold text-[var(--navy)] ring-1 ring-[var(--border)]"><Icon name="file" size={14} />طباعة</button>
     </div>
     {d.checks.length > 0 && <div className="space-y-1.5 print:hidden">{d.checks.map((c, i) => <div key={i} className={`rounded-xl p-3 text-xs font-bold ring-1 ${c.level === "danger" ? "bg-red-50 text-red-800 ring-red-200" : c.level === "warn" ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-sky-50 text-sky-900 ring-sky-200"}`}>{c.text}</div>)}</div>}
+    {d.recon && <Recon r={d.recon} />}
     <MonthClose />
     <Card title={title} hint="من قيود اليومية في دفترة (دفتر الأستاذ) — وهي الأرقام نفسها التي يستخرجها المحاسب من دفترة. اضغط على أي بند لعرض الحسابات المندرجة تحته." right={<span className="text-[11px] text-[var(--muted)]">{d.journal_lines.toLocaleString("en-US")} سطر قيد · ر.س</span>}>
       {view === "income" && <Income d={d} />}

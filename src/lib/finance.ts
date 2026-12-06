@@ -33,7 +33,7 @@ export function clampRange(inp: Pick<Input, "settings">, from: string, to: strin
   const st = inp.settings.books_start || "";
   return [st && from < st ? st : from, to];
 }
-export type Input = { sales: Doc[]; purchases: Doc[]; products: Product[]; payments: Payment[]; returns?: Payment[]; credits?: { sale: Credit[]; purchase: Credit[] }; entries: Entry[]; accounts: Account[]; overrides: Record<number, Treatment>; fixed: Fixed[]; settings: Settings; today: string };
+export type Input = { sales: Doc[]; purchases: Doc[]; products: Product[]; payments: Payment[]; returns?: Payment[]; supplier_returns?: Payment[]; credits?: { sale: Credit[]; purchase: Credit[] }; entries: Entry[]; accounts: Account[]; overrides: Record<number, Treatment>; fixed: Fixed[]; settings: Settings; today: string };
 
 /* ───────────────────────── helpers ───────────────────────── */
 const month = (d: string) => d.slice(0, 7);
@@ -161,6 +161,24 @@ export function costBasis(purchases: Doc[], products: Product[], upTo: string, R
   } });
   for (const d of opt.sales || []) ev.push({ date: d.date, o: 2, run: () => { const f = RS.f(d); for (const l of d.lines) if (l.quantity > 0) st(keyOf(l)).qty -= l.quantity * f; } });
   for (const c of RS.credits) ev.push({ date: c.date, o: 3, run: () => { for (const l of c.lines) if (l.quantity > 0) st(keyOf(l)).qty += l.quantity; } });
+  // Opening stock: units Daftra holds that no purchase on record explains (stock brought in before the books, or added by
+  // an inventory adjustment). Without them the average restarts at each purchase's price once the recorded purchases are
+  // sold. Opening quantity = stock today − every recorded movement; it enters at the first purchase's price (the closest
+  // known cost), else the product card's.
+  if (opt.sales) {
+    const moved = new Map<string, number>(), first = new Map<string, { date: string; unit: number }>();
+    const add = (k: string, q: number) => moved.set(k, (moved.get(k) || 0) + q);
+    for (const d of purchases) { const f = R.f(d); for (const l of d.lines) if (l.quantity > 0) { const k = keyOf(l); add(k, l.quantity * f);
+      if (l.net > 0 && (!first.has(k) || first.get(k)!.date > d.date)) first.set(k, { date: d.date, unit: l.net / l.quantity }); } }
+    for (const c of R.credits) for (const l of c.lines) if (l.quantity > 0) add(keyOf(l), -l.quantity);
+    for (const d of opt.sales) { const f = RS.f(d); for (const l of d.lines) if (l.quantity > 0) add(keyOf(l), -l.quantity * f); }
+    for (const c of RS.credits) for (const l of c.lines) if (l.quantity > 0) add(keyOf(l), l.quantity);
+    for (const p of products) {
+      const k = `p${p.id}`, opening = (p.stock || 0) - (moved.get(k) || 0);
+      const unit = first.get(k)?.unit ?? (p.average_cost > 0 ? p.average_cost : p.buy_price > 0 ? p.buy_price : 0);
+      if (opening >= 0.5 && unit > 0) { stock.set(k, { qty: opening, avg: unit }); mark(k, "0000-00-00", unit); }
+    }
+  }
   for (const e of ev.filter(x => x.date <= upTo).sort((a, b) => a.date.localeCompare(b.date) || a.o - b.o)) e.run();
 
   const card = (l: Line): number | null => {
@@ -264,7 +282,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       return { ...e, account: acc?.name || "بدون حساب", code: acc?.code || "", treatment: "import_vat" as string };
     }
     const t = treatment(acc, inp.overrides);
-    if (e.tax > 0 && t !== "exclude") expStd += e.amount;
+    if (e.tax > 0) expStd += e.amount;   // every taxed payment is a standard-rated purchase on the return, an asset or a prepayment included
     const key = String(e.account_id ?? "none");
     const a = accAgg.get(key) || { account_id: e.account_id, code: acc?.code || "", name: acc?.name || "بدون حساب", treatment: t, amount: 0, n: 0 };
     a.amount += e.amount; a.n++; accAgg.set(key, a);
@@ -322,7 +340,10 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     const total = Object.values(totals).reduce((s, v) => s + v, 0);
     return { total: r2(total), overdue: r2(total - totals.current), buckets: totals, parties: [...parties.values()].map(p => ({ ...p, unpaid: r2(p.unpaid), overdue: r2(p.overdue), b: Object.fromEntries(Object.entries(p.b).map(([k, v]) => [k, r2(v as number)])) as typeof p.b })).sort((a, b) => b.unpaid - a.unpaid), open: open.sort((a, b) => b.days - a.days) };
   };
-  const ar = ageBook(inp.sales, creditByParty), ap = ageBook(inp.purchases);
+  // a supplier's returns not tied to a purchase are owed back by them: off their oldest open purchases, as in their statement
+  const supCredit = new Map<string, number>();
+  for (const r of inp.supplier_returns || []) if (r.client_id != null && r.amount > 0) supCredit.set(`id:${Number(r.client_id)}`, r2((supCredit.get(`id:${Number(r.client_id)}`) || 0) + r.amount));
+  const ar = ageBook(inp.sales, creditByParty), ap = ageBook(inp.purchases, supCredit);
 
   // ── month series
   const monthly = [...M.values()].map(m => ({ ...m, gross: m.sales - m.cogs, net: m.sales - m.cogs - m.opex + m.other }));
@@ -548,7 +569,7 @@ export async function loadInput(today: string): Promise<Input> {
     const by = new Map<number, Line[]>(); for (const l of lines.rows as Array<Line & { doc: string }>) { const k = Number(l.doc); (by.get(k) || by.set(k, []).get(k)!).push({ product_id: l.product_id === null ? null : Number(l.product_id), item: l.item, quantity: l.quantity, net: l.net, tax: l.tax }); }
     return (head.rows as Array<Omit<Doc, "lines">>).map(d => ({ ...d, id: Number(d.id), party_id: d.party_id === null ? null : Number(d.party_id), lines: by.get(Number(d.id)) || [] }));
   };
-  const [sales, purchases, products, payments, entries, accounts, overrides, fixed, settings, returns, credits] = await Promise.all([
+  const [sales, purchases, products, payments, entries, accounts, overrides, fixed, settings, returns, credits, supReturns] = await Promise.all([
     docs("daftra_invoices", "daftra_invoice_items", "invoice_id", "client", "client_city", "branch"),
     docs("daftra_purchases", "daftra_purchase_items", "purchase_id", "supplier", "''", "''"),
     query("SELECT id, name, code, list_price::float8, buy_price::float8, average_cost::float8, min_price::float8, stock::float8, active FROM daftra_products"),
@@ -560,13 +581,14 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fx_rates') fx, (SELECT value FROM app_settings WHERE key='prepaid_spread') spread FROM fin_settings WHERE id=1"),
     query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
     loadCredits(),
+    query("SELECT pay_date::text date, amount::float8, supplier_id client_id FROM daftra_supplier_standalone_returns").catch(() => ({ rows: [] })),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
   const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; spread?: string | null }) | undefined);
   const spread = parseSpread((settings.rows[0] as { spread?: string | null } | undefined)?.spread);
   return { sales: toRiyals(sales, S.fx_rates), purchases: toRiyals(purchases, S.fx_rates), credits,
     products: (products.rows as Product[]).map(p => ({ ...p, id: Number(p.id) })),
-    payments: payments.rows as Payment[], returns: returns.rows as Payment[],
+    payments: payments.rows as Payment[], returns: returns.rows as Payment[], supplier_returns: supReturns.rows as Payment[],
     // Only actual Daftra entries in P&L — app_expenses are for forecasting/planning, not actual opex
     // a payment the owner marked as covering several months (prepaid rent, insurance…) counts a part in each of them
     entries: spreadEntries((entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })), spread),

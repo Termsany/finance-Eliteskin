@@ -160,6 +160,20 @@ export function runAudit(inp: Input, fin: ReturnType<typeof computeFinance>, dis
     fix: "ضع جدول سداد يبدأ بالأقدم، ووازنه مع التحصيل في توقع السيولة بصفحة «الأرباح والسيولة»." },
     fin.ap.open.filter(o => o.days > 0).map(o => ({ key: `ap:${o.id}`, title: `شراء ${o.no} — ${o.party}`, detail: `متأخر ${o.days} يوم — المتبقي ${o.unpaid} ر.س`, amount: o.unpaid, date: o.date, link: { kind: "purchase", id: o.id } as Link })));
 
+  // 19. invoices Daftra counts as paid with no receipt on the customer's account (all time — a balance has no period)
+  const paidAgg = new Map<number, { name: string; last: string; alloc: number; fx: boolean }>(), got = new Map<number, number>();
+  for (const d of inp.sales) { if (d.party_id == null) continue; const id = Number(d.party_id);
+    const a = paidAgg.get(id) || paidAgg.set(id, { name: d.party, last: "", alloc: 0, fx: false }).get(id)!;
+    a.alloc += Math.max(0, d.total - d.refund - d.unpaid); if (d.date >= a.last) { a.last = d.date; a.name = d.party; }
+    if ((d as { fx?: number }).fx && (d as { fx?: number }).fx !== 1) a.fx = true; }   // receipts stay in their currency: no comparison
+  for (const p of [...inp.payments, ...(inp.returns || [])]) if (p.client_id != null) got.set(Number(p.client_id), (got.get(Number(p.client_id)) || 0) + p.amount);
+  add({ id: "paid_no_receipt", severity: "high", title: "فواتير مسددة في دفترة دون سند قبض",
+    why: "تعدّ دفترة هذه الفواتير مسددة، ولا يظهر في حساب العميل سند قبض يغطيها. فيظهر رصيد العميل في كشف حسابه أكبر من فواتيره المفتوحة، ولا يمكن إرسال الكشف للمصادقة.",
+    fix: "افتح حساب العميل في دفترة: إن كان السداد مسجلاً على بطاقة عميل أخرى فانقله، وإن عُلّمت الفاتورة مسددة يدوياً فسجّل سند القبض." },
+    [...paidAgg].filter(([id, a]) => !a.fx && a.alloc - (got.get(id) || 0) >= 1).map(([id, a]) => ({ key: `nopay:${id}`, title: a.name,
+      detail: `المسدد على فواتيره ${r2(a.alloc)} ر.س، وسندات القبض والمرتجعات ${r2(got.get(id) || 0)} ر.س`, amount: r2(a.alloc - (got.get(id) || 0)), date: a.last || null, link: { kind: "tab", tab: "ar" } as Link }))
+      .sort((x, y) => (y.amount || 0) - (x.amount || 0)));
+
   return checks;
 }
 

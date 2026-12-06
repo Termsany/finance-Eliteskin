@@ -13,6 +13,8 @@ export type StLine = { date: string; kind: "invoice" | "refund" | "payment" | "o
  */
 export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPay[], today: string) {
   const lines: Omit<StLine, "balance">[] = [];
+  // payment receipts mirrored from Daftra; returns and offsets travel in `pays` too but are not payments
+  const hasPays = pays.some(p => p.method !== "return" && p.method !== "offset");
   const fullyReturned = (d: StDoc) => d.status === 3;
   const returnedIds = new Set(docs.filter(fullyReturned).map(d => d.id));
   for (const d of docs) {
@@ -25,7 +27,7 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
       if (d.refund > 0) lines.push({ date: d.date, kind: "refund", ref: d.no, doc_id: d.id, debit: d.refund, credit: 0, note: `مرتجع على ${d.no}` });
       // If we have real payment records from Daftra, skip the synthetic "paid from invoice" line —
       // the real payments below will carry the correct dates. Otherwise fall back to the invoice's paid field.
-      if (pays.length === 0) {
+      if (!hasPays) {
         const paid = r2(d.total - d.refund - d.unpaid);
         if (paid > 0) lines.push({ date: d.date, kind: "payment", ref: d.no, doc_id: d.id, debit: paid, credit: 0, note: `المدفوع من ${d.no}` });
       }
@@ -59,7 +61,8 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
   // a customer's payments Daftra didn't apply to an invoice still owe nothing — net them off the open invoices, oldest first
   const allocPaid = docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + Math.max(0, d.total - d.refund - d.unpaid), 0);
   const totalPaid = pays.reduce((s, p) => s + p.amount, 0);
-  let credit = kind === "client" ? Math.max(0, r2(totalPaid - allocPaid)) : 0;
+  // a supplier's returns not tied to a purchase lower what is owed to them the same way
+  let credit = kind === "client" ? Math.max(0, r2(totalPaid - allocPaid)) : r2(pays.filter(p => p.method === "return").reduce((s, p) => s + p.amount, 0));
   const credit0 = credit;
   const open = docs.filter(d => !fullyReturned(d) && d.unpaid > 0 && (d.status === 0 || d.status === 1))
     .map(d => ({ id: d.id, no: d.no, date: d.date, due: addDays(d.date, d.due_days || 0), unpaid: d.unpaid }))
@@ -88,7 +91,7 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
     lines: out,
     totals: { invoiced: r2(docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + d.total, 0)), refunds: r2(docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + d.refund, 0) + pays.filter(p => isRet(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)),
       paid: r2(kind === "client" ? pays.filter(p => !isRet(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)
-        : pays.length > 0 ? pays.filter(p => !isRet(p) && !isOff(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)
+        : hasPays ? pays.filter(p => !isRet(p) && !isOff(p) && !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0)
         : docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + Math.max(0, d.total - d.refund - d.unpaid), 0)),
       offsets: r2(pays.filter(p => isOff(p)).reduce((s, p) => s + p.amount, 0)),
       balance: r2(bal), open: openTotal, overdue: r2(open.filter(o => o.days_late > 0).reduce((s, o) => s + o.unpaid, 0)),
