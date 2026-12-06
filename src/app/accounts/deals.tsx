@@ -91,7 +91,7 @@ function DealCard({ r, choices, onEdit, onDelete, onPatch }: { r: Row; choices: 
   return <Card>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-[var(--navy)]">{d.title}</h3><Pill text={STATE_LABEL[r.state]} cls={STATE_CLS[r.state]} />
+        <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-[var(--navy)]">{d.title}</h3><Pill text={STATE_LABEL[r.state]} cls={STATE_CLS[r.state]} />
           {r.reward_due && <Pill text="المكافأة مستحقة" cls="bg-violet-50 text-violet-700 ring-violet-200" />}
           {d.reward_paid && <Pill text="صُرفت المكافأة" cls="bg-slate-100 text-slate-600 ring-slate-200" />}</div>
         <p className="mt-0.5 text-xs text-[var(--muted)]">{d.client_name || "—"} · من {dLabelY(d.start_date)} إلى {dLabelY(r.end_date)} ({d.months} {d.months > 2 && d.months < 11 ? "أشهر" : "شهراً"}){r.current >= 0 ? ` · الشهر ${r.current + 1} حالياً` : ""}</p>
@@ -125,7 +125,7 @@ function DealCard({ r, choices, onEdit, onDelete, onPatch }: { r: Row; choices: 
     <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-5">
       {([["مبيعات العيادة خلال الاتفاقية", sar(r.sales)], ["المتوسط الشهري قبلها", sar(r.baseline_monthly)], ["الزيادة في المبيعات", sar(r.uplift)],
         ["ربح الزيادة (بهامش " + num(r.margin_pct) + "%)", sar(r.uplift_profit)], ["العائد بعد تكلفة الحافز والمكافأة", sar(r.net_return)]] as Array<[string, string]>).map(([l, v], i) =>
-        <div key={l} className="rounded-xl bg-[var(--bg)] p-2.5"><div className="text-[10.5px] text-[var(--muted)]">{l}</div><div className={`font-extrabold ${i === 4 ? (r.net_return >= 0 ? "text-emerald-700" : "text-red-700") : ""}`}>{v}</div></div>)}
+        <div key={l} className="rounded-xl bg-[var(--bg)] p-2.5"><div className="text-[10.5px] text-[var(--muted)]">{l}</div><div className={`font-bold ${i === 4 ? (r.net_return >= 0 ? "text-emerald-700" : "text-red-700") : ""}`}>{v}</div></div>)}
     </div>
 
     <button type="button" onClick={() => setOpen(o => !o)} className="mt-3 text-xs font-bold text-[var(--navy)] hover:underline">{open ? "إخفاء التفاصيل الشهرية" : "عرض التفاصيل شهراً بشهر"}</button>
@@ -200,7 +200,7 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
   const inp = "w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm", lbl = "mb-1 block text-xs font-bold text-[var(--muted)]";
   return <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={onClose}>
     <div className="my-6 w-full max-w-2xl rounded-2xl bg-[var(--card)] p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
-      <h3 className="mb-4 font-extrabold text-[var(--navy)]">{d ? "تعديل الاتفاقية" : "اتفاقية جديدة مع عيادة"}</h3>
+      <h3 className="mb-4 font-bold text-[var(--navy)]">{d ? "تعديل الاتفاقية" : "اتفاقية جديدة مع عيادة"}</h3>
       <div className="space-y-3">
         <div><label className={lbl}>اسم الاتفاقية</label><input value={title} onChange={e => setTitle(e.target.value)} className={inp} placeholder="مثال: عيادات أهالينا — جهاز GROW" /></div>
         <div>

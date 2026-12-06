@@ -33,7 +33,7 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
     <button type="button" aria-label="إغلاق" onClick={onClose} className="absolute inset-0 bg-[#09233d]/40" />
     <aside role="dialog" aria-modal="true" aria-label={`كشف حساب ${name}`} className="absolute inset-y-0 left-0 flex w-[min(520px,100vw)] flex-col bg-[var(--card)] shadow-2xl">
       <div className="flex items-center justify-between gap-2 bg-[var(--navy)] px-4 py-3.5 text-white">
-        <div className="min-w-0"><div className="text-[12px] opacity-80">كشف حساب {isC ? "عميل" : "مورد"}</div><div className="truncate text-[17px] font-extrabold">{name}</div></div>
+        <div className="min-w-0"><div className="text-[12px] opacity-80">كشف حساب {isC ? "عميل" : "مورد"}</div><div className="truncate text-[17px] font-bold">{name}</div></div>
         <button type="button" onClick={onClose} aria-label="إغلاق" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-lg hover:bg-white/15">✕</button>
       </div>
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-4">
@@ -41,9 +41,9 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
         {!s && !err && <div className="space-y-2">{[0, 1, 2, 3].map(i => <div key={i} className="h-12 animate-pulse rounded-xl bg-[var(--bg)]" />)}</div>}
         {s && <>
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">الرصيد</div><div className="text-[17px] font-extrabold tabular-nums">{sar(s.totals.open)}</div></div>
-            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">{isC ? "المحصّل" : "المدفوع"}</div><div className="text-[17px] font-extrabold tabular-nums text-emerald-700">{sar(s.totals.paid)}</div></div>
-            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">متأخر</div><div className={`text-[17px] font-extrabold tabular-nums ${s.totals.overdue ? "text-red-700" : ""}`}>{sar(s.totals.overdue)}</div></div>
+            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">الرصيد</div><div className="text-[17px] font-bold tabular-nums">{sar(s.totals.open)}</div></div>
+            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">{isC ? "المحصّل" : "المدفوع"}</div><div className="text-[17px] font-bold tabular-nums text-emerald-700">{sar(s.totals.paid)}</div></div>
+            <div className="rounded-2xl bg-[var(--sky-light)] p-3"><div className="text-[11px] font-semibold text-[var(--muted)]">متأخر</div><div className={`text-[17px] font-bold tabular-nums ${s.totals.overdue ? "text-red-700" : ""}`}>{sar(s.totals.overdue)}</div></div>
           </div>
           {isC && Math.abs(s.totals.unallocated) >= 1 && <div className="rounded-2xl bg-red-50 p-3 text-[12px] leading-6 text-red-900 ring-1 ring-red-200">
             <b>رصيد الحركة ({sar(s.totals.balance)}) لا يساوي الفواتير المفتوحة ({sar(s.totals.open)}) — الفرق {sar(Math.abs(s.totals.unallocated))}.</b> لا تُرسل الكشف للمصادقة قبل حسمه.
@@ -64,12 +64,12 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
             <a href={pdf} target="_blank" rel="noreferrer" className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">كشف حساب PDF {isC ? "للعميل" : "للمورد"}</a>
             {isC && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">انسخ رسالة تذكير</button>}
           </div>
-          {s.open.length > 0 && <div><div className="mb-1.5 text-sm font-extrabold">الفواتير المفتوحة ({s.open.length})</div>
+          {s.open.length > 0 && <div><div className="mb-1.5 text-sm font-bold">الفواتير المفتوحة ({s.open.length})</div>
             <div className="space-y-1.5">{s.open.map(o => <a key={o.id} href={o.id ? url(o.id) : undefined} target="_blank" rel="noreferrer" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-xs hover:bg-[var(--sky-light)]">
               <b dir="ltr" className="text-[var(--navy)]">{o.no}</b><span>فاتورة {o.date}</span><span>استحقاق {o.due}</span>
               <span className={o.days_late ? "font-bold text-red-700" : "text-emerald-700"}>{o.days_late ? `متأخرة ${o.days_late} يوم` : "في الموعد"}</span><b className="tabular-nums">{sar(o.unpaid)}</b></a>)}</div></div>}
           <div>
-            <div className="mb-1.5 flex items-center justify-between"><span className="text-sm font-extrabold">الحركة</span>{s.lines.length > 25 && <button type="button" onClick={() => setAll(!all)} className="text-xs font-bold text-[var(--navy)]">{all ? "آخر 25 فقط" : `كل الحركة (${s.lines.length})`}</button>}</div>
+            <div className="mb-1.5 flex items-center justify-between"><span className="text-sm font-bold">الحركة</span>{s.lines.length > 25 && <button type="button" onClick={() => setAll(!all)} className="text-xs font-bold text-[var(--navy)]">{all ? "آخر 25 فقط" : `كل الحركة (${s.lines.length})`}</button>}</div>
             <div className="overflow-x-auto"><table className="w-full min-w-[440px] text-[12.5px]">
               <thead className="bg-[var(--sky-light)] text-[11px] text-[var(--muted)]"><tr><th className="p-2 text-right">التاريخ</th><th className="p-2 text-right">البيان</th><th className="p-2">مدين</th><th className="p-2">دائن</th><th className="p-2">الرصيد</th></tr></thead>
               <tbody className="divide-y divide-[var(--border)]">{lines.map((l, i) => { const up = l.debit, down = l.credit; return <tr key={i}>
@@ -77,7 +77,7 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
                 <td className="p-2">{l.doc_id && l.kind !== "payment" ? <a href={url(l.doc_id)} target="_blank" rel="noreferrer" className="hover:underline">{l.note}</a> : l.note}</td>
                 <td className="p-2 text-center tabular-nums">{up ? num(up, 2) : ""}</td>
                 <td className="p-2 text-center tabular-nums">{down ? num(down, 2) : ""}</td>
-                <td className="p-2 text-center font-extrabold tabular-nums">{num(l.balance, 2)}</td></tr>; })}
+                <td className="p-2 text-center font-bold tabular-nums">{num(l.balance, 2)}</td></tr>; })}
                 {!lines.length && <tr><td colSpan={5} className="p-4 text-center text-[var(--muted)]">لا توجد حركة</td></tr>}</tbody></table></div>
             {isC && <ReconcilePanel customer={name} appBalance={s.totals.open} />}
             {!isC && <SupplierConfirm supplier={name} appBalance={s.totals.open} />}
@@ -107,7 +107,7 @@ function ReconcilePanel({ customer, appBalance }: { customer: string; appBalance
   const d = Number(dft.replace(/,/g, "")); const diff = dft && Number.isFinite(d) && r ? Math.round((r.balance - d) * 100) / 100 : null;
   const row = (l: string, v: string, cls = "") => <div className="flex items-center justify-between gap-2 py-1"><span className="text-[var(--muted)]">{l}</span><b className={`tabular-nums ${cls}`}>{v}</b></div>;
   return <div className="mt-3 rounded-2xl border border-dashed border-[var(--border)] p-3 text-[12.5px]">
-    <button type="button" onClick={() => setOn(!on)} className="flex w-full items-center justify-between text-sm font-extrabold"><span>مراجعة الربط مع دفترة</span><span className="text-[var(--muted)]">{on ? "▲" : "▼"}</span></button>
+    <button type="button" onClick={() => setOn(!on)} className="flex w-full items-center justify-between text-sm font-bold"><span>مراجعة الربط مع دفترة</span><span className="text-[var(--muted)]">{on ? "▲" : "▼"}</span></button>
     {on && <div className="mt-2 space-y-2">
       {err && <div className="rounded-xl bg-red-50 p-2 text-red-800">{err}</div>}
       {!r && !err && <div className="h-16 animate-pulse rounded-xl bg-[var(--bg)]" />}
@@ -130,7 +130,7 @@ function ReconcilePanel({ customer, appBalance }: { customer: string; appBalance
         {r.other_docs.length > 0 && <div><div className="mb-1 font-bold">مستندات أخرى للعميل من دفترة</div>
           {r.other_docs.map(o => <div key={o.id} className="flex justify-between gap-2 py-0.5"><span dir="ltr">{o.no || o.id}</span><span>{o.date || "—"}</span><span>نوع {o.type}{o.draft ? " · مسودة" : ""}</span><b className="tabular-nums">{sar(o.total)}</b></div>)}</div>}
         {r.sync?.payments && <div className="text-[11px] text-[var(--muted)]">آخر مزامنة {r.sync.at?.slice(0, 16).replace("T", " ")}: {r.sync.payments.total} دفعة في دفترة إجمالاً ({r.sync.payments.unlinked.n} غير مرتبطة بفواتير) · الحالات: {Object.entries(r.sync.payments.by_status).map(([k, v]) => `${k}: ${v.n}`).join("، ")}</div>}
-        <a href={`/api/admin/daftra/debug?name=${encodeURIComponent(customer)}`} className="inline-block rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">تنزيل بيانات العميل الخام من دفترة</a>
+        <a href={`/api/admin/daftra/debug?name=${encodeURIComponent(customer)}`} className="inline-block rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)]">تنزيل بيانات العميل الخام من دفترة</a>
       </>}
     </div>}
   </div>;
@@ -152,7 +152,7 @@ function SupplierConfirm({ supplier, appBalance }: { supplier: string; appBalanc
   }
   const diff = c ? Math.round((appBalance - c.balance) * 100) / 100 : null;
   return <div className="mt-3 rounded-2xl border border-dashed border-[var(--border)] p-3 text-[12.5px]">
-    <div className="mb-2 text-sm font-extrabold">مطابقة كشف المورد</div>
+    <div className="mb-2 text-sm font-bold">مطابقة كشف المورد</div>
     <p className="mb-2 text-[11.5px] text-[var(--muted)]">اطلب من المورد كشف حسابه، وأدخل الرصيد الذي يطالبك به وتاريخه. يُحفظ للمراجعة الدورية.</p>
     <div className="flex flex-wrap items-end gap-2">
       <label className="text-[var(--muted)]">الرصيد حسب كشف المورد<br /><input value={bal} onChange={e => setBal(e.target.value)} inputMode="decimal" dir="ltr" className="mt-1 w-32 rounded-lg border border-[var(--border)] px-2 py-1.5" /></label>

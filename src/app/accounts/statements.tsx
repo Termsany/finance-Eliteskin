@@ -60,8 +60,8 @@ function StatementTable({ head, rows }: { head: Head[]; rows: Row[] }) {
       <span className="block font-normal">{h.top}</span><span className="block whitespace-nowrap" dir="ltr">{h.date}</span>{h.date2 && <span className="block whitespace-nowrap" dir="ltr">→ {h.date2}</span>}</th>)}</tr></thead>
     <tbody>{rows.map((r, i) => {
       const k = `${i}:${r.label}`, can = !!r.details?.[0]?.length;
-      if (r.kind === "head") return <tr key={k}><td colSpan={head.length + 1} className="pb-1 pt-4 text-[13px] font-extrabold text-[var(--navy)]">{r.label}</td></tr>;
-      const cls = r.kind === "grand" ? "border-y-2 border-[var(--navy)] bg-[var(--sky-light)] font-extrabold text-[var(--navy)]" : r.kind === "total" ? "border-t border-[var(--border-strong)] font-extrabold" : "border-b border-[var(--border)]";
+      if (r.kind === "head") return <tr key={k}><td colSpan={head.length + 1} className="pb-1 pt-4 text-[13px] font-bold text-[var(--navy)]">{r.label}</td></tr>;
+      const cls = r.kind === "grand" ? "border-y-2 border-[var(--navy)] bg-[var(--sky-light)] font-bold text-[var(--navy)]" : r.kind === "total" ? "border-t border-[var(--border-strong)] font-bold" : "border-b border-[var(--border)]";
       return <Fragment key={k}>
         <tr onClick={can ? () => setOpen(open === k ? null : k) : undefined} className={`${cls} ${can ? "cursor-pointer hover:bg-[var(--sky-light)]/60" : ""}`}>
           <td className={`p-2 ${r.kind === "sub" ? "pr-3 text-[var(--ink-soft)] sm:pr-5" : ""}`}>{can && <span className="ml-1 inline-block w-3 text-[10px] text-[var(--muted)]">{open === k ? "▾" : "◂"}</span>}{r.label}{r.hint && <Hint text={r.hint} />}{r.note && <span className="mr-2 inline-block text-[11px] font-normal text-[var(--muted)]">{r.note}</span>}</td>
@@ -168,7 +168,7 @@ function TrialBalance({ d, reload }: { d: Data; reload: () => void }) {
       </select></td>
       {[r.opening, r.debit, r.credit, r.closing].map((v, i) => <td key={i} className="p-2 text-left tabular-nums" dir="ltr">{acc(v, 2)}</td>)}
     </tr>)}</tbody>
-    <tfoot><tr className="border-t-2 border-[var(--navy)] font-extrabold"><td className="p-2" colSpan={3}>الإجمالي{Math.abs(t.debit - t.credit) < 0.05 ? <span className="mr-2 text-[11px] font-bold text-emerald-700">✓ متزن</span> : <span className="mr-2 text-[11px] font-bold text-red-700">✗ غير متزن</span>}</td>
+    <tfoot><tr className="border-t-2 border-[var(--navy)] font-bold"><td className="p-2" colSpan={3}>الإجمالي{Math.abs(t.debit - t.credit) < 0.05 ? <span className="mr-2 text-[11px] font-bold text-emerald-700">✓ متزن</span> : <span className="mr-2 text-[11px] font-bold text-red-700">✗ غير متزن</span>}</td>
       {[t.opening, t.debit, t.credit, t.closing].map((v, i) => <td key={i} className="p-2 text-left tabular-nums" dir="ltr">{acc(v, 2)}</td>)}</tr></tfoot>
   </table>
   <p className="mt-2 text-[11px] text-[var(--muted)]">الأرصدة بالموجب مدينة وبين قوسين دائنة.</p></div>;
@@ -194,7 +194,7 @@ export function StatementsTab({ range }: { range: [string, string] }) {
   const title = VIEWS.find(v => v[0] === view)![1];
   return <div className={`space-y-3 transition-opacity ${loading ? "opacity-50" : ""}`}>
     <div className="flex flex-wrap items-center gap-2 print:hidden">
-      <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--sky-light)] p-1">{VIEWS.map(([v, l]) => <button key={v} type="button" onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${view === v ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`}>{l}</button>)}</div>
+      <div className="flex flex-wrap gap-1 rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]">{VIEWS.map(([v, l]) => <button key={v} type="button" onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${view === v ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`}>{l}</button>)}</div>
       <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">السنة المالية تبدأ
         <select value={d.fiscal_year_start} onChange={e => void setFy(Number(e.target.value))} className="rounded-lg border border-[var(--border)] px-2 py-1 text-xs">{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
       <button type="button" onClick={() => window.print()} className="mr-auto inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg)] px-3 py-1.5 text-xs font-bold text-[var(--navy)] ring-1 ring-[var(--border)]"><Icon name="file" size={14} />طباعة</button>
@@ -242,7 +242,7 @@ function MonthClose() {
       <span className="mr-2 inline-flex gap-2"><button type="button" disabled={busy} onClick={() => void act(r.month, "POST")} className="font-bold underline">اعتماد الأرقام الجديدة</button></span>
     </div>)}
     <details className="group rounded-2xl border border-[var(--border)] bg-white">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 text-sm font-extrabold text-[var(--navy)]">إقفال الأشهر
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 text-sm font-bold text-[var(--navy)]">إقفال الأشهر
         <span className="text-xs font-bold text-[var(--muted)]">{rows.length ? `آخر شهر مقفل ${monthLabel(rows[0].month)}` : "لا يوجد شهر مقفل"}{next ? ` · ${monthLabel(next)} جاهز للإقفال` : ""}</span></summary>
       <div className="space-y-2 px-3 pb-3 text-xs">
         <p className="leading-5 text-[var(--muted)]">إقفال الشهر يحفظ أرقامه كما هي الآن (الدفاتر والفواتير والضريبة). دفترة لا تمنع التعديل على شهر مضى، فإذا تغيّر أيّ منها بعد الإقفال يظهر تنبيه هنا حتى تعتمده أو تراجعه مع المحاسب.</p>

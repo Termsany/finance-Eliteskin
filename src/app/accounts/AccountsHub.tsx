@@ -84,7 +84,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
   return <div className="space-y-4 pb-20">
     {/* header */}
     <div className="flex flex-wrap items-start gap-3">
-      <div className="min-w-0 flex-1"><h1 className="text-2xl font-extrabold text-[var(--navy)]">{tabLabel(tab)}</h1>
+      <div className="min-w-0 flex-1"><h1 className="text-2xl font-bold text-[var(--navy)]">{tabLabel(tab)}</h1>
         <p className="mt-0.5 text-[12.5px] text-[var(--muted)]">{SUB[tab] || ""}</p></div>
       <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
         <Search open={open} subdomain={subdomain} />
@@ -116,7 +116,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
 
     {/* period */}
     {!NO_RANGE[tab] && <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--sky-light)] p-1">{PRESETS.map(([l, f], i) => <button key={l} type="button" onClick={() => { setPreset(i); setRange(f()); }} className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${preset === i ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`}>{l}</button>)}</div>
+      <div className="flex flex-wrap gap-1 rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]">{PRESETS.map(([l, f], i) => <button key={l} type="button" onClick={() => { setPreset(i); setRange(f()); }} className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${preset === i ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`}>{l}</button>)}</div>
       <div className="flex items-center gap-1 text-xs"><input type="date" value={range[0]} max={range[1]} onChange={e => { setPreset(-1); setRange([e.target.value, range[1]]); }} className="rounded-lg border border-[var(--border)] px-2 py-1.5" /><span className="text-[var(--muted)]">←</span><input type="date" value={range[1]} min={range[0]} onChange={e => { setPreset(-1); setRange([range[0], e.target.value]); }} className="rounded-lg border border-[var(--border)] px-2 py-1.5" /></div>
       {EXCEL[tab] && <span className="mr-auto"><ExcelBtn href={x(EXCEL[tab]!)} /></span>}
     </div>}
@@ -162,11 +162,11 @@ function Search({ open, subdomain }: { open: Open; subdomain: string }) {
     {show && res && <div className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-96 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-xl">
       {empty && <div className="p-3 text-center text-xs text-[var(--muted)]">لا توجد نتائج</div>}
       {([["client", "العملاء", res.clients], ["supplier", "الموردون", res.suppliers]] as const).map(([k, l, rows]) => rows.length > 0 && <div key={k} className="mb-1">
-        <div className="px-2 py-1 text-[11px] font-extrabold text-[var(--muted)]">{l}</div>
+        <div className="px-2 py-1 text-[11px] font-bold text-[var(--muted)]">{l}</div>
         {rows.map(r => <button key={r.name} type="button" onClick={() => pick(k, r.name)} className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-2 text-right text-sm hover:bg-[var(--sky-light)]">
           <span className="min-w-0 truncate font-bold">{r.name}</span><span className="shrink-0 text-[11px] text-[var(--muted)]">{r.unpaid ? <b className="text-orange-700">{sar(r.unpaid)}</b> : `${r.n} فاتورة`}</span></button>)}
       </div>)}
-      {res.invoices.length > 0 && <div><div className="px-2 py-1 text-[11px] font-extrabold text-[var(--muted)]">فواتير</div>
+      {res.invoices.length > 0 && <div><div className="px-2 py-1 text-[11px] font-bold text-[var(--muted)]">فواتير</div>
         {res.invoices.map(i => <a key={`${i.kind}${i.id}`} href={url(i)} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2 rounded-xl px-2 py-2 text-sm hover:bg-[var(--sky-light)]">
           <span className="min-w-0 truncate"><b dir="ltr">{i.no}</b> · {i.party}</span><span className="shrink-0 text-[11px] text-[var(--muted)]">{i.kind === "sale" ? "بيع" : "شراء"} · {i.date} · {sar(i.total)}</span></a>)}</div>}
     </div>}

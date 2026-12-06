@@ -43,14 +43,14 @@ export function Registers({ range }: { range: [string, string] }) {
   const th = "p-1.5 text-right font-bold text-[var(--muted)]", td = "p-1.5 tabular-nums", z = d.zakat;
   return <div className="space-y-6 text-[13px]">
     <section className="space-y-2">
-      <h3 className="text-[14px] font-extrabold text-[var(--navy)]">سجل الأصول الثابتة والإهلاك (قسط ثابت شهري)</h3>
+      <h3 className="text-[14px] font-bold text-[var(--navy)]">سجل الأصول الثابتة والإهلاك (قسط ثابت شهري)</h3>
       <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[640px]"><thead><tr className="border-b border-[var(--border)] text-[11px]">
         <th className={th}>الأصل</th><th className={th}>تاريخ الشراء</th><th className={th}>التكلفة</th><th className={th}>العمر (شهر)</th><th className={th}>القسط الشهري</th><th className={th}>إهلاك الفترة</th><th className={th}>المجمع</th><th className={th}>القيمة الدفترية</th><th /></tr></thead>
         <tbody>{d.assets.map(x => <tr key={x.id} className="border-b border-[var(--border)]">
           <td className="p-1.5">{x.name}{x.done && <span className="mr-1 text-[10px] text-[var(--muted)]">(مستهلك بالكامل)</span>}</td><td className={td} dir="ltr">{x.start}</td><td className={td}>{n(x.cost)}</td><td className={td}>{x.life_months}</td>
           <td className={td}>{n(x.monthly)}</td><td className={td}>{n(x.charge)}</td><td className={td}>{n(x.accumulated)}</td><td className={td}>{n(x.book_value)}</td>
           <td><button type="button" onClick={() => void del("asset", x.id)} className="text-[11px] text-red-700">حذف</button></td></tr>)}
-          {d.assets.length > 0 && <tr className="font-extrabold"><td className="p-1.5">الإجمالي</td><td /><td className={td}>{n(d.totals.cost)}</td><td /><td /><td className={td}>{n(d.totals.charge)}</td><td className={td}>{n(d.totals.accumulated)}</td><td className={td}>{n(d.totals.book_value)}</td><td /></tr>}
+          {d.assets.length > 0 && <tr className="font-bold"><td className="p-1.5">الإجمالي</td><td /><td className={td}>{n(d.totals.cost)}</td><td /><td /><td className={td}>{n(d.totals.charge)}</td><td className={td}>{n(d.totals.accumulated)}</td><td className={td}>{n(d.totals.book_value)}</td><td /></tr>}
         </tbody></table></div>
       <div className="flex flex-wrap items-end gap-2">
         <input placeholder="اسم الأصل" value={a.name} onChange={e => setA({ ...a, name: e.target.value })} className={`${inp} w-40`} />
@@ -69,12 +69,12 @@ export function Registers({ range }: { range: [string, string] }) {
     </section>
 
     <section className="space-y-2">
-      <h3 className="text-[14px] font-extrabold text-[var(--navy)]">مكافأة نهاية الخدمة (نظام العمل م٨٤)</h3>
+      <h3 className="text-[14px] font-bold text-[var(--navy)]">مكافأة نهاية الخدمة (نظام العمل م٨٤)</h3>
       <p className="text-[11.5px] text-[var(--muted)]">نصف راتب شهر عن كل سنة من السنوات الخمس الأولى، وراتب شهر كامل عن كل سنة بعدها، على آخر أجر (الأساسي والبدلات الثابتة). المحسوب هنا هو الالتزام لو انتهى العقد في {range[1]}.</p>
       <table className="w-full"><thead><tr className="border-b border-[var(--border)] text-[11px]"><th className={th}>الموظف</th><th className={th}>تاريخ التعيين</th><th className={th}>الأجر الشهري</th><th className={th}>سنوات الخدمة</th><th className={th}>المكافأة المستحقة</th><th /></tr></thead>
         <tbody>{d.staff.map(x => <tr key={x.id} className="border-b border-[var(--border)]"><td className="p-1.5">{x.name}</td><td className={td} dir="ltr">{x.hired}</td><td className={td}>{n(x.salary)}</td><td className={td}>{x.years.toFixed(1)}</td><td className={td}>{n(x.amount)}</td>
           <td><button type="button" onClick={() => void del("staff", x.id)} className="text-[11px] text-red-700">حذف</button></td></tr>)}
-          {d.staff.length > 0 && <tr className="font-extrabold"><td className="p-1.5" colSpan={4}>الإجمالي</td><td className={td}>{n(d.totals.eosb)}</td><td /></tr>}</tbody></table>
+          {d.staff.length > 0 && <tr className="font-bold"><td className="p-1.5" colSpan={4}>الإجمالي</td><td className={td}>{n(d.totals.eosb)}</td><td /></tr>}</tbody></table>
       <div className="flex flex-wrap items-end gap-2">
         <input placeholder="الاسم" value={s.name} onChange={e => setS({ ...s, name: e.target.value })} className={`${inp} w-40`} />
         <input placeholder="الأجر الشهري" inputMode="decimal" value={s.salary} onChange={e => setS({ ...s, salary: e.target.value })} className={`${inp} w-28`} dir="ltr" />
@@ -85,7 +85,7 @@ export function Registers({ range }: { range: [string, string] }) {
     </section>
 
     <section className="space-y-2">
-      <h3 className="text-[14px] font-extrabold text-[var(--navy)]">تقادم المخزون ومخصص الصلاحية</h3>
+      <h3 className="text-[14px] font-bold text-[var(--navy)]">تقادم المخزون ومخصص الصلاحية</h3>
       <p className="text-[11.5px] text-[var(--muted)]">الكمية المتوفرة في دفترة تُنسب لأحدث فواتير الشراء أولاً (الوارد أولاً يصرف أولاً)، فيظهر عمر كل جزء منها. المقترح: مخصص كامل لما تجاوز عمر الصلاحية، ونصف القيمة لما دخل الربع الأخير منه.</p>
       <label className="flex items-center gap-2 text-[12px] text-[var(--muted)]">عمر الصلاحية المعتاد للأصناف (بالأشهر)
         <select value={d.aging.shelf_months} onChange={e => void save({ kind: "shelf", months: Number(e.target.value) }, () => {})} className={inp}>{[12, 18, 24, 30, 36, 48, 60].map(m => <option key={m} value={m}>{m}</option>)}</select></label>
@@ -97,14 +97,14 @@ export function Registers({ range }: { range: [string, string] }) {
     </section>
 
     <section className="space-y-2">
-      <h3 className="text-[14px] font-extrabold text-[var(--navy)]">تقدير الزكاة (طريقة حقوق الملكية)</h3>
+      <h3 className="text-[14px] font-bold text-[var(--navy)]">تقدير الزكاة (طريقة حقوق الملكية)</h3>
       <table className="w-full max-w-lg"><tbody>
         <tr className="border-b border-[var(--border)]"><td className="p-1.5">حقوق الملكية شاملة ربح السنة حتى {range[1]}</td><td className={`${td} text-left`} dir="ltr">{n(z.equity)}</td></tr>
         <tr className="border-b border-[var(--border)]"><td className="p-1.5">+ مخصص نهاية الخدمة (التزام طويل الأجل)</td><td className={`${td} text-left`} dir="ltr">{n(z.eosb)}</td></tr>
         <tr className="border-b border-[var(--border)]"><td className="p-1.5">− صافي الأصول الثابتة</td><td className={`${td} text-left`} dir="ltr">{n(z.deductions)}</td></tr>
         <tr className="border-b border-[var(--border)]"><td className="p-1.5">صافي ربح السنة (حد أدنى للوعاء)</td><td className={`${td} text-left`} dir="ltr">{n(z.net_profit)}</td></tr>
-        <tr className="border-t-2 border-[var(--navy)] font-extrabold"><td className="p-1.5">الوعاء الزكوي التقديري{z.min_profit ? " (= صافي الربح)" : ""}</td><td className={`${td} text-left`} dir="ltr">{n(z.base)}</td></tr>
-        <tr className="font-extrabold text-[var(--navy)]"><td className="p-1.5">الزكاة التقديرية بنسبة {z.rate}% (سنة ميلادية)</td><td className={`${td} text-left`} dir="ltr">{n(z.zakat)}</td></tr>
+        <tr className="border-t-2 border-[var(--navy)] font-bold"><td className="p-1.5">الوعاء الزكوي التقديري{z.min_profit ? " (= صافي الربح)" : ""}</td><td className={`${td} text-left`} dir="ltr">{n(z.base)}</td></tr>
+        <tr className="font-bold text-[var(--navy)]"><td className="p-1.5">الزكاة التقديرية بنسبة {z.rate}% (سنة ميلادية)</td><td className={`${td} text-left`} dir="ltr">{n(z.zakat)}</td></tr>
         <tr><td className="p-1.5 text-[var(--muted)]">الزكاة المقيدة في الدفاتر للفترة</td><td className={`${td} text-left`} dir="ltr">{n(d.books.zakat_booked)}</td></tr>
       </tbody></table>
       <p className="text-[11px] leading-5 text-[var(--muted)]">تقدير للتخطيط وحجز المخصص فقط، من بداية السنة المالية {z.fy_start}. الإقرار الفعلي يعدّه مستشار الزكاة بعد التسويات (المخصصات غير المستخدمة، الاستثمارات، القروض…). القيد في نهاية السنة: من ح/ مصروف الزكاة إلى ح/ مخصص الزكاة.</p>

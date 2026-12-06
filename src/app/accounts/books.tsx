@@ -33,8 +33,8 @@ export function Pnl({ d, pickMonth }: { d: AccData; pickMonth: (m: string) => vo
       <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[640px] text-[13px] tabular-nums">
         <thead><tr className="border-b border-[var(--border)] text-xs text-[var(--muted)]"><th className="sticky right-0 bg-[var(--card)] p-2.5 text-right">البند</th>
           {ms.map(m => <th key={m.m} className="p-2.5"><button type="button" onClick={() => pickMonth(m.m)} className="font-bold hover:text-[var(--navy)] hover:underline">{mLabel(m.m, true)}</button></th>)}
-          {ms.length > 1 && <th className="bg-[var(--sky-light)] p-2.5 font-extrabold text-[var(--ink)]">الإجمالي</th>}</tr></thead>
-        <tbody>{R.map(r => <tr key={r.label} className={`border-b border-[var(--border)] ${r.strong ? "font-extrabold" : ""} ${r.pctRow ? "text-[12px] text-[var(--muted)]" : ""}`}>
+          {ms.length > 1 && <th className="bg-[var(--sky-light)] p-2.5 font-bold text-[var(--ink)]">الإجمالي</th>}</tr></thead>
+        <tbody>{R.map(r => <tr key={r.label} className={`border-b border-[var(--border)] ${r.strong ? "font-bold" : ""} ${r.pctRow ? "text-[12px] text-[var(--muted)]" : ""}`}>
           <td className="sticky right-0 bg-[var(--card)] p-2.5 text-right">{r.label}</td>
           {ms.map(m => { const v = r.v(m); return <td key={m.m} className={`p-2.5 text-center ${r.tone && v !== null ? v < 0 ? "text-red-700" : "text-emerald-700" : ""}`}>{cell(r, v)}</td>; })}
           {ms.length > 1 && (() => { const v = r.v(tot); return <td className={`bg-[var(--sky-light)] p-2.5 text-center ${r.tone && v !== null ? v < 0 ? "text-red-700" : "text-emerald-700" : ""}`}>{cell(r, v)}</td>; })()}
@@ -59,10 +59,10 @@ export function Vat({ d }: { d: AccData }) {
         {[["المبيعات", [["1", "مبيعات خاضعة للنسبة الأساسية (15%)", d.vat_return.sales_standard], ["3–5", "مبيعات صفرية أو معفاة", d.vat_return.sales_zero], ["", "ضريبة المخرجات", d.vat_return.vat_out]]],
           ["المشتريات", [["7", "مشتريات ومصروفات خاضعة للنسبة الأساسية", d.vat_return.purchases_standard], ["8", "استيراد (بالريال)", d.vat_return.imports], ["", "ضريبة الاستيراد المدفوعة في الجمارك", d.vat_return.import_vat], ["10–11", "مشتريات صفرية أو معفاة أو بلا ضريبة", d.vat_return.purchases_zero], ["", "ضريبة المدخلات", d.vat_return.vat_in]]]].map(([t, rows]) =>
           <div key={t as string}><div className="mb-1 text-xs font-bold text-[var(--muted)]">{t as string}</div>
-            {(rows as Array<[string, string, number]>).map(([box, label, v]) => <div key={label} className={`flex justify-between gap-2 border-b border-[var(--border)] py-1.5 ${box ? "" : "font-extrabold"}`}>
+            {(rows as Array<[string, string, number]>).map(([box, label, v]) => <div key={label} className={`flex justify-between gap-2 border-b border-[var(--border)] py-1.5 ${box ? "" : "font-bold"}`}>
               <span>{box && <span className="ml-1.5 inline-block min-w-8 rounded bg-[var(--sky-light)] px-1 text-center text-[11px] text-[var(--muted)]">{box}</span>}{label}</span><span>{sar(v)}</span></div>)}</div>)}
       </div>
-      <div className={`mt-3 flex justify-between rounded-xl p-3 font-extrabold ${d.vat_return.net > 0 ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
+      <div className={`mt-3 flex justify-between rounded-xl p-3 font-bold ${d.vat_return.net > 0 ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
         <span>{d.vat_return.net > 0 ? "صافي الضريبة المستحقة للهيئة" : "صافي ضريبة لك استردادها"}</span><span>{sar(Math.abs(d.vat_return.net))}</span></div>
     </Card>}
     <Card title="الضريبة شهراً بشهر" hint="التقدير من فواتير دفترة ومصروفاتها (ومنها ضريبة المصروفات المستبعدة من الأرباح كشراء الأصول). عمود الدفاتر من حسابات الضريبة (215) في القيود، دون قيود السداد للهيئة.">

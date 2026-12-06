@@ -170,7 +170,7 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
           <td className="p-2 text-center">{r.vat ? short(r.vat) : "—"}</td><td className="p-2 text-center font-bold text-emerald-700">{r.inject ? short(r.inject) : "—"}</td>
           <td className="p-2 text-center">{r.installment ? short(r.installment) : "—"}</td>
           <td className={`p-2 text-center ${r.net < 0 ? "text-red-700" : "text-emerald-700"}`}>{short(r.net)}</td>
-          <td className={`p-2 text-center font-extrabold ${r.balance < 0 ? "text-red-700" : r.balance < fl ? "text-amber-700" : ""}`}>{short(r.balance)}</td>
+          <td className={`p-2 text-center font-bold ${r.balance < 0 ? "text-red-700" : r.balance < fl ? "text-amber-700" : ""}`}>{short(r.balance)}</td>
         </tr>)}</tbody></table></div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--muted)]">
         <span>من تحصّل منهم ومن تؤجّل له: <button type="button" onClick={() => go("clients")} className="font-bold text-[var(--navy)] hover:underline">العملاء والتحصيل</button> · <button type="button" onClick={() => go("suppliers")} className="font-bold text-[var(--navy)] hover:underline">الموردون</button></span>

@@ -90,7 +90,7 @@ export function AuditTab({ range, subdomain, go }: { range: [string, string]; su
       <div className="flex flex-wrap items-center gap-4">
         <Ring v={d.score} />
         <div className="min-w-0 flex-1">
-          <h3 className="font-extrabold text-[var(--navy)]">درجة سلامة الحسابات<Hint text="يُجري البرنامج 18 فحصاً على غرار المراجع الخارجي: الضريبة، والتكرار، والأرقام الناقصة، والخصومات، والبيع بخسارة، والمصروفات غير المصنفة، والمديونيات… كل فحص سليم يرفع الدرجة، وللفحوص المهمة وزن أكبر." /></h3>
+          <h3 className="font-bold text-[var(--navy)]">درجة سلامة الحسابات<Hint text="يُجري البرنامج 18 فحصاً على غرار المراجع الخارجي: الضريبة، والتكرار، والأرقام الناقصة، والخصومات، والبيع بخسارة، والمصروفات غير المصنفة، والمديونيات… كل فحص سليم يرفع الدرجة، وللفحوص المهمة وزن أكبر." /></h3>
           <p className="mt-1 text-[12.5px] leading-6 text-[var(--ink-soft)]">{d.open ? <>توجد <b>{d.open}</b> ملاحظة بحاجة إلى مراجعة{d.open_high ? <> — منها <b className="text-red-700">{d.open_high} مهمة جداً</b></> : null}</> : "جميع الفحوص سليمة في هذه الفترة. ممتاز."}</p>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center text-[11px]">{(["high", "medium", "low"] as const).map(s => { const n = d.checks.filter(c => c.severity === s).reduce((t, c) => t + c.findings.filter(f => !f.review).length, 0); return <div key={s} className="rounded-xl bg-[var(--bg)] px-3 py-2"><b className={`block text-lg ${n ? (s === "high" ? "text-red-700" : "text-[var(--navy)]") : "text-emerald-700"}`}>{n}</b>{SEV[s][0]}</div>; })}</div>
