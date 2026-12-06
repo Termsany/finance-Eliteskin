@@ -56,7 +56,7 @@ export function Drill({ d, supplier, pick, client, onPick, onBack, onClose, move
   const title = client ? `${supplier} ← ${client}` : supplier;
   const openTotal = client ? orders.reduce((s, r) => s + r.open, 0) : clients.reduce((s, c) => s + c.open, 0);
 
-  return <div dir="rtl" className="fixed inset-0 z-[90] flex items-end justify-center bg-[#0b1d20]/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
+  return <div dir="rtl" className="fixed inset-0 z-[90] flex items-end justify-center bg-[#09233d]/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
     <div onClick={e => e.stopPropagation()} className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-[var(--card)] sm:rounded-3xl">
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
         <button type="button" onClick={onBack} aria-label="رجوع" className="flex items-center gap-1 rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--navy)] hover:bg-[var(--sky-light)]"><span className="text-[14px]">›</span>رجوع</button>
@@ -170,7 +170,7 @@ export function OrderForm({ order, d, preset, onClose, reload, toast }: { order:
     toast(isNew ? "تم تسجيل أمر المقاصة" : "تم التعديل", "success"); await reload(); onClose();
   }
 
-  return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-[#0b1d20]/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
+  return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-[#09233d]/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
     <div dir="rtl" onClick={e => e.stopPropagation()} className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-[var(--card)] sm:rounded-3xl">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
         <b className="text-[15px]">{isNew ? "أمر مقاصة جديد" : "تعديل أمر المقاصة"}</b>
