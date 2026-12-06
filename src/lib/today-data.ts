@@ -82,10 +82,16 @@ export async function loadToday() {
   const actions = visibleActions(all, hidden, today);
 
   const money = {
-    cash: { total: cash.balance.total, source: cash.balance.source, floor: run.floor, ok: verdict.ok, verdict: verdict.text },
-    ar: { total: r2(fin.ar.total), overdue: r2(cp.totals.overdue), overdue_parties: cp.totals.overdue_parties },
-    ap: { total: r2(fin.ap.total), offsets, net: r2(Math.max(0, fin.ap.total - offsets)), week: r2(apWeek.reduce((s, o) => s + o.unpaid, 0)) },
-    stock: { value: stock, cover: cogsAvg > 0 && stock > 0 ? Math.round(stock / cogsAvg * 10) / 10 : null,
+    cash: { total: cash.balance.total, source: cash.balance.source, floor: run.floor, ok: verdict.ok, verdict: verdict.text,
+      bank: cash.balance.bank, treasury: cash.balance.treasury,
+      // the forecast month-end balances (this month first) — the cash card's line and detail
+      ahead: shown.slice(0, 4).map(r => ({ label: r.label, balance: r2(r.balance) })) },
+    ar: { total: r2(fin.ar.total), overdue: r2(cp.totals.overdue), overdue_parties: cp.totals.overdue_parties,
+      buckets: Object.fromEntries(Object.entries(fin.ar.buckets).map(([k, v]) => [k, r2(v as number)])) as Record<string, number> },
+    ap: { total: r2(fin.ap.total), offsets, net: r2(Math.max(0, fin.ap.total - offsets)), week: r2(apWeek.reduce((s, o) => s + o.unpaid, 0)),
+      overdue: r2(fin.ap.open.filter(o => o.due < today).reduce((s, o) => s + o.unpaid, 0)),
+      month: r2(fin.ap.open.filter(o => o.due > week && o.due <= addDays(today, 30)).reduce((s, o) => s + o.unpaid, 0)) },
+    stock: { value: stock, cover: cogsAvg > 0 && stock > 0 ? Math.round(stock / cogsAvg * 10) / 10 : null, cogs_avg: r2(cogsAvg),
       order: { label: supply.label, total: supply.approved ? supply.approved.total : supply.order.total, count: supply.approved ? supply.approved.lines.length : supply.order.count, approved: !!supply.approved } },
   };
   const month = { label: supply.label, sales: mon.kpi.sales, net: mon.kpi.net, targets: cash.targets };
