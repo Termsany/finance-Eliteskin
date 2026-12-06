@@ -3,6 +3,8 @@ import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { isLineKey, statements } from "@/lib/ledger";
 import { loadLedger } from "@/lib/ledger-data";
+import { balanceRecon } from "@/lib/balance-recon";
+import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 
 const DAY = /^20\d\d-\d\d-\d\d$/;
 
@@ -15,7 +17,17 @@ export async function GET(req: Request) {
     const [L, sync] = await Promise.all([loadLedger(to), query<{ finished_at: string | null }>("SELECT finished_at::text FROM daftra_sync WHERE id=1")]);
     const out = statements(L.accounts, L.lines, from, to, L.map, L.fy);
     const fy = L.fy;
-    return NextResponse.json({ ...out, fiscal_year_start: fy, journal_lines: L.lines.length, synced_at: sync.rows[0]?.finished_at ?? null });
+    // the balances as they stand now (whatever the period): the app's documents and the mirrored journal against Daftra
+    const recon = await (async () => {
+      const today = riyadhToday();
+      const [bal, net, inp] = await Promise.all([
+        query<{ id: string; code: string; name: string; balance: number | null }>("SELECT id, code, name, balance::float8 FROM daftra_accounts"),
+        query<{ account_id: string; net: number }>("SELECT account_id, sum(debit - credit)::float8 net FROM daftra_journal_entries GROUP BY 1"),
+        loadInput(today)]);
+      const fin = computeFinance(inp, today.slice(0, 8) + "01", today);
+      return balanceRecon(bal.rows.map(a => ({ ...a, id: Number(a.id) })), new Map(net.rows.map(r => [Number(r.account_id), r.net])), L.map, fin.ar.total, fin.ap.total);
+    })().catch(e => { console.error("balance recon", e); return null; });
+    return NextResponse.json({ ...out, recon, fiscal_year_start: fy, journal_lines: L.lines.length, synced_at: sync.rows[0]?.finished_at ?? null });
   } catch (e) {
     console.error("statements GET", e);
     return NextResponse.json({ error: "تعذر تجهيز القوائم المالية" }, { status: 500 });

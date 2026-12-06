@@ -27,7 +27,10 @@ export async function loadStatement(kind: "client" | "supplier", name: string, i
       pays.push({ id: "0", date: r.date, amount: r.amount, invoice_id: null, method: "return" });
   } else if (kind === "supplier") {
     if (ids.length) {
-      pays = (await query<Pay>("SELECT id, pay_date::text date, amount::float8, purchase_id invoice_id, method FROM daftra_purchase_payments WHERE supplier_id = ANY($1::bigint[]) ORDER BY pay_date, id", [ids]).catch(none)).rows;
+      // as for customers: only payments Daftra completed, and not the use of a credit note as payment (the note is counted as a return)
+      pays = (await query<Pay>(`SELECT p.id, coalesce(p.pay_date, d.invoice_date)::text date, p.amount::float8, p.purchase_id invoice_id, p.method
+        FROM daftra_purchase_payments p JOIN daftra_purchases d ON d.id = p.purchase_id
+        WHERE p.supplier_id = ANY($1::bigint[]) AND p.status IN ('1', '') AND p.method !~* 'credit' ORDER BY 2, 1`, [ids]).catch(none)).rows;
       for (const r of (await query<{ date: string; amount: number }>("SELECT pay_date::text date, amount::float8 FROM daftra_supplier_standalone_returns WHERE supplier_id = ANY($1::bigint[])", [ids]).catch(none)).rows)
         pays.push({ id: "0", date: r.date, amount: r.amount, invoice_id: null, method: "return" });
     }
