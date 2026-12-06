@@ -45,8 +45,8 @@ export default function SidebarNav({ primary, more, active }: { primary: Item[];
     let lastSection: string | undefined;
     for (const n of primary) {
       if (n.section && n.section !== lastSection) {
-        if (lastSection) out.push(<div key={`sep-${n.section}`} className="my-1 h-px bg-white/10" />);
-        out.push(<div key={`hdr-${n.section}`} className="es-hide px-3 pb-0.5 pt-1.5 text-[10px] font-semibold tracking-wide text-white/35">{n.section}</div>);
+        if (lastSection) out.push(<div key={`sep-${n.section}`} className="mt-1" />);
+        out.push(<div key={`hdr-${n.section}`} className="es-hide es-sec">{n.section}</div>);
         lastSection = n.section;
       }
       out.push(link(n));
@@ -58,11 +58,11 @@ export default function SidebarNav({ primary, more, active }: { primary: Item[];
     <span aria-hidden="true" className={`es-ind ${ind.anim ? "es-ind-anim" : ""}`} style={{ transform: `translateY(${ind.top}px)`, height: ind.h, opacity: ind.on ? 1 : 0 }} />
     {grouped()}
     {more.length > 0 && <>
-      <div className="my-1.5 h-px bg-white/10" />
+      <div className="my-1.5 h-px bg-[var(--border)]" />
       <button type="button" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen} data-tip="المزيد" className="es-link">
         <span className="es-ibox"><Icon name="more" size={20} /></span>
         <span className="es-hide es-label">المزيد</span>
-        <span className={`es-hide mr-auto text-[10px] text-white/50 transition-transform duration-300 ${moreOpen ? "rotate-180" : ""}`}>▾</span>
+        <span className={`es-hide mr-auto text-[10px] text-[var(--muted)] transition-transform duration-300 ${moreOpen ? "rotate-180" : ""}`}>▾</span>
       </button>
       <div className={`es-more grid transition-[grid-template-rows] duration-300 ${moreOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
         <div className="flex flex-col gap-1 overflow-hidden">{more.map(link)}</div>
@@ -80,7 +80,7 @@ export function SidebarToggle() {
     try { localStorage.setItem("es-sb", collapsed ? "c" : "o"); } catch { /* ignore */ }
     setTimeout(() => window.dispatchEvent(new Event("es-sidebar-toggle")), 280);
   };
-  return <button type="button" onClick={toggle} aria-label="طي/فتح القائمة الجانبية" title="طي/فتح القائمة" className="es-toggle flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-white/10 text-white/80 transition hover:bg-white/15 hover:text-white">
+  return <button type="button" onClick={toggle} aria-label="طي/فتح القائمة الجانبية" title="طي/فتح القائمة" className="es-toggle flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] transition hover:text-[var(--navy)]">
     <Icon name="collapse" size={18} />
   </button>;
 }

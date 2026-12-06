@@ -25,12 +25,12 @@ export function waterfall(x: PL, cats: CatAmt[]): Step[] {
     if (Math.abs(v) < 0.5) return;
     out.push({ key, label, amount: r2(Math.abs(v)), kind: v < 0 ? "minus" : "plus", color, from: r2(run), to: r2(run + v) }); run += v;
   };
-  total("sales", "المبيعات", x.sales, "#15646a");
+  total("sales", "المبيعات", x.sales, "#123755");
   move("cogs", "تكلفة البضاعة", -x.cogs, "#c92f36");
-  total("gross", "مجمل الربح", x.gross, "#33b3a6");
+  total("gross", "مجمل الربح", x.gross, "#80bbd9");
   const shown = cats.filter(c => c.amount > 0).sort((a, b) => b.amount - a.amount);
   for (const c of shown) move(`cat:${c.cat}`, c.label, -c.amount, c.color);
-  move("unsorted", "مصروفات غير مصنفة", -(x.opex - shown.reduce((s, c) => s + c.amount, 0)), "#637274");
+  move("unsorted", "مصروفات غير مصنفة", -(x.opex - shown.reduce((s, c) => s + c.amount, 0)), "#5f6b7a");
   move("other", "إيرادات أخرى", x.other_income, "#1aa865");
   total("net", "صافي الربح", x.net, x.net < 0 ? "#c92f36" : "#1aa865");
   return out;

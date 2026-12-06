@@ -14,20 +14,20 @@ export default function Login() {
     // a full load so the server pages see the new session cookie
     if (r?.ok) window.location.assign("/"); else setErr(j?.error || "تعذر تسجيل الدخول");
   }
-  return <div dir="rtl" className="flex min-h-screen items-center justify-center p-4" style={{ background: "radial-gradient(900px 480px at 50% -8%, #e3f3f0 0%, #f4f8f8 55%, #ffffff 100%)" }}>
+  return <div dir="rtl" className="flex min-h-screen items-center justify-center p-4" style={{ background: "radial-gradient(900px 480px at 50% -8%, #e5f1f8 0%, #f9f8f5 60%, #f9f8f5 100%)" }}>
     <div className="w-full max-w-[420px]">
       <div className="mb-6 text-center">
         <Logo variant="full" tone="onLight" markSize={170} className="mb-2 h-auto w-[230px] sm:w-[260px]" />
-        <div className="text-[15px] font-extrabold text-[#10484f]">المتابعة المالية</div>
-        <div className="mt-0.5 text-xs text-[#5f7177]">الحسابات والعملاء والموردين والمصروفات</div>
+        <div className="text-[15px] font-bold text-[#a8823f]">المالية</div>
+        <div className="mt-0.5 text-xs text-[#5f6b7a]">الحسابات والعملاء والموردين والمصروفات</div>
       </div>
-      <form onSubmit={submit} className="rounded-[26px] border border-[#e3ecec] bg-white p-6 shadow-[0_20px_60px_-24px_rgba(16,72,79,.35)]">
-        <label className="block text-sm font-bold text-[#16232b]" htmlFor="pw">كلمة المرور</label>
+      <form onSubmit={submit} className="rounded-[18px] border border-[#e9e5dc] border-t-[3px] border-t-[#c8a56a] bg-white p-6 shadow-[0_20px_60px_-28px_rgba(9,35,61,.3)]">
+        <label className="block text-sm font-bold text-[#1a2533]" htmlFor="pw">كلمة المرور</label>
         <input id="pw" type="password" autoComplete="current-password" autoFocus value={pw} onChange={e => setPw(e.target.value)} required
-          className="mt-1.5 w-full rounded-2xl border border-[#cddddd] bg-white px-4 py-3 text-base text-[#16232b] outline-none transition focus:border-[#33b3a6] focus:ring-4 focus:ring-[#33b3a6]/15" />
+          className="mt-1.5 w-full rounded-xl border border-[#d9d3c7] bg-white px-4 py-3 text-base text-[#1a2533] outline-none transition focus:border-[#123755] focus:ring-4 focus:ring-[#80bbd9]/25" />
         {err && <div className="mt-3 rounded-2xl bg-red-50 p-3 text-sm text-red-800">{err}</div>}
-        <button type="submit" disabled={busy || !pw} className="mt-4 w-full rounded-full bg-[#10484f] py-3 text-sm font-extrabold text-white transition hover:-translate-y-0.5 disabled:opacity-60">{busy ? "جارٍ الدخول…" : "دخول"}</button>
-        <p className="mt-3 text-center text-[11px] text-[#5f7177]">نسيت كلمة المرور؟ موجودة في ملف ‎.env‎ على السيرفر (APP_PASSWORD) لحد ما تغيّرها من الإعدادات.</p>
+        <button type="submit" disabled={busy || !pw} className="mt-4 w-full rounded-xl bg-[#09233d] py-3 text-sm font-bold text-white transition hover:-translate-y-0.5 disabled:opacity-60">{busy ? "جارٍ الدخول…" : "دخول"}</button>
+        <p className="mt-3 text-center text-[11px] text-[#5f6b7a]">نسيت كلمة المرور؟ موجودة في ملف ‎.env‎ على السيرفر (APP_PASSWORD) لحد ما تغيّرها من الإعدادات.</p>
       </form>
     </div>
   </div>;

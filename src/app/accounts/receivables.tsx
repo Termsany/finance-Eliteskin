@@ -77,7 +77,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const amountOf = useCallback((p: PartyLine) => !pick ? p.total : view === "age" ? ageAmount(p, pick as AgeKey) : p.rows.filter(inPick).reduce((s, r) => s + r.unpaid, 0), [pick, view, inPick]);
 
   const segments = useMemo(() => !d ? [] : view === "due"
-    ? d.buckets.map(b => ({ key: b.key, label: b.key === "later" ? "لاحقاً" : b.label.split(" ")[0], amount: b.amount, late: b.overdue, count: b.parties, color: b.key === d.current ? "#f59e0b" : b.key === "later" ? "#94a3b8" : "#33b3a6" }))
+    ? d.buckets.map(b => ({ key: b.key, label: b.key === "later" ? "لاحقاً" : b.label.split(" ")[0], amount: b.amount, late: b.overdue, count: b.parties, color: b.key === d.current ? "#f59e0b" : b.key === "later" ? "#94a3b8" : "#80bbd9" }))
     : AGE_SEG.map(([k, l, c]) => ({ key: k as string, label: l, amount: d.parties.reduce((s, p) => s + ageAmount(p, k), 0), late: 0, count: d.parties.filter(p => ageAmount(p, k) > 0).length, color: c })), [d, view]);
   const max = Math.max(1, ...segments.map(s => s.amount));
 
@@ -122,8 +122,8 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
 
   return <div className="space-y-4">
     {/* ── the picture in one glance ── */}
-    <section className="relative overflow-hidden rounded-[28px] p-5 text-white shadow-xl sm:p-6" style={{ background: "linear-gradient(135deg, #0c3b41 0%, #10484f 45%, #17636c 100%)" }}>
-      <div aria-hidden className="pointer-events-none absolute -left-16 -top-24 h-64 w-64 rounded-full opacity-25" style={{ background: "radial-gradient(circle, #33b3a6 0%, transparent 70%)" }} />
+    <section className="relative overflow-hidden rounded-[28px] p-5 text-white shadow-xl sm:p-6" style={{ background: "linear-gradient(135deg, #09233d 0%, #09233d 45%, #123755 100%)" }}>
+      <div aria-hidden className="pointer-events-none absolute -left-16 -top-24 h-64 w-64 rounded-full opacity-25" style={{ background: "radial-gradient(circle, #80bbd9 0%, transparent 70%)" }} />
       <div className="relative grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
         <div className="min-w-0">
           <div className="text-[13px] font-semibold text-white/70">{isC ? "إجمالي المستحق لك لدى العملاء" : "الصافي المستحق عليك للموردين بعد المقاصة"}</div>
@@ -310,7 +310,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
 /** A bottom sheet on phones, a centred panel on wider screens. */
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; document.addEventListener("keydown", h); return () => document.removeEventListener("keydown", h); }, [onClose]);
-  return <div dir="rtl" className="fixed inset-0 z-[90] flex items-end justify-center bg-[#0b1d20]/40 sm:items-center sm:p-4" onClick={onClose}>
+  return <div dir="rtl" className="fixed inset-0 z-[90] flex items-end justify-center bg-[#09233d]/40 sm:items-center sm:p-4" onClick={onClose}>
     <div onClick={e => e.stopPropagation()} className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl bg-[var(--bg)] sm:rounded-3xl">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-5 py-3"><b className="text-[15px]">{title}</b>
         <button type="button" onClick={onClose} aria-label="إغلاق" className="grid h-8 w-8 place-items-center rounded-full text-lg hover:bg-[var(--sky-light)]">✕</button></div>

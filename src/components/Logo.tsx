@@ -13,8 +13,16 @@ export function BrandMark({ size = 44, className = "" }: { size?: number; classN
 }
 
 export function Wordmark({ height = 22, tone = "onDark", className = "" }: { height?: number; tone?: Tone; className?: string }) {
+  const w = Math.round(height * WORD_RATIO);
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={tone === "onDark" ? "/brand/wordmark-white.png" : "/brand/wordmark.png"} alt="eliteSkin" width={Math.round(height * WORD_RATIO)} height={height} className={`select-none ${className}`} draggable={false} />;
+  if (tone === "onDark") return <img src="/brand/wordmark-white.png" alt="eliteSkin" width={w} height={height} className={`select-none ${className}`} draggable={false} />;
+  // on light surfaces: navy wordmark, swapped for the white one in dark mode
+  return <>
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img src="/brand/wordmark.png" alt="eliteSkin" width={w} height={height} className={`es-dark-hide select-none ${className}`} draggable={false} />
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img src="/brand/wordmark-white.png" alt="" aria-hidden="true" width={w} height={height} className={`es-dark-show select-none ${className}`} draggable={false} />
+  </>;
 }
 
 export function Logo({
@@ -30,7 +38,7 @@ export function Logo({
   className?: string;
   tagline?: string;
 }) {
-  const sub = tone === "onDark" ? "text-white/60" : "text-[var(--muted)]";
+  const sub = tone === "onDark" ? "text-white/60" : "font-semibold text-[var(--champagne-ink)]";
 
   if (variant === "mark") return <span className={className}><BrandMark size={markSize} /></span>;
 
@@ -46,7 +54,7 @@ export function Logo({
         <BrandMark size={markSize} />
         <span className="flex flex-col items-start gap-1">
           <Wordmark height={Math.round(markSize * 0.5)} tone={tone} />
-          {tagline && <span className={`text-[10px] ${sub}`}>{tagline}</span>}
+          {tagline && <span dir="rtl" className={`text-[11.5px] ${sub}`}>{tagline}</span>}
         </span>
       </span>
     );

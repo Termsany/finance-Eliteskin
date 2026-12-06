@@ -30,7 +30,7 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
   const lines = s ? (all ? s.lines : s.lines.slice(-25)) : [];
   if (typeof document === "undefined") return null;
   return createPortal(<div dir="rtl" className="fixed inset-0 z-[90]">
-    <button type="button" aria-label="إغلاق" onClick={onClose} className="absolute inset-0 bg-[#0b1d20]/40" />
+    <button type="button" aria-label="إغلاق" onClick={onClose} className="absolute inset-0 bg-[#09233d]/40" />
     <aside role="dialog" aria-modal="true" aria-label={`كشف حساب ${name}`} className="absolute inset-y-0 left-0 flex w-[min(520px,100vw)] flex-col bg-[var(--card)] shadow-2xl">
       <div className="flex items-center justify-between gap-2 bg-[var(--navy)] px-4 py-3.5 text-white">
         <div className="min-w-0"><div className="text-[12px] opacity-80">كشف حساب {isC ? "عميل" : "مورد"}</div><div className="truncate text-[17px] font-extrabold">{name}</div></div>

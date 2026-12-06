@@ -8,7 +8,7 @@ import PrintBar from "./PrintBar";
 import { whole as k } from "@/lib/fmt";
 
 export const dynamic = "force-dynamic";
-const C = { ink: "#16232b", muted: "#5f7177", navy: "#10484f", red: "#b42318", amber: "#b7791f", green: "#1e7a5a", border: "#e3ecec", soft: "#f3faf9" };
+const C = { ink: "#1a2533", muted: "#5f6b7a", navy: "#09233d", red: "#b42318", amber: "#b7791f", green: "#1e7a5a", border: "#e9e5dc", soft: "#f0f7fb" };
 
 /** Printable report (A4): what every supplier owes us in price differences, order by order. "Save as PDF" makes the PDF. */
 export default async function OffsetsReport({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -29,7 +29,7 @@ export default async function OffsetsReport({ searchParams }: { searchParams: Pr
     <style>{`
       .report-root { background: #e9eef0; min-height: 100vh; padding: 24px 12px; color: ${C.ink}; }
       .sheet { background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 14mm 15mm; box-shadow: 0 10px 40px rgba(0,0,0,.12); font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; }
-      .sheet h1 { font-family: 'Alexandria', sans-serif; }
+      .sheet h1 { font-family: 'IBM Plex Sans Arabic', sans-serif; }
       .sheet table { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
       .sheet th { background: ${C.soft}; color: ${C.muted}; font-weight: 600; font-size: 9pt; text-align: right; padding: 6px 8px; }
       .sheet td { padding: 7px 8px; border-bottom: 1px solid ${C.border}; text-align: right; }

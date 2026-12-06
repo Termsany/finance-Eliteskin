@@ -52,7 +52,7 @@ export default async function StatementReport({ searchParams }: { searchParams: 
     <style>{`
       .report-root { background: #eef1f4; min-height: 100vh; padding: 24px 12px; color: ${C.ink}; }
       .sheet { background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 16mm 17mm; box-shadow: 0 1px 3px rgba(15,34,56,.06), 0 12px 32px rgba(15,34,56,.06); font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; font-size: 9.5pt; line-height: 1.6; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .sheet h1 { font-family: 'Alexandria', 'IBM Plex Sans Arabic', sans-serif; margin: 0; font-weight: 600; }
+      .sheet h1 { font-family: 'IBM Plex Sans Arabic', sans-serif; margin: 0; font-weight: 600; }
       .sheet table { width: 100%; border-collapse: collapse; font-size: 9pt; }
       .sheet thead { display: table-header-group; }
       .sheet th { color: ${C.muted}; font-weight: 500; font-size: 8pt; text-align: right; padding: 0 6px 7px; border-bottom: 1px solid ${C.line}; }

@@ -9,13 +9,13 @@ export const short = (n: number) => Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(Ma
 export { MONTHS_AR as MONTHS } from "@/lib/fmt";
 import { MONTHS_AR as MONTHS } from "@/lib/fmt";
 export const mLabel = (m: string, full = false) => { const t = MONTHS[Number(m.slice(5, 7)) - 1] || m; return full ? `${t} ${m.slice(0, 4)}` : t.slice(0, 3); };
-export const C = { green: "#1aa865", teal: "#15646a", mint: "#33b3a6", orange: "#e16201", red: "#c92f36", blue: "#3b90e8", amber: "#e99608", violet: "#9676e3", slate: "#637274" };
+export const C = { green: "#1aa865", teal: "#123755", mint: "#80bbd9", orange: "#e16201", red: "#c92f36", blue: "#3b90e8", amber: "#e99608", violet: "#9676e3", slate: "#5f6b7a" };
 
 /** Small "?" that explains an accounting term in plain words. */
 export function Hint({ text }: { text: string }) {
   const [o, setO] = useState(false);
   return <span className="relative inline-flex align-middle"><button type="button" onClick={e => { e.stopPropagation(); setO(!o); }} onBlur={() => setO(false)} aria-label="شرح" className="mr-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--bg)] text-[10px] font-bold text-[var(--muted)] ring-1 ring-[var(--border)] hover:text-[var(--navy)]">؟</button>
-    {o && <span className="absolute right-0 top-6 z-40 w-64 rounded-xl bg-[#0b1d20] p-3 text-[11.5px] font-normal leading-5 text-white shadow-2xl">{text}</span>}</span>;
+    {o && <span className="absolute right-0 top-6 z-40 w-64 rounded-xl bg-[#09233d] p-3 text-[11.5px] font-normal leading-5 text-white shadow-2xl">{text}</span>}</span>;
 }
 
 export function Kpi({ label, value, sub, icon, color = C.teal, hint, onClick, tone }: { label: string; value: string; sub?: React.ReactNode; icon: string; color?: string; hint?: string; onClick?: () => void; tone?: "good" | "bad" }) {
