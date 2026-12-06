@@ -36,6 +36,11 @@ describe("each party against Daftra", () => {
     expect(m.totals).toMatchObject({ parties: 5, matched: 2, off: 2, unknown: 1, diff: -450 });
     expect(m.rows[0].id).toBe(5);
   });
+  it("lists accounts under customers that belong to no customer", () => {
+    const x = partyMatch("client", new Map([[1, { name: "أ", amount: 100 }]]), [],
+      [acc({ id: 10, entity_type: "client", entity_id: 1, journal: 100, line: "receivables" }), acc({ id: 11, name: "أوراق قبض", line: "receivables", journal: 700 }), acc({ id: 12, name: "فارغ", line: "receivables", journal: 0 })]);
+    expect(x.others).toEqual([{ id: 11, name: "أوراق قبض", amount: 700 }]);
+  });
   it("reads a supplier's account as what is owed to them", () => {
     const s = partyMatch("supplier", new Map([[7, { name: "مورد", amount: 900 }]]), [], [acc({ entity_type: "supplier", entity_id: 7, journal: -900 })]);
     expect(s.rows[0]).toMatchObject({ daftra: 900, diff: 0 });
