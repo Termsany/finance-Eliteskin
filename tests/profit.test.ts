@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moneyNow, productProfit, profitChange, waterfall, type CatAmt } from "@/lib/profit";
+import { moneyNow, profitChange, waterfall, type CatAmt } from "@/lib/profit";
 
 const cat = (c: string, amount: number, prev = 0): CatAmt => ({ cat: c, label: c === "salaries" ? "الرواتب" : c === "rent" ? "الإيجار" : "التسويق", color: "#000", amount, prev });
 
@@ -30,24 +30,6 @@ describe("why profit changed", () => {
 
   it("says nothing when there is no earlier period", () => {
     expect(profitChange({ sales: 1, cogs: 0, gross: 1, opex: 0, other_income: 0, net: 1 }, null, [])).toBeNull();
-  });
-});
-
-describe("product profit", () => {
-  it("ranks by profit and explains a loss, a product that does not cover its expenses, and an unknown cost", () => {
-    const rows = [
-      { name: "أ", qty: 100, net: 50000, cogs: 20000, gross: 30000, margin: 60, cost_known: true },
-      { name: "ب", qty: 10, net: 1000, cogs: 1500, gross: -500, margin: -50, cost_known: true },
-      { name: "ج", qty: 50, net: 40000, cogs: 32000, gross: 8000, margin: 20, cost_known: true },
-      { name: "د", qty: 5, net: 9000, cogs: 0, gross: 9000, margin: null, cost_known: false },
-    ];
-    const r = productProfit(rows, [], 25000, 100000);                          // expenses are 25% of sales
-    expect(r.lines.map(l => l.name)).toEqual(["أ", "د", "ج", "ب"]);
-    expect(r.lines.find(l => l.name === "ب")).toMatchObject({ level: "loss", price: 100, cost: 150 });
-    expect(r.lines.find(l => l.name === "ج")).toMatchObject({ level: "weak", opex_share: 10000, after_opex: -2000 });
-    expect(r.lines.find(l => l.name === "د")?.level).toBe("unknown");
-    expect(r.losing).toBe(1);
-    expect(r.loss).toBe(-500);
   });
 });
 

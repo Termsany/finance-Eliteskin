@@ -14,6 +14,8 @@ export type Doc = { id: number; no: string; date: string; due_days: number; part
   /** the document's currency when not riyals (amounts already converted with `fx`); `fx` null = no rate known, left unconverted */
   currency?: string; fx?: number | null };
 export type Product = { id: number; name: string; code: string; list_price: number; buy_price: number; average_cost: number; min_price: number | null; stock: number; active: boolean };
+/** One sold (or, negative, returned) invoice line with its cost at the sale date; `cogs` null = cost unknown. */
+export type ProfitLine = { inv: number | null; date: string; client_id: number | null; client: string; key: string; product_id: number | null; item: string; net: number; cogs: number | null };
 export type Payment = { date: string; amount: number; client_id: number | null };
 export type Entry = { id: number; kind: "expense" | "income"; date: string; amount: number; tax: number; account_id: number | null; vendor: string; note: string };
 export type Account = { id: number; code: string; name: string };
@@ -212,10 +214,12 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   // ── sales & COGS
   const sales = inp.sales.filter(d => inR(d.date));
   const prod = new Map<string, { key: string; name: string; qty: number; net: number; cogs: number; costKnown: boolean; invoices: Set<number> }>();
-  const clients = new Map<string, { name: string; city: string; net: number; cogs: number; costKnown: boolean; n: number; last: string }>();
+  const clients = new Map<string, { name: string; city: string; net: number; n: number; last: string }>();
+  // every sold line and every returned line, with its cost at the sale date: the input of «الربح الحقيقي» (src/lib/profitability.ts)
+  const profit_lines: ProfitLine[] = [];
   let salesNet = 0, salesTax = 0, salesTotal = 0, refunds = 0, cogs = 0, knownNet = 0, lineNet = 0;
   const sold: Array<{ id: number; no: string; date: string; party: string; key: string; item: string; qty: number; price: number; cost: number | null }> = [];
-  const client = (party: string, city: string) => clients.get(party) || clients.set(party, { name: party, city, net: 0, cogs: 0, costKnown: true, n: 0, last: "" }).get(party)!;
+  const client = (party: string, city: string) => clients.get(party) || clients.set(party, { name: party, city, net: 0, n: 0, last: "" }).get(party)!;
   for (const d of sales) {
     const f = RS.f(d), mm = M.get(month(d.date));
     salesNet += d.net * f; salesTax += d.tax * f; salesTotal += d.total; if (!RS.byDoc(d)) refunds += d.refund;
@@ -226,7 +230,8 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       const p = prod.get(k) || { key: k, name: l.item, qty: 0, net: 0, cogs: 0, costKnown: true, invoices: new Set<number>() };
       p.qty += q; p.net += n; p.invoices.add(d.id); lineNet += n;
       if (f > 0 && l.quantity > 0 && l.net > 0) sold.push({ id: d.id, no: d.no, date: d.date, party: d.party, key: k, item: l.item, qty: q, price: l.net / l.quantity, cost: unit });
-      if (unit !== null) { p.cogs += q * unit; cogs += q * unit; knownNet += n; if (mm) mm.cogs += q * unit; c.cogs += q * unit; } else if (q > 0) { p.costKnown = false; c.costKnown = false; }
+      if (unit !== null) { p.cogs += q * unit; cogs += q * unit; knownNet += n; if (mm) mm.cogs += q * unit; } else if (q > 0) p.costKnown = false;
+      if (n !== 0) profit_lines.push({ inv: d.id, date: d.date, client_id: d.party_id, client: d.party, key: k, product_id: l.product_id, item: l.item, net: n, cogs: unit === null ? null : q * unit });
       prod.set(k, p);
     }
   }
@@ -241,7 +246,8 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       const k = cb.keyOf(l), unit = cb.costOn(l, at);
       const p = prod.get(k) || { key: k, name: l.item, qty: 0, net: 0, cogs: 0, costKnown: true, invoices: new Set<number>() };
       p.qty -= l.quantity; p.net -= l.net; lineNet -= l.net;
-      if (unit !== null) { p.cogs -= l.quantity * unit; cogs -= l.quantity * unit; knownNet -= l.net; if (mm) mm.cogs -= l.quantity * unit; c.cogs -= l.quantity * unit; }
+      if (unit !== null) { p.cogs -= l.quantity * unit; cogs -= l.quantity * unit; knownNet -= l.net; if (mm) mm.cogs -= l.quantity * unit; }
+      if (l.net !== 0) profit_lines.push({ inv: r.orig_id, date: r.date, client_id: r.party_id, client: r.party, key: k, product_id: l.product_id, item: l.item, net: -l.net, cogs: unit === null ? null : -l.quantity * unit });
       prod.set(k, p);
     }
   }
@@ -466,8 +472,8 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       vat_out: r2(salesTax), vat_in: r2(vatIn), vat_payable: r2(salesTax - vatIn), cost_coverage: lineNet ? r2(knownNet / lineNet * 100) : 100 },
     monthly: monthly.map(m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === "number" ? r2(v) : v]))),
     salesByProduct: [...prod.values()].map(p => ({ name: p.name, qty: r2(p.qty), net: r2(p.net), cogs: r2(p.cogs), gross: r2(p.net - p.cogs), margin: p.net > 0 && p.costKnown ? r2((p.net - p.cogs) / p.net * 100) : null, invoices: p.invoices.size, cost_known: p.costKnown })).sort((a, b) => b.net - a.net),
-    salesByClient: [...clients.values()].map(c => ({ name: c.name, city: c.city, n: c.n, last: c.last, net: r2(c.net), share: salesNet ? r2(c.net / salesNet * 100) : 0,
-      gross: r2(c.net - c.cogs), margin: c.net > 0 && c.costKnown ? r2((c.net - c.cogs) / c.net * 100) : null, cost_known: c.costKnown })).sort((a, b) => b.net - a.net),
+    salesByClient: [...clients.values()].map(c => ({ name: c.name, city: c.city, n: c.n, last: c.last, net: r2(c.net), share: salesNet ? r2(c.net / salesNet * 100) : 0 })).sort((a, b) => b.net - a.net),
+    profit_lines,
     purchasesByProduct: [...pprod.values()].map(p => { const pc = cb.byKey.get(p.key); return { name: p.name, qty: r2(p.qty), net: r2(p.net), avg_unit: p.qty ? r2(p.net / p.qty) : null, last_unit: pc?.last ? r2(pc.last.unit) : null, last_date: pc?.last?.date || null, supplier: pc?.last?.supplier || "" }; }).sort((a, b) => b.net - a.net),
     purchasesBySupplier: [...suppliers.values()].map(s => ({ ...s, net: r2(s.net), total: r2(s.total), unpaid: r2(ap.parties.find(p => p.name === s.name)?.unpaid || 0) })).sort((a, b) => b.net - a.net),
     ar, ap,

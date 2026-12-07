@@ -66,7 +66,6 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [analysis, setAnalysis] = useState(false);
-  const [byProfit, setByProfit] = useState(false);
   // suppliers only: the offsets the owner records, netted against the Daftra balance
   const offs = useOffsets(toast, kind === "supplier"), off = isC ? null : offs.d;
   const [drill, setDrill] = useState<{ key: string; name: string; client: string | null } | null>(null);
@@ -297,16 +296,13 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
     {/* ── analysis, out of the way ── */}
     <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)]">
       <button type="button" onClick={() => setAnalysis(a => !a)} aria-expanded={analysis} className="flex w-full items-center justify-between px-4 py-3 text-right sm:px-5">
-        <span><b className="text-[15px]">{isC ? "تحليل العملاء في الفترة" : "المشتريات حسب المورد في الفترة"}</b><span className="mr-2 text-[11.5px] text-[var(--muted)]">{isC ? "أكبر العملاء مبيعاً وربحاً" : "حسب الفترة المختارة أعلى الصفحة"}</span></span>
+        <span><b className="text-[15px]">{isC ? "تحليل العملاء في الفترة" : "المشتريات حسب المورد في الفترة"}</b><span className="mr-2 text-[11.5px] text-[var(--muted)]">{isC ? "أكبر العملاء مبيعاً" : "حسب الفترة المختارة أعلى الصفحة"}</span></span>
         <span className="text-[var(--muted)]">{analysis ? "▲" : "▼"}</span></button>
       {analysis && <div className="border-t border-[var(--border)] p-4 sm:p-5">
         {isC ? <>
-          <div className="mb-3 flex gap-1 rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]" style={{ width: "fit-content" }}>
-            <button type="button" onClick={() => setByProfit(false)} className={seg(!byProfit)}>بالمبيعات</button><button type="button" onClick={() => setByProfit(true)} className={seg(byProfit)}>بالربح</button></div>
-          <Bars rows={(byProfit ? [...fin.salesByClient].filter(c => c.gross !== 0).sort((a, b) => b.gross - a.gross) : fin.salesByClient).slice(0, 10).map(c => ({ label: c.name, value: byProfit ? c.gross : c.net,
-            sub: byProfit ? `ربح ${sar(c.gross)}${c.margin !== null ? ` · هامش ${c.margin}%` : " · تكلفة غير معروفة"} · مبيعات ${sar(c.net)}` : `${c.share}% من مبيعاتك · ${c.n} فاتورة · آخر فاتورة ${c.last}` }))}
-            color={byProfit ? C.mint : C.blue} onPick={name => open("client", name)} />
-          <p className="mt-2 text-[11px] text-[var(--muted)]">الربح = مبيعات العميل مطروحاً منها تكلفة شراء ما اشتراه، ويظهر عندما تكون تكلفة الأصناف معروفة.</p>
+          <Bars rows={fin.salesByClient.slice(0, 10).map(c => ({ label: c.name, value: c.net, sub: `${c.share}% من مبيعاتك · ${c.n} فاتورة · آخر فاتورة ${c.last}` }))}
+            color={C.blue} onPick={name => open("client", name)} />
+          <p className="mt-2 text-[11px] text-[var(--muted)]">ربح كل عميل بعد العينات والحوافز والعمولة وتكلفة الأموال في «الأرباح» ← «من أين يأتي الربح الحقيقي؟».</p>
         </> : <Bars rows={fin.purchasesBySupplier.slice(0, 10).map(s => ({ label: s.name, value: s.net, sub: `${s.n} فاتورة · ${s.unpaid ? `مستحق عليك ${sar(s.unpaid)}` : "مسدد"}` }))} color={C.teal} onPick={name => open("supplier", name)} />}
       </div>}
     </section>
