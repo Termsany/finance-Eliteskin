@@ -32,6 +32,12 @@ export type ActionsIn = {
   vat: { amount: number; label: string; this_month: boolean } | null;
   sync_error: string | null;
   cost_coverage: number;
+  /** the month's profit against its target from the year's goal (past the 10th); `missing` when no goal covers this month */
+  goal?: { missing: boolean; target: number; expected: number; actual: number; day: number } | null;
+  /** a season starting within six weeks: its sales in the goal, their cost, and the stock at cost today */
+  season?: { label: string; start: string; days_away: number; sales: number; cogs: number; stock: number } | null;
+  /** customers and products that lost money in real profit over the last 90 days */
+  losing?: { clients: number; products: number; loss: number; names: string[] } | null;
 };
 
 /** Everything that needs the owner today: one list, the most serious first and, within a level, the biggest amount first. */
@@ -83,6 +89,26 @@ export function buildActions(x: ActionsIn): Action[] {
 
   if (x.cost_coverage < 90)
     out.push({ id: "coverage", level: "info", title: `تكلفة ${Math.round(x.cost_coverage)}% فقط من المبيعات معروفة`, text: "قد يظهر الربح أعلى من حقيقته: أصناف بيعت دون فاتورة شراء لها في دفترة.", amount: null, tab: "products", cta: "افتح المنتجات" });
+
+  const g = x.goal;
+  if (g?.missing)
+    out.push({ id: `goal:none:${x.today.slice(0, 4)}`, level: "info", title: "لا يوجد هدف ربح لهذه السنة", text: "اعتمد هدف السنة ليُوزَّع على الأشهر بحسب المواسم، ويظهر هدف كل شهر هنا.", amount: null, tab: "summary", cta: "حدّد الهدف", href: "#goal" });
+  else if (g && g.day >= 10 && g.actual < g.expected)
+    out.push({ id: `goal:${x.today.slice(0, 7)}`, level: g.actual < 0 ? "danger" : "warn", title: `ربح الشهر أقل من الخطة بـ${k(g.expected - g.actual)} ر.س`,
+      text: `المحقق ${k(g.actual)} ر.س، والمفترض حتى اليوم ${k(g.expected)} من هدف الشهر ${k(g.target)}.`, amount: r2(g.expected - g.actual), tab: "summary", cta: "افتح هدف السنة", href: "#goal" });
+
+  const s = x.season;
+  if (s && s.days_away >= 0 && s.days_away <= 42 && s.sales > 0) {
+    const short = s.stock < s.cogs;
+    out.push({ id: `season:${s.start}`, level: short ? "warn" : "info", title: `${s.label} بعد ${s.days_away} يوماً`,
+      text: `المبيعات المتوقعة في أشهره ${k(s.sales)} ر.س، تكلفتها ${k(s.cogs)} والمخزون اليوم ${k(s.stock)} بالتكلفة${short ? " — لا يكفي، فخطّط الشراء والسيولة قبله" : ""}.`,
+      amount: short ? r2(s.cogs - s.stock) : null, tab: "products", cta: "افتح طلب الشراء" });
+  }
+
+  const l = x.losing;
+  if (l && l.clients + l.products > 0)
+    out.push({ id: `losing:${x.today.slice(0, 7)}`, level: "warn", title: `${l.clients ? `${l.clients} عملاء` : ""}${l.clients && l.products ? " و" : ""}${l.products ? `${l.products} أصناف` : ""} بخسارة حقيقية في آخر 90 يوماً`,
+      text: `بعد العينات والحوافز والعمولة وتكلفة الأموال: ${l.names.slice(0, 3).join("، ")}.`, amount: r2(l.loss), tab: "pnl", cta: "افتح الربح الحقيقي" });
 
   const rank = { danger: 0, warn: 1, info: 2 } as const;
   // a failed sync comes first: every other figure depends on it

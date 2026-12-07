@@ -79,13 +79,9 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
     const ok = await put({ forecast: { sales: typed, floor: blank(floor) ? null : n(floor), opex: blank(opex) ? null : n(opex), injections: inj } }, "تم حفظ التوقع");
     setSaving(false); if (ok) { setDirty(false); await load(true); }
   }
-  async function setTarget(v: number) {
-    const r = await sendJson("/api/admin/finance/settings", { monthly_sales_target: v, monthly_profit_target: d!.targets.profit });
-    if (r.ok) { toast("أصبح هدف المبيعات الشهري " + fmt(v), "success"); await load(true); } else toast("تعذر الحفظ", "error");
-  }
   const addInj = (x: Omit<Injection, "id">) => edit(() => setInj(l => [...l, { ...x, id: uid() }]));
   const tone = fc.lowest.balance < 0 ? "red" : below ? "amber" : "green";
-  const next = months[1], nextSales = typed[next];
+  const next = months[1];
   const usualDaftra = d.usual.daftra, gmPct = Math.round(o.gm * 100);
 
   return <div className="space-y-4">
@@ -114,8 +110,9 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
         <button type="button" onClick={() => setAll(() => typed[next])} className="rounded-full bg-[var(--sky-light)] px-2.5 py-1 font-bold text-[var(--navy)]">انسخ {monthLabel(next).split(" ")[0]} للباقي</button>
         <button type="button" onClick={() => setAll(i => typed[next] * Math.pow(1.05, i))} className="rounded-full bg-[var(--sky-light)] px-2.5 py-1 font-bold text-[var(--navy)]">نمو 5% شهرياً</button>
         {sc !== "base" && <span className="font-bold text-amber-700">{SCENARIOS[sc].label}: المبيعات ×{SCENARIOS[sc].sales} ونسبة التحصيل {SCENARIOS[sc].collect > 0 ? "+" : ""}{Math.round(SCENARIOS[sc].collect * 100)} نقطة</span>}
-        {nextSales > 0 && Math.round(nextSales) !== Math.round(d.targets.sales ?? -1) && <button type="button" onClick={() => void setTarget(Math.round(nextSales))} className="mr-auto rounded-full px-2.5 py-1 font-bold text-[var(--navy)] ring-1 ring-[var(--border)] hover:bg-[var(--bg)]"
-          title="هدف المبيعات الشهري يظهر في الملخص ويصل إلى «الميدان»">اعتمد {sar(nextSales)} هدفاً شهرياً{d.targets.sales !== null ? ` (الحالي ${short(d.targets.sales)})` : ""}</button>}
+        {months.slice(1).some(m => d.goal_sales[m]) && <button type="button" title="مبيعات كل شهر كما وزّعها «هدف السنة» على المواسم"
+          onClick={() => edit(() => setSales(s => ({ ...s, ...Object.fromEntries(months.slice(1).filter(m => d.goal_sales[m]).map(m => [m, fmt(d.goal_sales[m])])) })))}
+          className="rounded-full bg-[var(--sky-light)] px-2.5 py-1 font-bold text-[var(--navy)]">من هدف السنة</button>}
       </div>
       <p className="mt-2 rounded-xl bg-[var(--bg)] px-3 py-2 text-[11.5px] leading-5">
         <b>ثمن البضاعة محسوب:</b> كل ريال مبيعات يقابله {gmPct > 0 ? 100 - gmPct : "—"}% تكلفة بضاعة (متوسط دفترة، وهو الهامش نفسه في نقطة التعادل) تُدفع للموردين مع ضريبتها بعد {b.lag_out === 0 ? "الشهر نفسه" : `${b.lag_out} ${b.lag_out === 1 ? "شهر" : "أشهر"}`}،

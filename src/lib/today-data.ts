@@ -9,6 +9,8 @@ import { loadDeals } from "@/lib/deals-data";
 import { loadSupply } from "@/lib/supply-data";
 import { loadInsights } from "@/lib/samples-data";
 import { addDays, addMonths, monthLabel, r2 } from "@/lib/fmt";
+import { nextSeasons } from "@/lib/goal";
+import { loadRealProfit } from "@/lib/profitability-data";
 import { briefingText, buildActions, cashVerdict, collectionMeter, health, hideAction, visibleActions, type Hidden, type Level } from "@/lib/today";
 
 
@@ -43,7 +45,8 @@ export async function loadToday() {
     readHidden(),
     query<{ ok: boolean | null; message: string | null }>("SELECT ok, message FROM daftra_sync WHERE id=1").then(r => r.rows[0]).catch(() => undefined),
   ]);
-  const [supply, samples] = await Promise.all([loadSupply({ inp, fin, cash, deals }), sampleAlerts(cur)]);
+  const last90 = computeFinance(inp, addDays(today, -89), today);
+  const [supply, samples, real] = await Promise.all([loadSupply({ inp, fin, cash, deals }), sampleAlerts(cur), loadRealProfit(inp, last90).catch(() => null)]);
 
   // ── where the money is today
   const run = savedRun(cash.basis, cash.saved, cash.actual), below = cash.balance.total === null ? null : run.run.below(run.floor);
@@ -78,6 +81,17 @@ export async function loadToday() {
     vat: vatNow > 0 ? { amount: r2(vatNow), label: monthLabel(cur), this_month: true } : vatNext > 0 ? { amount: r2(vatNext), label: monthLabel(next), this_month: false } : null,
     sync_error: sync?.ok === false ? sync.message || "" : null,
     cost_coverage: fin.kpi.cost_coverage,
+    goal: cash.targets.profit === null ? { missing: true, target: 0, expected: 0, actual: 0, day: 0 }
+      : { missing: false, target: cash.targets.profit, expected: budget.profit.expected_by_now ?? 0, actual: mon.kpi.net, day: budget.day },
+    season: (() => {
+      const s = nextSeasons(today, 60)[0]; if (!s) return null;
+      const sales = Object.entries(cash.goal_sales).filter(([m]) => m >= s.start.slice(0, 7) && m <= s.end.slice(0, 7)).reduce((t, [, v]) => t + v, 0);
+      return { label: s.label, start: s.start, days_away: Math.round((Date.parse(s.start) - Date.parse(today)) / 864e5), sales: r2(sales), cogs: r2(sales * (1 - cash.basis.gm)), stock };
+    })(),
+    losing: real ? (() => {
+      const c = real.clients.rows.filter(r => r.level === "loss"), p = real.products.rows.filter(r => r.level === "loss");
+      return { clients: c.length, products: p.length, loss: r2(-(c.length ? c : p).reduce((t, r) => t + r.profit, 0)), names: [...c, ...p].map(r => r.name) };
+    })() : null,
   });
   const actions = visibleActions(all, hidden, today);
 
