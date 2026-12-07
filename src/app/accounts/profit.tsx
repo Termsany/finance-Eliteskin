@@ -2,19 +2,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { analyze, CATS, type XEntry, type SalesByMonth, type CatKey } from "@/lib/expenses";
-import { moneyNow, productProfit, profitChange, waterfall, type CatAmt, type ProdLine } from "@/lib/profit";
+import { moneyNow, profitChange, waterfall, type CatAmt } from "@/lib/profit";
 import type { AccData, Tab } from "./AccountsHub";
-import { sar, pct, short, C, Card, Hint } from "./kit";
+import { sar, pct, short, C, Card } from "./kit";
 import { Tile } from "./summary";
 import { Pnl } from "./books";
 import { CashSection, type CashNow } from "./forecast";
+import { RealProfitCard } from "./real-profit";
 
 type ExpData = { today: string; entries: XEntry[]; sales: SalesByMonth };
 const sign = (n: number) => `${n < 0 ? "−" : "+"}${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
-const LEVEL: Record<ProdLine["level"], [string, string]> = {
-  loss: ["يُباع بخسارة", "bg-red-50 text-red-700 ring-red-200"], weak: ["لا يغطي مصروفاته", "bg-amber-50 text-amber-800 ring-amber-200"],
-  unknown: ["تكلفة غير معروفة", "bg-slate-50 text-slate-600 ring-slate-200"], ok: ["مربح", "bg-emerald-50 text-emerald-700 ring-emerald-200"],
-};
 
 /* ═══════════════ الأرباح والسيولة ═══════════════ */
 export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMonth: (m: string) => void; go: (t: Tab) => void; focusCash?: boolean }) {
@@ -31,7 +28,6 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
   const pl = { sales: k.sales, cogs: k.cogs, gross: k.gross, opex: k.opex, other_income: k.other_income, net: k.net };
   const steps = useMemo(() => waterfall(pl, cats), [pl.sales, pl.cogs, pl.opex, pl.other_income, cats]); // eslint-disable-line react-hooks/exhaustive-deps
   const why = useMemo(() => d.prev ? profitChange(pl, d.prev, a?.delta === null ? [] : cats) : null, [d.prev, pl.net, cats, a]); // eslint-disable-line react-hooks/exhaustive-deps
-  const prods = useMemo(() => productProfit(d.salesByProduct, d.pricing, k.opex, k.sales), [d.salesByProduct, d.pricing, k.opex, k.sales]);
   const stock = useMemo(() => d.pricing.reduce((s, p) => s + Math.max(0, p.stock_value || 0), 0), [d.pricing]);
   const cashNow = cash ? cash.balance.total : null;
   const money = moneyNow({ cash: cashNow, ar: k.ar, ar_overdue: k.ar_overdue, stock, ap: k.ap, offsets: d.offsets?.open || 0, vat: cash?.vat_due ?? Math.max(0, k.vat_payable) });
@@ -61,8 +57,7 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
       <MoneyNow money={money} go={go} />
     </div>
 
-    <Products p={prods} go={go} />
-    <Clients d={d} />
+    {d.real_profit && <RealProfitCard p={d.real_profit} go={go} />}
 
     <details className="group rounded-2xl border border-[var(--border)] bg-white">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-bold text-[var(--navy)]">قائمة الدخل شهراً بشهر<span className="text-xs font-bold text-[var(--muted)] group-open:hidden">عرض</span></summary>
@@ -165,61 +160,3 @@ function MoneyNow({ money, go }: { money: ReturnType<typeof moneyNow>; go: (t: T
   </Card>;
 }
 
-/* ─── which product earns money ─── */
-function Products({ p, go }: { p: ReturnType<typeof productProfit>; go: (t: Tab) => void }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
-  const rows = all ? p.lines : p.lines.slice(0, 12);
-  const max = Math.max(1, ...p.lines.map(l => Math.abs(l.gross)));
-  if (!p.lines.length) return null;
-  return <Card title="أي صنف يكسب؟" hint={`مجمل ربح كل صنف = مبيعاته − تكلفته. «بعد المصروفات» يخصم نصيبه من المصروفات التشغيلية بنسبة مبيعاته (${p.opex_ratio}% من المبيعات في هذه الفترة).`}
-    right={<button type="button" onClick={() => go("products")} className="text-xs font-bold text-[var(--navy)] hover:underline">الأسعار والتكلفة ‹</button>}>
-    <div className="mb-3 flex flex-wrap gap-2 text-[12px]">
-      {p.top.length > 0 && <span className="rounded-full bg-emerald-50 px-3 py-1 font-bold text-emerald-800 ring-1 ring-emerald-200">{p.top.length === 1 ? p.top[0] : `أعلى ${p.top.length} أصناف`} = {Math.round(p.top_share)}% من مجمل الربح</span>}
-      {p.losing > 0 && <span className="rounded-full bg-red-50 px-3 py-1 font-bold text-red-700 ring-1 ring-red-200">{p.losing} {p.losing === 1 ? "صنف يُباع" : "أصناف تُباع"} بخسارة: {sar(-p.loss)}</span>}
-      {p.weak > 0 && <span className="rounded-full bg-amber-50 px-3 py-1 font-bold text-amber-800 ring-1 ring-amber-200">{p.weak} لا {p.weak === 1 ? "يغطي" : "تغطي"} نصيبها من المصروفات</span>}
-      {p.unknown > 0 && <span className="rounded-full bg-slate-50 px-3 py-1 font-bold text-slate-600 ring-1 ring-slate-200">{p.unknown} بلا تكلفة معروفة</span>}
-    </div>
-    <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[620px] text-[12.5px] tabular-nums">
-      <thead><tr className="border-b border-[var(--border)] text-[11.5px] text-[var(--muted)]"><th className="p-2 text-right">الصنف</th><th className="p-2">المبيعات</th><th className="p-2">مجمل الربح</th><th className="p-2">الهامش</th><th className="p-2">بعد المصروفات<Hint text="مجمل الربح ناقص نصيب الصنف من المصروفات التشغيلية بنسبة مبيعاته." /></th><th className="p-2">الحالة</th></tr></thead>
-      <tbody>{rows.map(l => <FragmentRow key={l.name} l={l} max={max} open={open === l.name} toggle={() => setOpen(open === l.name ? null : l.name)} />)}</tbody>
-    </table></div>
-    {p.lines.length > 12 && <button type="button" onClick={() => setAll(!all)} className="mt-2 text-xs font-bold text-[var(--navy)] hover:underline">{all ? "عرض أقل" : `عرض كل الأصناف (${p.lines.length})`}</button>}
-  </Card>;
-}
-function FragmentRow({ l, max, open, toggle }: { l: ProdLine; max: number; open: boolean; toggle: () => void }) {
-  const [label, cls] = LEVEL[l.level];
-  return <>
-    <tr onClick={toggle} className={`cursor-pointer border-b border-[var(--border)] hover:bg-[var(--bg)] ${l.level === "loss" ? "bg-red-50/40" : ""}`}>
-      <td className="max-w-[14rem] p-2 text-right"><div className="truncate font-semibold">{l.name}</div>
-        <div className="mt-1 h-1.5 rounded-full bg-[var(--bg)]"><div className="h-1.5 rounded-full" style={{ width: `${Math.abs(l.gross) / max * 100}%`, background: l.gross < 0 ? C.red : C.teal }} /></div></td>
-      <td className="p-2 text-center">{short(l.net)}</td>
-      <td className={`p-2 text-center font-bold ${l.gross < 0 ? "text-red-700" : ""}`}>{short(l.gross)}</td>
-      <td className="p-2 text-center">{l.margin === null ? "—" : pct(l.margin)}</td>
-      <td className={`p-2 text-center ${l.after_opex < 0 ? "text-red-700" : "text-emerald-700"}`}>{short(l.after_opex)}</td>
-      <td className="p-2 text-center"><span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${cls}`}>{label}</span></td>
-    </tr>
-    {open && <tr className="border-b border-[var(--border)] bg-[var(--bg)]"><td colSpan={6} className="p-3 text-[12px] leading-6">
-      <div className="flex flex-wrap gap-x-5 gap-y-1"><span>الكمية <b>{Math.round(l.qty).toLocaleString("en-US")}</b></span>
-        <span>متوسط سعر البيع <b>{l.price === null ? "—" : sar(l.price, 2)}</b></span><span>متوسط التكلفة <b>{l.cost === null ? "—" : sar(l.cost, 2)}</b></span>
-        <span>نصيبه من المصروفات <b>{sar(l.opex_share)}</b></span><span>من مجمل ربح الشركة <b>{pct(l.profit_share)}</b></span></div>
-      {l.why && <div className={`mt-1 font-bold ${l.level === "loss" ? "text-red-700" : l.level === "weak" ? "text-amber-800" : "text-[var(--muted)]"}`}>{l.why}</div>}
-    </td></tr>}
-  </>;
-}
-
-/* ─── which client earns money (collapsed) ─── */
-function Clients({ d }: { d: AccData }) {
-  const rows = d.salesByClient.filter(c => c.net > 0).slice().sort((a, b) => b.gross - a.gross);
-  if (!rows.length) return null;
-  const max = Math.max(1, ...rows.map(r => Math.abs(r.gross)));
-  return <details className="group rounded-2xl border border-[var(--border)] bg-white">
-    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-bold text-[var(--navy)]">ربح كل عميل<span className="text-xs font-bold text-[var(--muted)] group-open:hidden">{rows.length} عميل · عرض</span></summary>
-    <div className="space-y-1 px-4 pb-4">{rows.slice(0, 25).map(c => <div key={c.name} className="grid grid-cols-[minmax(0,10rem)_1fr_auto_auto] items-center gap-2 text-[12.5px]">
-      <span className="truncate font-semibold" title={c.name}>{c.name}</span>
-      <div className="h-2 rounded-full bg-[var(--bg)]"><div className="h-2 rounded-full" style={{ width: `${Math.abs(c.gross) / max * 100}%`, background: c.gross < 0 ? C.red : C.mint }} /></div>
-      <b className={`tabular-nums ${c.gross < 0 ? "text-red-700" : ""}`}>{short(c.gross)}</b>
-      <span className="w-12 text-left text-[11px] text-[var(--muted)]">{c.margin === null ? "—" : pct(c.margin)}</span>
-    </div>)}</div>
-  </details>;
-}

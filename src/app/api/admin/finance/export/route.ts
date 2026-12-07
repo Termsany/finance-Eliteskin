@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { loadRealProfit } from "@/lib/profitability-data";
+import { LEVELS, type RealProfit } from "@/lib/profitability";
 import ExcelJS from "exceljs";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
@@ -18,7 +20,7 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const from = sp.get("from") || "", to = sp.get("to") || "", section = sp.get("section") || "all";
   if (!DAY.test(from) || !DAY.test(to) || from > to) return NextResponse.json({ error: "فترة غير صحيحة" }, { status: 400 });
-  const f = computeFinance(await loadInput(riyadhToday()), from, to);
+  const inp = await loadInput(riyadhToday()), f = computeFinance(inp, from, to);
   const wb = new ExcelJS.Workbook(); wb.creator = "Elite Skin CRM";
   const sheet = (name: string, cols: Col[], rows: Array<Record<string, unknown>>, totals?: string[]) => {
     const ws = wb.addWorksheet(name, { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
@@ -52,6 +54,19 @@ export async function GET(req: Request) {
   }
   if (want("sales")) {
     sheet("المبيعات حسب المنتج", [["المنتج", "name", 40], ["الكمية", "qty", 10], ["صافي المبيعات", "net", 14, true], ["التكلفة", "cogs", 14, true], ["مجمل الربح", "gross", 14, true], ["الهامش %", "margin", 10], ["عدد الفواتير", "invoices", 10]], f.salesByProduct, ["qty", "net", "cogs", "gross"]);
+    const rp = await loadRealProfit(inp, f);
+    const realCols: Col[] = [["الاسم", "name", 40], ["صافي المبيعات", "net", 14, true], ["تكلفة البضاعة", "cogs", 14, true], ["العينات", "samples", 12, true], ["حوافز الاتفاقيات", "deals", 14, true],
+      ["العمولة", "comm", 12, true], ["الصرف الترويجي", "promo", 14, true], ["تكلفة الأموال", "money", 14, true], ["الربح الحقيقي", "profit", 14, true], ["الهامش %", "margin", 10], ["أيام التحصيل", "days", 10], ["التصنيف", "label", 18], ["السبب", "why", 60]];
+    const realRows = (v: RealProfit["clients"]) => {
+      const rows: Array<Record<string, unknown>> = v.rows.map(r => ({ ...r, label: LEVELS[r.level] }));
+      const u = v.unassigned, cost = u.cogs + u.samples + u.deals + u.comm + u.promo + u.money;
+      if (cost) rows.push({ name: "تكاليف لا تخص سطراً بعينه", net: 0, ...u, profit: -cost, why: "عينات وصرف ترويجي وحوافز لا تُنسب إلى عميل أو صنف محدد" });
+      return rows;
+    };
+    const sums = ["net", "cogs", "samples", "deals", "comm", "promo", "money", "profit"];
+    sheet("الربح الحقيقي - العملاء", realCols, realRows(rp.clients), sums);
+    sheet("الربح الحقيقي - الأصناف", realCols, realRows(rp.products), sums);
+    sheet("الربح الحقيقي - المناديب", realCols, realRows(rp.reps), sums);
     sheet("المبيعات حسب العميل", [["العميل", "name", 46], ["المدينة", "city", 14], ["صافي المبيعات", "net", 14, true], ["الحصة %", "share", 10], ["الفواتير", "n", 10], ["آخر فاتورة", "last", 12]], f.salesByClient, ["net", "n"]);
     sheet("فواتير البيع", [["رقم", "no", 10], ["التاريخ", "date", 12], ["العميل", "party", 44], ["الفرع", "branch", 10], ["الصافي", "net", 14, true], ["الضريبة", "tax", 12, true], ["الإجمالي", "total", 14, true], ["المدفوع", "paid", 14, true], ["المتبقي", "unpaid", 14, true], ["المرتجع", "refund", 12, true], ["الحالة", "st", 14]],
       f.sales.map(s => ({ ...s, st: STATUS[s.status] })), ["net", "tax", "total", "paid", "unpaid", "refund"]);
@@ -85,7 +100,7 @@ export async function GET(req: Request) {
   if (want("advisor")) {
     const p = f.plan;
     sheet("التخطيط", [["المؤشر", "label", 46], ["القيمة", "value", 18, true], ["التفسير", "note", 60]], [
-      { label: "متوسط المبيعات الشهرية (آخر 6 أشهر)", value: p.current_sales, note: "" },
+      { label: "متوسط المبيعات الشهرية", value: p.current_sales, note: f.baseline ? `متوسط ${f.baseline.months.length} من الأشهر الأخيرة المكتملة` : "" },
       { label: "هامش مجمل الربح", value: p.gm, note: "% من المبيعات يتبقى بعد تكلفة البضاعة" },
       { label: "المصروفات الشهرية المتوقعة", value: p.monthly_fixed, note: `${p.usual_source === "owner" ? "المصروفات المعتادة كما حددتها" : "متوسط المصروفات المعتادة من دفترة"} ${Math.round(p.usual_opex).toLocaleString("en-US")} + المسجلة في التطبيق ${Math.round(p.additions).toLocaleString("en-US")}` },
       { label: "نقطة التعادل (مبيعات شهرية)", value: p.break_even_sales, note: "أقل مبيعات تغطي كل المصاريف بدون خسارة" },

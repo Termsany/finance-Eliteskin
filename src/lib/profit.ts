@@ -71,40 +71,6 @@ export function profitChange(cur: PL, prev: PL | null | undefined, cats: CatAmt[
   return { delta, prev_net: prev.net, drivers, main: main ?? null, summary };
 }
 
-/* ─── products ─── */
-export type ProdIn = { name: string; qty: number; net: number; cogs: number; gross: number; margin: number | null; cost_known: boolean };
-export type PriceIn = { name: string; status: string; realized_price: number | null; avg_cost: number | null; breakeven_price: number | null };
-export type ProdLine = ProdIn & {
-  level: "loss" | "weak" | "ok" | "unknown"; why: string | null;
-  /** its share of the operating expenses, in proportion to its sales */
-  opex_share: number; after_opex: number; profit_share: number; price: number | null; cost: number | null;
-};
-
-/** Every sold product with its profit before and after its share of the expenses, most profitable first, and the reason a product loses. */
-export function productProfit(rows: ProdIn[], pricing: PriceIn[], opex: number, sales: number) {
-  const byName = new Map(pricing.map(p => [p.name, p]));
-  const ratio = sales > 0 ? opex / sales : 0;
-  const grossAll = rows.reduce((s, r) => s + Math.max(0, r.gross), 0);
-  const lines: ProdLine[] = rows.filter(r => r.net !== 0 || r.qty !== 0).map(r => {
-    const pr = byName.get(r.name);
-    const price = r.qty > 0 ? r2(r.net / r.qty) : pr?.realized_price ?? null, cost = r.qty > 0 && r.cost_known ? r2(r.cogs / r.qty) : pr?.avg_cost ?? null;
-    const opex_share = r2(r.net * ratio), after = r2(r.gross - opex_share);
-    let level: ProdLine["level"] = "ok", why: string | null = null;
-    if (!r.cost_known) { level = "unknown"; why = "تكلفته غير معروفة من فواتير الشراء، لذا يظهر ربحه أعلى من الحقيقي."; }
-    else if (r.gross < 0) { level = "loss"; why = `يُباع بمتوسط ${k(price ?? 0)} ر.س وتكلفته ${k(cost ?? 0)} ر.س — كل وحدة تُباع بخسارة.`; }
-    else if (after < 0) { level = "weak"; why = `يغطي تكلفته (هامش ${p1(r.margin ?? 0)}) لكنه لا يغطي نصيبه من المصروفات (${p1(ratio * 100)} من المبيعات).`; }
-    else if (pr?.status === "below_breakeven") { level = "weak"; why = "سعر بيعه أقل من نقطة التعادل."; }
-    return { ...r, level, why, opex_share, after_opex: after, profit_share: grossAll ? r2(Math.max(0, r.gross) / grossAll * 100) : 0, price, cost };
-  }).sort((a, b) => b.gross - a.gross);
-  const top = lines.filter(l => l.gross > 0).slice(0, 3);
-  const losing = lines.filter(l => l.level === "loss");
-  return {
-    lines, opex_ratio: r2(ratio * 100),
-    top_share: r2(top.reduce((s, l) => s + l.profit_share, 0)), top: top.map(l => l.name),
-    loss: r2(losing.reduce((s, l) => s + l.gross, 0)), losing: losing.length, weak: lines.filter(l => l.level === "weak").length, unknown: lines.filter(l => l.level === "unknown").length,
-  };
-}
-
 /* ─── where the money is now ─── */
 export type MoneyIn = { cash: number | null; ar: number; ar_overdue: number; stock: number; ap: number; offsets: number; vat: number };
 export type MoneyItem = { key: "cash" | "ar" | "stock" | "ap" | "vat"; label: string; amount: number; sign: 1 | -1; note: string };

@@ -56,9 +56,10 @@ describe("profit and loss", () => {
     expect(f.kpi.gross).toBe(592.5); expect(f.kpi.opex).toBe(200); expect(f.kpi.other_income).toBe(30);
     expect(f.kpi.net).toBe(422.5);
   });
-  it("profit per customer: net minus the cost of what they bought", () => {
-    const c = f.salesByClient[0];
-    expect(c.net).toBe(900); expect(c.gross).toBe(592.5); expect(c.margin).toBe(65.83); expect(c.cost_known).toBe(true);
+  it("profit lines: each sold line with its cost at the sale date, for «الربح الحقيقي»", () => {
+    expect(f.salesByClient[0].net).toBe(900);
+    const net = f.profit_lines.reduce((t, l) => t + l.net, 0), cogs = f.profit_lines.reduce((t, l) => t + (l.cogs ?? 0), 0);
+    expect(net).toBeCloseTo(900, 2); expect(cogs).toBeCloseTo(f.kpi.cogs, 2);
   });
   it("never counts treasury transfers or partner money as expense or revenue", () => {
     expect(f.expensesByAccount.find(a => a.account_id === 2)?.treatment).toBe("exclude");

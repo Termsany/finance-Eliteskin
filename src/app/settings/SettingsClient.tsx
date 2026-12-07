@@ -56,8 +56,8 @@ function Books() {
   const toast = useToast();
   const [v, setV] = useState<string | null>(null); const [gm, setGm] = useState(45); const [nm, setNm] = useState(15);
   const [st, setSt] = useState(""); const [pt, setPt] = useState("");
-  const [sp, setSp] = useState("3"); const [pp, setPp] = useState("5");
-  useEffect(() => { fetch("/api/admin/finance/settings", { cache: "no-store" }).then(r => r.json()).then(j => { setV(j.books_start || ""); if (j.target_gross_margin) setGm(j.target_gross_margin); if (j.target_net_margin !== undefined) setNm(j.target_net_margin); setSt(j.monthly_sales_target != null ? String(j.monthly_sales_target) : ""); setPt(j.monthly_profit_target != null ? String(j.monthly_profit_target) : ""); if (j.sample_pct != null) setSp(String(j.sample_pct)); if (j.promo_pct != null) setPp(String(j.promo_pct)); }).catch(() => {}); }, []);
+  const [sp, setSp] = useState("3"); const [pp, setPp] = useState("5"); const [mc, setMc] = useState("10");
+  useEffect(() => { fetch("/api/admin/finance/settings", { cache: "no-store" }).then(r => r.json()).then(j => { setV(j.books_start || ""); if (j.target_gross_margin) setGm(j.target_gross_margin); if (j.target_net_margin !== undefined) setNm(j.target_net_margin); setSt(j.monthly_sales_target != null ? String(j.monthly_sales_target) : ""); setPt(j.monthly_profit_target != null ? String(j.monthly_profit_target) : ""); if (j.sample_pct != null) setSp(String(j.sample_pct)); if (j.promo_pct != null) setPp(String(j.promo_pct)); if (j.money_cost_pct != null) setMc(String(j.money_cost_pct)); }).catch(() => {}); }, []);
   async function put(body: object, ok: string) {
     const r = await sendJson("/api/admin/finance/settings", body);
     const j = await r.json().catch(() => null); if (r.ok) toast(ok, "success"); else toast(j?.error || "تعذر الحفظ", "error");
@@ -92,6 +92,14 @@ function Books() {
         <label><span className={lbl}>نسبة الدعاية الافتراضية %</span><input type="number" min={0} max={100} step={0.5} value={pp} onChange={e => setPp(e.target.value)} className={inp} /></label>
       </div>
       <button type="button" onClick={() => void put({ sample_pct: Number(sp), promo_pct: Number(pp) }, "تم حفظ النسب العامة للعينات والدعاية.")} className={`mt-3 ${btn}`}>حفظ</button>
+    </div>
+    <div className="mt-5 border-t border-[var(--border)] pt-4">
+      <div className="text-sm font-bold">تكلفة الأموال</div>
+      <p className="mt-1 text-xs leading-5 text-[var(--muted)]">العائد السنوي الذي كان يمكن أن تحققه أموال الشركاء لو لم تُحبس في آجل العملاء. يخصم «الربح الحقيقي» من كل فاتورة هذه النسبة عن كل يوم بين تاريخها وتاريخ تحصيلها، أو حتى اليوم إن لم تُحصَّل بعد.</p>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="w-48"><span className={lbl}>تكلفة الأموال السنوية %</span><input type="number" min={0} max={100} step={0.5} value={mc} onChange={e => setMc(e.target.value)} className={inp} /></label>
+        <button type="button" onClick={() => void put({ money_cost_pct: Number(mc) }, "تم حفظ تكلفة الأموال.")} className={btn}>حفظ</button>
+      </div>
     </div>
   </div>;
 }

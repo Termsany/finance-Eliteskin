@@ -7,6 +7,7 @@ import { prevKpi, prevRange } from "@/lib/fin-ai";
 import { openBySupplier } from "@/lib/offsets";
 import { loadOrders } from "@/lib/offsets-data";
 import { booksView, loadLedger } from "@/lib/ledger-data";
+import { loadRealProfit } from "@/lib/profitability-data";
 
 const DAY = /^20\d\d-\d\d-\d\d$/;
 
@@ -45,7 +46,10 @@ export async function GET(req: Request) {
   const books = L && booksView(L, fin.period.from, to, today, fin.period.months, fin.kpi, {
     stock_value: fin.pricing.reduce((s, p) => s + Math.max(0, p.stock_value || 0), 0), ar_open: fin.ar.open, samples_cost,
     vat_months: fin.monthly.map(m => ({ m: String(m.m), vat_out: Number(m.vat_out), vat_in: Number(m.vat_in) })) });
-  return NextResponse.json({ ...fin, books, docs, offsets, prev, link: null, sync: { ...sync.rows[0], running: syncRunning() }, today });
+  // «الربح الحقيقي» per customer, product and rep; the invoice lines it is built from stay on the server
+  const real_profit = await loadRealProfit(inp, fin).catch(e => { console.error("real profit", e); return null; });
+  const { profit_lines, ...out } = fin; void profit_lines;
+  return NextResponse.json({ ...out, real_profit, books, docs, offsets, prev, link: null, sync: { ...sync.rows[0], running: syncRunning() }, today });
   } catch (e) {
     console.error("finance GET error:", e);
     return NextResponse.json({ error: "تعذر تحميل البيانات المالية" }, { status: 500 });
