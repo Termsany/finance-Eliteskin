@@ -16,7 +16,7 @@ export async function GET() {
 /**
  * PUT — any of:
  *  cfg: { cover, lead, samples }                 supplier_lead: { name: days | null }
- *  prefs: { productKey: { extra, comm, disc, pack } | null }
+ *  prefs: { productKey: { extra, disc, pack } | null }   (the rep commission comes from his tiers, not from here)
  *  products_start: "YYYY-MM-DD" | ""            ("" = every product, from the first invoice)
  *  approve: { month, lines: [{ key, qty }] }      unapprove: month
  */
@@ -25,6 +25,8 @@ export async function PUT(req: Request) {
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   if (!b) return bad("بيانات غير صحيحة");
   const s = await readSupply();
+  // a commission % typed per product before the tiers is dropped on the first save
+  for (const p of Object.values(s.prefs)) if (p && "comm" in p) delete (p as { comm?: number }).comm;
 
   if (b.cfg) {
     const c = b.cfg as Record<string, unknown>;
@@ -39,9 +41,9 @@ export async function PUT(req: Request) {
   if (b.prefs) for (const [key, v] of Object.entries(b.prefs as Record<string, unknown>)) {
     if (!/^[pn].{1,200}$/.test(key)) return bad("صنف غير صحيح");
     if (v === null) { delete s.prefs[key]; continue; }
-    const x = v as Record<string, unknown>, extra = inRange(x.extra ?? 0, 0, 200), comm = inRange(x.comm ?? 0, 0, 50), disc = inRange(x.disc ?? 0, 0, 80), pack = inRange(x.pack ?? 1, 1, 10000);
-    if (extra === null || comm === null || disc === null || pack === null) return bad("قيم التسعير غير صحيحة");
-    s.prefs[key] = { extra, comm, disc, pack: Math.round(pack) };
+    const x = v as Record<string, unknown>, extra = inRange(x.extra ?? 0, 0, 200), disc = inRange(x.disc ?? 0, 0, 80), pack = inRange(x.pack ?? 1, 1, 10000);
+    if (extra === null || disc === null || pack === null) return bad("قيم التسعير غير صحيحة");
+    s.prefs[key] = { extra, disc, pack: Math.round(pack) };
   }
   if (b.products_start !== undefined) {
     const v = String(b.products_start || "");

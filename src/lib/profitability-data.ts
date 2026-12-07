@@ -1,5 +1,6 @@
 import { query } from "@/lib/db";
 import type { Input, computeFinance } from "@/lib/finance";
+import { commissionRates, productOwners } from "@/lib/commission-data";
 import { realProfit, type PDeal, type PPayment, type PPromo, type PSample, type PSampleShare } from "@/lib/profitability";
 
 type Fin = ReturnType<typeof computeFinance>;
@@ -18,14 +19,11 @@ export async function loadRealProfit(inp: Input, fin: Fin) {
     query<{ client_ids: string[]; start: string; months: number; cost: number }>(`SELECT client_ids, start_date::text start, months,
       (incentive_cost + CASE WHEN reward_paid THEN reward_value ELSE 0 END)::float8 cost FROM clinic_deals WHERE status <> 'cancelled'`).catch(() => none<{ client_ids: string[]; start: string; months: number; cost: number }>()),
     query<PPromo>("SELECT r.name rep, sum(p.amount)::float8 amount FROM promo_expenses p JOIN reps r ON r.id = p.rep_id WHERE p.expense_date BETWEEN $1 AND $2 GROUP BY 1", [from, to]).catch(() => none<PPromo>()),
-    // the product's rep in «الميدان»; else the rep set for the product in this app
-    query<{ product_id: number; rep: string }>(`SELECT DISTINCT ON (product_id) product_id::float8 product_id, rep FROM (
-        SELECT m.product_id, o.rep_name rep, 0 pri FROM field_product_owners o JOIN sample_product_map m ON m.crm_product_id = o.crm_product_id WHERE m.product_id IS NOT NULL
-        UNION ALL SELECT product_id, name, 1 FROM reps WHERE product_id IS NOT NULL AND active) x ORDER BY product_id, pri`).catch(() => none<{ product_id: number; rep: string }>()),
+    productOwners(),
     query<{ pct: number }>("SELECT money_cost_pct::float8 pct FROM fin_settings WHERE id=1").catch(() => none<{ pct: number }>()),
   ]);
-  const comm: Record<string, number> = {};
-  for (const [k, p] of Object.entries(inp.settings.prefs || {})) if (p?.comm) comm[k] = p.comm;
+  // the commission each product's rep earns, as a % of his sales, over the commission periods of this range
+  const comm = await commissionRates(inp, from, to, { lines: fin.profit_lines, owners });
   return realProfit({
     from, to, today: inp.today, lines: fin.profit_lines,
     invoices: inp.sales.map(d => ({ id: d.id, date: d.date, due_days: d.due_days || 0, owed: Math.max(0, d.total - d.refund), unpaid: d.unpaid })),
@@ -34,7 +32,7 @@ export async function loadRealProfit(inp: Input, fin: Fin) {
     sample_shares: shares.rows,
     deals: deals.rows.map<PDeal>(d => ({ client_ids: (d.client_ids || []).map(Number), start: d.start, months: d.months, cost: d.cost })),
     promo: promo.rows,
-    owners: Object.fromEntries(owners.rows.map(o => [`p${o.product_id}`, o.rep])),
+    owners,
     names: Object.fromEntries(inp.products.map(p => [`p${p.id}`, p.name])),
     comm,
     money_pct: rate.rows[0]?.pct ?? 10,

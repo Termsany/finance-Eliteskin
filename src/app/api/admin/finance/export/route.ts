@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { loadRealProfit } from "@/lib/profitability-data";
+import { addMonths } from "@/lib/fmt";
+import { computeCommissions } from "@/lib/commission-data";
 import { LEVELS, type RealProfit } from "@/lib/profitability";
 import ExcelJS from "exceljs";
 import { forbidden, getCurrentUser } from "@/lib/session";
@@ -67,6 +69,12 @@ export async function GET(req: Request) {
     sheet("الربح الحقيقي - العملاء", realCols, realRows(rp.clients), sums);
     sheet("الربح الحقيقي - الأصناف", realCols, realRows(rp.products), sums);
     sheet("الربح الحقيقي - المناديب", realCols, realRows(rp.reps), sums);
+    // commissions by tier for the months of the export's range
+    const months: string[] = []; for (let m = f.period.from.slice(0, 7); m <= f.period.to.slice(0, 7) && months.length < 36; m = addMonths(m, 1)) months.push(m);
+    const cm = await computeCommissions(inp, months).catch(() => null);
+    if (cm?.settings.tiers.length) sheet("العمولات", [["الفترة", "period", 22], ["المندوب", "rep", 24], ["الهدف", "target", 14, true], ["المبيعات", "sales", 14, true], ["الإنجاز %", "pct", 10], ["نسبة الشريحة %", "rate", 12], ["العمولة", "commission", 14, true], ["الحالة", "state", 10]],
+      cm.periods.flatMap(p => p.rows.map(r => ({ period: p.months.length === 1 ? p.months[0] : `${p.months[0]} – ${p.months[2]}`, rep: r.rep, target: r.target, sales: r.sales, pct: r.pct, rate: r.tier?.rate ?? 0, commission: r.commission,
+        state: p.state === "closed" ? "انتهت" : "جارية" }))), ["target", "sales", "commission"]);
     sheet("المبيعات حسب العميل", [["العميل", "name", 46], ["المدينة", "city", 14], ["صافي المبيعات", "net", 14, true], ["الحصة %", "share", 10], ["الفواتير", "n", 10], ["آخر فاتورة", "last", 12]], f.salesByClient, ["net", "n"]);
     sheet("فواتير البيع", [["رقم", "no", 10], ["التاريخ", "date", 12], ["العميل", "party", 44], ["الفرع", "branch", 10], ["الصافي", "net", 14, true], ["الضريبة", "tax", 12, true], ["الإجمالي", "total", 14, true], ["المدفوع", "paid", 14, true], ["المتبقي", "unpaid", 14, true], ["المرتجع", "refund", 12, true], ["الحالة", "st", 14]],
       f.sales.map(s => ({ ...s, st: STATUS[s.status] })), ["net", "tax", "total", "paid", "unpaid", "refund"]);

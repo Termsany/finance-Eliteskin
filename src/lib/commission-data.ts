@@ -1,0 +1,114 @@
+import type { PoolClient } from "pg";
+import { query } from "@/lib/db";
+import { finSettings } from "@/lib/fin-settings";
+import { addMonths, monthEnd, r2 } from "@/lib/fmt";
+import { computeFinance, type Input, type ProfitLine } from "@/lib/finance";
+import { getSetting, setSetting } from "@/lib/settings";
+import { fiscalMonths } from "@/lib/goal";
+import { cleanSettings, commissions, effectiveRates, periodOf, repSales, tiersOf, type CommPay, type CommSettings } from "@/lib/commission";
+
+/** The owner's tiers and choices (app_settings), and each product's last effective rate that pricing reads (see `readSettings` in finance). */
+export const COMM_KEY = "commission", RATES_KEY = "commission_rates";
+
+export async function commSettings(): Promise<CommSettings> {
+  try { return cleanSettings(JSON.parse((await getSetting(COMM_KEY)) || "{}")); } catch { return cleanSettings({}); }
+}
+export async function saveCommSettings(v: unknown) { const s = cleanSettings(v); await setSetting(COMM_KEY, JSON.stringify(s)); return s; }
+
+/** Product key (`p<id>`) → its rep: the owner in «الميدان», else the rep set for the product in this app. */
+export async function productOwners(): Promise<Record<string, string>> {
+  const r = await query<{ product_id: number; rep: string }>(`SELECT DISTINCT ON (product_id) product_id::float8 product_id, rep FROM (
+      SELECT m.product_id, o.rep_name rep, 0 pri FROM field_product_owners o JOIN sample_product_map m ON m.crm_product_id = o.crm_product_id WHERE m.product_id IS NOT NULL
+      UNION ALL SELECT product_id, name, 1 FROM reps WHERE product_id IS NOT NULL AND active) x ORDER BY product_id, pri`).catch(() => ({ rows: [] as Array<{ product_id: number; rep: string }> }));
+  return Object.fromEntries(r.rows.map(o => [`p${o.product_id}`, o.rep]));
+}
+
+/* ─── targets copied from «الميدان» ─── */
+export type CrmTarget = { month: string; product_id: string; product_name: string; daftra_product_id: number | null; rep_name: string | null; target: number };
+/** Replaces the copied targets of the months «الميدان» was asked for (on the samples sync). */
+export async function saveTargets(c: PoolClient, from: string, to: string, rows: CrmTarget[]) {
+  await c.query("DELETE FROM field_targets WHERE month BETWEEN $1 AND $2", [from, to]);
+  for (let i = 0; i < rows.length; i += 500) {
+    const part = rows.slice(i, i + 500), vals: unknown[] = [];
+    const ph = part.map((r, j) => { vals.push(r.month, r.product_id, r.product_name || "", r.daftra_product_id, r.rep_name, r.target);
+      return `(${Array.from({ length: 6 }, (_, k) => `$${j * 6 + k + 1}`).join(",")})`; });
+    await c.query(`INSERT INTO field_targets(month, crm_product_id, product_name, daftra_product_id, rep_name, target) VALUES ${ph.join(",")}
+      ON CONFLICT (month, crm_product_id) DO UPDATE SET product_name=EXCLUDED.product_name, daftra_product_id=EXCLUDED.daftra_product_id, rep_name=EXCLUDED.rep_name, target=EXCLUDED.target, synced_at=now()`, vals);
+  }
+}
+/** The months to ask «الميدان» for: last fiscal year to the end of next. */
+export const targetSpan = (today: string) => ({ from: addMonths(today.slice(0, 7), -14), to: addMonths(today.slice(0, 7), 13) });
+
+async function repTargets(months: string[]) {
+  const r = await query<{ month: string; rep: string; target: number }>(
+    "SELECT month, rep_name rep, sum(target)::float8 target FROM field_targets WHERE rep_name IS NOT NULL AND month = ANY($1::text[]) GROUP BY 1, 2", [months]).catch(() => ({ rows: [] }));
+  const out: Record<string, Record<string, number>> = {};
+  for (const x of r.rows) (out[x.month] ??= {})[x.rep] = x.target;
+  return out;
+}
+
+/**
+ * Commissions over `months`: the targets from «الميدان», each rep's sales from Daftra by the products he owns, the owner's
+ * tiers. `pre` reuses lines and owners already loaded (the finance page), when they cover the months.
+ */
+export async function computeCommissions(inp: Input, months: string[], pre?: { lines?: ProfitLine[]; owners?: Record<string, string> }) {
+  const [settings, st] = await Promise.all([commSettings(), finSettings()]);
+  const fy = Number(st?.fiscal_year_start) || 1;
+  // whole periods: a quarter that starts before the range is counted whole
+  const all = [...new Set(months.flatMap(m => periodOf(m, settings.period, fy).months))].sort();
+  const from = `${all[0]}-01`, to = monthEnd(all[all.length - 1]) < inp.today ? monthEnd(all[all.length - 1]) : inp.today;
+  const owners = pre?.owners ?? await productOwners();
+  let sales: Record<string, Record<string, number>>;
+  if (settings.basis === "invoiced") {
+    const lines = pre?.lines && pre.lines.every(l => l.date >= from && l.date <= to) && pre.lines.length ? pre.lines : computeFinance(inp, from, to).profit_lines;
+    sales = repSales(lines.filter(l => l.date >= from && l.date <= to), owners, "invoiced");
+  } else {
+    // payments in the range, on invoices of up to 18 months before it
+    const lines = computeFinance(inp, `${addMonths(all[0], -18)}-01`, to).profit_lines;
+    const pays = await query<CommPay>("SELECT invoice_id::float8 invoice_id, pay_date::text date, amount::float8 FROM daftra_invoice_payments WHERE pay_date BETWEEN $1 AND $2", [from, to]).catch(() => ({ rows: [] as CommPay[] }));
+    const owed = Object.fromEntries(inp.sales.map(d => [d.id, Math.max(0, d.total - d.refund)]));
+    sales = repSales(lines, owners, "collected", pays.rows, owed);
+  }
+  const periods = commissions({ months, today: inp.today, fy, settings, targets: await repTargets(all), sales });
+  return { settings, fy, owners, periods };
+}
+
+/** Product key → its rep's commission over the periods of [from, to], % of sales (for «الربح الحقيقي»). */
+export async function commissionRates(inp: Input, from: string, to: string, pre?: { lines?: ProfitLine[]; owners?: Record<string, string> }) {
+  const months: string[] = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7) && months.length < 36; m = addMonths(m, 1)) months.push(m);
+  if (!months.length) return {};
+  const c = await computeCommissions(inp, months, pre);
+  return effectiveRates(c.periods, c.owners).products;
+}
+
+/** The commissions screen: a fiscal year's periods, the tiers, and the reps to set tiers for. Refreshes the rates pricing reads. */
+export async function loadCommissions(inp: Input, yearStart?: string | null) {
+  const st = await finSettings(), fy = Number(st?.fiscal_year_start) || 1;
+  const cur = fiscalMonths(inp.today, fy);
+  const months = yearStart && /^20\d\d-\d\d$/.test(yearStart) ? fiscalMonths(`${yearStart}-01`, fy) : cur;
+  const c = await computeCommissions(inp, months);
+  await refreshRates(inp, c.owners).catch(() => undefined);
+  const synced = await query<{ at: string | null; n: number }>("SELECT max(synced_at)::text at, count(*)::int n FROM field_targets").catch(() => ({ rows: [{ at: null, n: 0 }] }));
+  const reps = [...new Set([...Object.values(c.owners), ...c.periods.flatMap(p => p.rows.map(r => r.rep))])].sort((a, b) => a.localeCompare(b, "ar"));
+  return {
+    today: inp.today, months, fy, settings: c.settings, periods: c.periods,
+    total: { target: r2(c.periods.reduce((t, p) => t + p.target, 0)), sales: r2(c.periods.reduce((t, p) => t + p.sales, 0)), commission: r2(c.periods.reduce((t, p) => t + p.commission, 0)) },
+    reps: reps.map(r => ({ name: r, own: !!c.settings.reps[r], tiers: tiersOf(c.settings, r) })),
+    targets: { at: synced.rows[0]?.at ?? null, rows: synced.rows[0]?.n ?? 0 },
+    years: [cur[0], addMonths(cur[0], -12)],
+  };
+}
+export type CommData = Awaited<ReturnType<typeof loadCommissions>>;
+
+/**
+ * Each product's commission rate over the last three closed months, kept for pricing (the products page and the price
+ * table read it with the product's settings, so a price covers what the rep will really earn on it).
+ */
+export async function refreshRates(inp: Input, owners?: Record<string, string>) {
+  const last = addMonths(inp.today.slice(0, 7), -1), months = [addMonths(last, -2), addMonths(last, -1), last];
+  const c = await computeCommissions(inp, months, { owners });
+  const rates = effectiveRates(c.periods.filter(p => p.state === "closed"), c.owners).products;
+  const v = JSON.stringify(rates);
+  if (v !== await getSetting(RATES_KEY)) await setSetting(RATES_KEY, v);
+  return rates;
+}

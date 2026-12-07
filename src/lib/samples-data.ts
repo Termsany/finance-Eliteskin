@@ -7,6 +7,7 @@ import { addDays, nextMonth } from "@/lib/fmt";
 import { alerts, lastMonths, margins, productMonths, promoRoi, ratioBreakdown, ratios, reconcile, repStock, sampleRoi,
   type Held, type Promo, type Sample, type SaleLine, type SProduct, type SRep } from "@/lib/sample-insights";
 import { PROMO_LABELS, type PromoType } from "@/lib/samples";
+import { saveTargets, targetSpan, type CrmTarget } from "@/lib/commission-data";
 
 const MONTH = /^20\d\d-(0[1-9]|1[0-2])$/;
 export const OUTSIDE_PURPOSES: Record<string, string> = { conference: "مؤتمر أو معرض", gift: "هدية", doctor_request: "طلب طبيب", marketing: "مواد تسويقية", other: "أخرى" };
@@ -40,6 +41,9 @@ export async function syncFieldSamples(force = false): Promise<{ ok: boolean; at
   catch (e) { return { ok: false, at: last, error: e instanceof Error ? e.message : "تعذر الاتصال بـ«الميدان»" }; }
   // the reps' custody (handovers, balances, product owners); kept as last copied if «الميدان» can't answer
   const custody = await crmGet<CrmCustody>(`/api/shared/custody?from=${from}`).catch(() => null);
+  // the sales targets the commissions are paid by; kept as last copied if «الميدان» can't answer (or is older than the route)
+  const span = targetSpan(today);
+  const targets = await crmGet<{ targets: CrmTarget[] }>(`/api/shared/targets?from=${span.from}&to=${span.to}`).catch(() => null);
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
@@ -65,6 +69,7 @@ export async function syncFieldSamples(force = false): Promise<{ ok: boolean; at
         [p.id, p.name, items, auto]);
     }
     if (custody) await saveCustody(c, custody, from);
+    if (targets && Array.isArray(targets.targets)) await saveTargets(c, span.from, span.to, targets.targets);
     await c.query("COMMIT");
   } catch (e) { await c.query("ROLLBACK"); return { ok: false, at: last, error: e instanceof Error ? e.message : "تعذر حفظ العينات" }; }
   finally { c.release(); }

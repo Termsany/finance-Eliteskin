@@ -487,10 +487,14 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
 
 export const PRODUCTS_START = "2026-11-01";
-function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null }) | undefined): Settings {
+function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; crates?: string | null }) | undefined): Settings {
   if (!r) return { target_gross_margin: 45, target_net_margin: 15, products_start: PRODUCTS_START, prefs: {}, fx_rates: parseFx(null) };
   let prefs: Record<string, ProductPrefs> = {};
   try { const v = r.supply ? JSON.parse(r.supply)?.prefs : null; if (v && typeof v === "object") prefs = v; } catch { /* none saved */ }
+  // the rep commission is not typed per product: it is what the product's rep earned by his tiers (src/lib/commission-data.ts)
+  let rates: Record<string, number> = {};
+  try { const v = r.crates ? JSON.parse(r.crates) : null; if (v && typeof v === "object") rates = v; } catch { /* none yet */ }
+  prefs = Object.fromEntries([...new Set([...Object.keys(prefs), ...Object.keys(rates)])].map(k => [k, { ...prefs[k], comm: Number(rates[k]) || 0 }]));
   const pstart = r.pstart === undefined || r.pstart === null ? PRODUCTS_START : /^\d{4}-\d{2}-\d{2}$/.test(r.pstart) ? r.pstart : null;
   let usual: number | null = null;
   try { const v = r.forecast ? JSON.parse(r.forecast)?.opex : null; usual = typeof v === "number" && v >= 0 ? v : null; } catch { /* no saved forecast */ }
@@ -593,7 +597,7 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT id, code, name FROM daftra_accounts"),
     query("SELECT account_id, treatment FROM fin_account_overrides"),
     query("SELECT id, name, cat, amount::float8, type, start, \"end\", stop, date::text, note FROM app_expenses ORDER BY amount DESC"),
-    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fx_rates') fx, (SELECT value FROM app_settings WHERE key='prepaid_spread') spread FROM fin_settings WHERE id=1"),
+    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fx_rates') fx, (SELECT value FROM app_settings WHERE key='commission_rates') crates, (SELECT value FROM app_settings WHERE key='prepaid_spread') spread FROM fin_settings WHERE id=1"),
     query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
     loadCredits(),
     query("SELECT pay_date::text date, amount::float8, supplier_id client_id FROM daftra_supplier_standalone_returns").catch(() => ({ rows: [] })),
@@ -601,7 +605,7 @@ export async function loadInput(today: string): Promise<Input> {
       FROM daftra_parties p WHERE p.kind='client' AND p.opening <> 0`).catch(() => ({ rows: [] })),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
-  const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; spread?: string | null }) | undefined);
+  const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; crates?: string | null; spread?: string | null }) | undefined);
   const spread = parseSpread((settings.rows[0] as { spread?: string | null } | undefined)?.spread);
   return { sales: toRiyals(sales, S.fx_rates), purchases: toRiyals(purchases, S.fx_rates), credits,
     products: (products.rows as Product[]).map(p => ({ ...p, id: Number(p.id) })),
