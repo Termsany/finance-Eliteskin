@@ -8,7 +8,7 @@ import type { ProfitLine } from "@/lib/finance";
  *   real profit = net sales − cost of goods (moving average at the sale date, landed costs included)
  *               − samples (handed to reps / given outside visits, at cost)
  *               − clinic-deal incentives (the device / cash / goods and the paid reward, spread over the deal's months)
- *               − rep commission (the % saved per product on the products page)
+ *               − rep commission (what the rep earns by his target tiers, as a % of his sales: src/lib/commission.ts)
  *               − promo spending (PMS, lunches … recorded per rep)
  *               − cost of money (yearly % × each invoice's amount × the days from the invoice to its collection, or today)
  *
@@ -33,7 +33,7 @@ export type ProfitInput = {
   owners: Record<string, string>;
   /** product key → product name, for products with samples but no sales in the period */
   names: Record<string, string>;
-  /** product key → rep commission % */
+  /** product key → its rep's commission over the period, % of sales */
   comm: Record<string, number>;
   /** yearly cost of money, % */
   money_pct: number;

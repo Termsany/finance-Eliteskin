@@ -40,7 +40,11 @@ export function Products({ d, x, reload, go, subdomain }: { d: AccData; x: X; re
   const refresh = () => { reload(); void loadSup(); };
 
   const share = (d.pricing_basis?.expense_share ?? 0) / 100;
-  const prefs = useMemo<Record<string, ProductPrefs>>(() => sup?.cfg.prefs || d.settings.prefs || {}, [sup, d.settings.prefs]);
+  // the saved shipping, discount and pack, with the commission the product's rep earns by his tiers (src/lib/commission-data.ts)
+  const prefs = useMemo<Record<string, ProductPrefs>>(() => {
+    const own = sup?.cfg.prefs || d.settings.prefs || {}, live = d.settings.prefs || {};
+    return Object.fromEntries([...new Set([...Object.keys(own), ...Object.keys(live)])].map(k => [k, { ...own[k], comm: live[k]?.comm || 0 }]));
+  }, [sup, d.settings.prefs]);
   const byKey = useMemo(() => new Map((sup?.order.lines || []).map(l => [l.key, l])), [sup]);
   const rows = useMemo(() => d.pricing.map(p => {
     const L = p.avg_cost === null ? null : ladder(p.avg_cost, share, { gross: gm, net: nm }, prefs[p.key]);
@@ -217,10 +221,10 @@ function PriceOne({ d, rows, share, gm, nm, setGm, setNm, pick, setPick, prefs, 
   const t = { gross: gm, net: nm }, { capped } = neededMargin(share, t);
   const L = cost > 0 ? ladder(cost, share, t, { extra, comm, disc }) : null;
   const saved = p ? prefs[p.key] || {} : {};
-  const changedPrefs = !!p && (extra !== (saved.extra || 0) || comm !== (saved.comm || 0) || disc !== (saved.disc ?? 10) || pack !== (saved.pack || 1));
+  const changedPrefs = !!p && (extra !== (saved.extra || 0) || disc !== (saved.disc ?? 10) || pack !== (saved.pack || 1));
   const changedT = gm !== d.settings.target_gross_margin || nm !== d.settings.target_net_margin;
   async function saveT() { const r = await sendJson("/api/admin/finance/settings", { target_gross_margin: gm, target_net_margin: nm }); if (!r.ok) toast("تعذر الحفظ", "error"); else { toast("حُفظ الهامشان المستهدفان", "success"); onSaved(); } }
-  async function saveP() { const e = await put({ prefs: { [p!.key]: { extra, comm, disc, pack } } }); if (e) toast(e, "error"); else { toast("حُفظت إعدادات الصنف", "success"); onSaved(); } }
+  async function saveP() { const e = await put({ prefs: { [p!.key]: { extra, disc, pack } } }); if (e) toast(e, "error"); else { toast("حُفظت إعدادات الصنف", "success"); onSaved(); } }
   const steps = L ? [
     { k: "التكلفة الواصلة", v: L.landed, c: "bg-slate-100 text-slate-700", h: "سعر الشراء + الشحن والجمارك." },
     { k: "التعادل", v: L.breakeven, c: "bg-red-50 text-red-700", h: "أقل سعر يغطي التكلفة والعمولة ونصيب الصنف من المصروفات. ما دونه خسارة." },
@@ -241,7 +245,7 @@ function PriceOne({ d, rows, share, gm, nm, setGm, setNm, pick, setPick, prefs, 
       <label className="col-span-2 block"><span className="text-[11.5px] font-bold">الصنف</span><select value={pick} onChange={e => { setPick(e.target.value); if (!e.target.value) { setCost(0); setExtra(0); setComm(0); setDisc(10); setPack(1); setTry(0); setQty(0); } }} className="mt-1 w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm"><option value="">صنف جديد (أدخل التكلفة)</option>{opts.map(o => <option key={o.key} value={o.key}>{o.name}</option>)}</select></label>
       <F l="تكلفة الشراء للوحدة" v={cost} set={setCost} s="ر.س" h="قبل الضريبة. عند اختيار صنف تُعبّأ بمتوسط سعر الشراء من دفترة." />
       <F l="شحن وجمارك" v={extra} set={setExtra} s="%" />
-      <F l="عمولة المندوب" v={comm} set={setComm} s="%" />
+      <F l="عمولة المندوب" v={comm} set={setComm} s="%" h="ما يكسبه مندوب الصنف بشرائح العمولة في آخر 3 أشهر، كنسبة من مبيعاته. للتجربة هنا فقط؛ تُضبط الشرائح من تبويب «العمولات»." />
       <F l="أقصى خصم للعميل" v={disc} set={setDisc} s="%" />
     </div>
     {p && p.last_cost !== null && p.cost_rise !== null && p.cost_rise > 3 && <div className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-800">آخر سعر شراء {sar(p.last_cost, 2)} أعلى من المتوسط بـ {num(p.cost_rise, 1)}%. إذا استمر، سعّر على آخر سعر: <button type="button" onClick={() => setCost(p.last_cost!)} className="font-bold underline">استخدم آخر سعر</button></div>}
@@ -265,7 +269,7 @@ function PriceOne({ d, rows, share, gm, nm, setGm, setNm, pick, setPick, prefs, 
       {p && <div className="mt-3 flex flex-wrap items-end gap-3">
         <div className="w-36"><F l="حجم العبوة للطلب" v={pack} set={n => setPack(Math.max(1, Math.round(n)))} s="وحدة" h="تُقرَّب كمية طلب الشهر لأعلى مضاعف لهذا الرقم." /></div>
         {changedPrefs && <button type="button" onClick={() => void saveP()} className="rounded-xl bg-[var(--navy)] px-3 py-2 text-xs font-bold text-white">احفظ إعدادات {p.name}</button>}
-        <span className="text-[11px] text-[var(--muted)]">الشحن والعمولة والخصم والعبوة تُحفظ للصنف فتنعكس على أسعاره في الجدول وعلى طلب الشهر.</span>
+        <span className="text-[11px] text-[var(--muted)]">الشحن والخصم والعبوة تُحفظ للصنف (والعمولة من شرائح المندوب) فتنعكس على أسعاره في الجدول وعلى طلب الشهر.</span>
       </div>}
     </>}
   </Card>;

@@ -38,6 +38,8 @@ export type ActionsIn = {
   season?: { label: string; start: string; days_away: number; sales: number; cogs: number; stock: number } | null;
   /** customers and products that lost money in real profit over the last 90 days */
   losing?: { clients: number; products: number; loss: number; names: string[] } | null;
+  /** commissions by tier: reps close to the next tier in the period's last days, and what the last closed period earned */
+  commission?: { period: string; days_left: number; near: Array<{ rep: string; need: number; rate: number }>; due: { key: string; label: string; amount: number; reps: number } | null } | null;
 };
 
 /** Everything that needs the owner today: one list, the most serious first and, within a level, the biggest amount first. */
@@ -109,6 +111,14 @@ export function buildActions(x: ActionsIn): Action[] {
   if (l && l.clients + l.products > 0)
     out.push({ id: `losing:${x.today.slice(0, 7)}`, level: "warn", title: `${l.clients ? `${l.clients} عملاء` : ""}${l.clients && l.products ? " و" : ""}${l.products ? `${l.products} أصناف` : ""} بخسارة حقيقية في آخر 90 يوماً`,
       text: `بعد العينات والحوافز والعمولة وتكلفة الأموال: ${l.names.slice(0, 3).join("، ")}.`, amount: r2(l.loss), tab: "pnl", cta: "افتح الربح الحقيقي" });
+
+  const c = x.commission;
+  if (c?.near.length)
+    out.push({ id: `comm:near:${c.period}`, level: "info", title: c.near.length === 1 ? `${c.near[0].rep} قريب من شريحة ${c.near[0].rate}%` : `${c.near.length} مناديب قريبون من الشريحة التالية`,
+      text: `باقٍ ${c.days_left} أيام على نهاية الفترة. ينقص: ${c.near.slice(0, 3).map(n => `${n.rep} ${k(n.need)} ر.س`).join("، ")}.`, amount: null, tab: "commissions", cta: "افتح العمولات" });
+  if (c?.due && c.due.amount > 0)
+    out.push({ id: `comm:due:${c.due.key}`, level: "info", title: `عمولات ${c.due.label}: ${k(c.due.amount)} ر.س`,
+      text: `مستحقة لـ${c.due.reps} ${c.due.reps === 1 ? "مندوب" : "مناديب"} بحسب شرائح الإنجاز.`, amount: r2(c.due.amount), tab: "commissions", cta: "افتح العمولات" });
 
   const rank = { danger: 0, warn: 1, info: 2 } as const;
   // a failed sync comes first: every other figure depends on it
