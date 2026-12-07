@@ -113,7 +113,7 @@ export type MoneyItem = { key: "cash" | "ar" | "stock" | "ap" | "vat"; label: st
 export function moneyNow(x: MoneyIn) {
   const apNet = Math.max(0, x.ap - x.offsets);
   const items: MoneyItem[] = [
-    { key: "cash", label: "البنك والخزينة", amount: r2(x.cash ?? 0), sign: 1, note: x.cash === null ? "لم يُسجَّل رصيد بعد" : "متاح الآن" },
+    { key: "cash", label: "رصيد البنك", amount: r2(x.cash ?? 0), sign: 1, note: x.cash === null ? "لم يُسجَّل رصيد بعد" : "متاح الآن" },
     { key: "ar", label: "لدى العملاء", amount: r2(x.ar), sign: 1, note: x.ar_overdue > 0 ? `منها ${k(x.ar_overdue)} ر.س متأخرة` : "لم يحن موعدها بعد" },
     { key: "stock", label: "في المخزون (بالتكلفة)", amount: r2(x.stock), sign: 1, note: "يتحول إلى نقد عند البيع" },
     { key: "ap", label: "للموردين بعد المقاصة", amount: r2(apNet), sign: -1, note: x.offsets > 0 ? `بعد خصم مقاصة ${k(Math.min(x.offsets, x.ap))} ر.س` : "من دفترة" },

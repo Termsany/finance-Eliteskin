@@ -79,7 +79,7 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
   ];
   const rows = (k: string, v: number | null, color?: string) => ({ k, v, color });
   const detail: Record<Card, { title: string; tab: Tab; link: string; rows: Array<{ k: string; v: number | null; color?: string }> }> = {
-    cash: { title: "تفاصيل الرصيد", tab: "cash", link: "توقع النقد", rows: [rows("البنك", m.cash.bank), rows("الخزينة", m.cash.treasury), rows("الحد الآمن", m.cash.floor),
+    cash: { title: "تفاصيل الرصيد", tab: "cash", link: "توقع النقد", rows: [rows("البنك", m.cash.bank), rows("الحد الآمن", m.cash.floor),
       ...ahead.slice(1, 2).map(a => rows(`المتوقع نهاية ${a.label}`, a.balance, a.balance < m.cash.floor ? "text-red-700" : undefined))] },
     ar: { title: "تفاصيل ما لك لدى العملاء", tab: "clients", link: "العملاء والتحصيل", rows: [rows("لم يحن موعده", m.ar.buckets.current ?? 0), rows("1–30 يوماً", m.ar.buckets["1-30"] ?? 0),
       rows("31–90 يوماً", (m.ar.buckets["31-60"] ?? 0) + (m.ar.buckets["61-90"] ?? 0), "text-orange-800"), rows("أكثر من 90 يوماً", m.ar.buckets["90+"] ?? 0, "text-red-700")] },
