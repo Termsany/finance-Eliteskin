@@ -14,14 +14,8 @@ export async function GET() {
 /** Any of: the yearly cost of money, exchange rates ({ USD: 3.75, … }), target margins (both together), books start (a date, or null for "count everything"). */
 export async function PUT(req: Request) {
   const u = await getCurrentUser(); if (!u) return forbidden();
-  const b = await req.json().catch(() => null) as { target_gross_margin?: unknown; target_net_margin?: unknown; books_start?: unknown; monthly_sales_target?: unknown; monthly_profit_target?: unknown; sample_pct?: unknown; promo_pct?: unknown; fx_rates?: unknown; money_cost_pct?: unknown } | null;
+  const b = await req.json().catch(() => null) as { target_gross_margin?: unknown; target_net_margin?: unknown; books_start?: unknown; sample_pct?: unknown; promo_pct?: unknown; fx_rates?: unknown; money_cost_pct?: unknown } | null;
   if (!b) return NextResponse.json({ error: "طلب غير صحيح" }, { status: 400 });
-  if (b.monthly_sales_target !== undefined || b.monthly_profit_target !== undefined) {
-    const parse = (v: unknown) => { if (v === null || v === "") return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : NaN; };
-    const st = parse(b.monthly_sales_target), pt = parse(b.monthly_profit_target);
-    if (Number.isNaN(st) || Number.isNaN(pt)) return NextResponse.json({ error: "أدخل أرقامًا صحيحة للأهداف" }, { status: 400 });
-    await query("UPDATE fin_settings SET monthly_sales_target=$1, monthly_profit_target=$2, updated_at=now() WHERE id=1", [st, pt]);
-  }
   if (b.target_gross_margin !== undefined || b.target_net_margin !== undefined) {
     const g = Number(b.target_gross_margin), n = Number(b.target_net_margin);
     if (!(g >= 5 && g <= 90) || !(n >= 0 && n <= 60) || n >= g) return NextResponse.json({ error: "قيم غير منطقية (يجب أن يكون صافي الربح أقل من مجمل الربح)" }, { status: 400 });

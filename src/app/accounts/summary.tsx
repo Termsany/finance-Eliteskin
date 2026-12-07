@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Open, Tab } from "./AccountsHub";
 import { sar, num, ExcelBtn } from "./kit";
 import { useToast } from "@/components/Toast";
+import { GoalCard } from "./goal";
 import { MONTHS_AR as MONTHS } from "@/lib/fmt";
 import type { TodayData } from "@/lib/today-data";
 import type { Action } from "@/lib/today";
@@ -132,12 +133,14 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
           <h3 className="mb-3.5 text-[16px] font-bold text-[var(--navy)]">هل الشهر على المسار؟</h3>
           {t.health && <button type="button" onClick={() => go("pnl")} className={`mb-4 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-right text-[13px] font-semibold ${t.health.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-900"}`}>
             <span className={`h-2 w-2 shrink-0 rounded-full ${t.health.ok ? "bg-emerald-600" : "bg-red-600"}`} /><span className="min-w-0 flex-1">{t.health.text}</span><span className="shrink-0 text-[12px] underline">الربح والخسارة ‹</span></button>}
-          <Pace label="المبيعات قبل الضريبة" t={b.sales} field="sales" targets={t.month.targets} saved={load} />
+          <Pace label="المبيعات قبل الضريبة" t={b.sales} />
           <Collect c={t.collect} go={go} frac={b.day / b.days} />
-          <Pace label="صافي الربح" t={b.profit} field="profit" targets={t.month.targets} saved={load} />
+          <Pace label="صافي الربح" t={b.profit} />
           <Breakeven be={b.breakeven} />
           <div className="text-[12px] text-[var(--muted)]">الخط الذهبي = ما يُفترض بلوغه حتى اليوم بوتيرة متساوية.</div>
         </section>
+
+        <GoalCard stamp={stamp} />
 
         {/* 3 — the trend */}
         <Months data={t.chart} today={t.today} onOpen={mm => { pickMonth(mm); go("pnl"); }} />
@@ -154,7 +157,7 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
             <div className="text-[14px] font-semibold text-[var(--ink)]">{a.title}</div>
             <div className="mt-0.5 text-[12.5px] text-[var(--muted)]">{a.text}</div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <button type="button" onClick={() => a.href ? router.push(a.href) : a.party && a.kind ? open(a.kind, a.party) : go(a.tab as Tab)} className="rounded-lg bg-[var(--sky-soft)] px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--navy)] hover:bg-[var(--sky-border)]">{a.cta}</button>
+              <button type="button" onClick={() => a.href === "#goal" ? toGoal() : a.href ? router.push(a.href) : a.party && a.kind ? open(a.kind, a.party) : go(a.tab as Tab)} className="rounded-lg bg-[var(--sky-soft)] px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--navy)] hover:bg-[var(--sky-border)]">{a.cta}</button>
               <button type="button" onClick={() => void act(a.id, "snooze")} title="أخفه حتى الغد" className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-2.5 py-1.5 text-[12.5px] text-[var(--muted)] hover:text-[var(--navy)]">غداً</button>
               <button type="button" onClick={() => void act(a.id, "done")} title="أخفه أسبوعاً" className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-2.5 py-1.5 text-[12.5px] text-[var(--muted)] hover:text-emerald-700">تم</button>
             </div>
@@ -195,32 +198,17 @@ const track = (pct: number, ok: boolean, mark: number | null) => <div className=
 const badge = (ok: boolean, yes = "على المسار", no = "دون المطلوب") => <span className={`font-semibold ${ok ? "text-emerald-700" : "text-orange-800"}`}>{ok ? yes : no}</span>;
 const row = "mb-4 block w-full text-right";
 
-/** A month target against where it should be by today; a missing target is set right here. */
-function Pace({ label, t, field, targets, saved }: { label: string; t: Target; field: "sales" | "profit"; targets: { sales: number | null; profit: number | null }; saved: () => Promise<void> }) {
-  const toast = useToast();
-  const [edit, setEdit] = useState<string | null>(null);
-  async function save() {
-    const v = edit === "" ? null : Number(edit);
-    if (v !== null && !(v >= 0)) { toast("أدخل رقماً صحيحاً", "error"); return; }
-    const body = { monthly_sales_target: field === "sales" ? v : targets.sales, monthly_profit_target: field === "profit" ? v : targets.profit };
-    const r = await sendJson("/api/admin/finance/settings", body);
-    const j = await r.json().catch(() => null);
-    if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
-    setEdit(null); toast("حُفظ الهدف", "success"); await saved();
-  }
-  if (edit !== null) return <div className={row}>
-    <div className="mb-1.5 text-[13.5px] font-semibold">هدف {label} الشهري</div>
-    <div className="flex gap-1.5"><input autoFocus type="number" min={0} value={edit} onChange={e => setEdit(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void save(); if (e.key === "Escape") setEdit(null); }} className="w-full min-w-0 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-sm tabular-nums" placeholder="بالريال قبل الضريبة" />
-      <button type="button" onClick={() => void save()} className="rounded-lg bg-[var(--navy)] px-3 text-xs font-semibold text-white">حفظ</button>
-      <button type="button" onClick={() => setEdit(null)} className="rounded-lg px-2 text-xs">إلغاء</button></div>
-  </div>;
+const toGoal = () => document.getElementById("goal")?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+/** A month target (from the year's profit goal) against where it should be by today. */
+function Pace({ label, t }: { label: string; t: Target }) {
   if (t.target === null) return <div className={`${row} flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[var(--border-strong)] px-3 py-2.5`}>
     <span className="text-[13.5px]"><b className="font-semibold">{label}</b> · <b className="tabular-nums">{sar(t.actual)}</b> حتى اليوم</span>
-    <button type="button" onClick={() => setEdit("")} className="text-[12.5px] font-semibold text-[var(--navy)] hover:underline">حدّد هدفاً شهرياً +</button></div>;
+    <button type="button" onClick={toGoal} className="text-[12.5px] font-semibold text-[var(--navy)] hover:underline">حدّد هدف السنة ↓</button></div>;
   const ok = !!t.on_track;
   return <div className={row}>
     <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-[13.5px]"><span className="font-semibold">{label}</span>
-      <span className="text-[var(--muted)]"><b className="tabular-nums text-[var(--ink)]">{num(t.actual)}</b> من <button type="button" onClick={() => setEdit(String(t.target))} title="عدّل الهدف" className="tabular-nums underline decoration-dotted hover:text-[var(--navy)]">{num(t.target)}</button>{t.projected !== null && <> · المتوقع <span className="tabular-nums">{num(t.projected)}</span></>} · {badge(ok)}</span></div>
+      <span className="text-[var(--muted)]"><b className="tabular-nums text-[var(--ink)]">{num(t.actual)}</b> من <button type="button" onClick={toGoal} title="هدف هذا الشهر من «هدف السنة»" className="tabular-nums underline decoration-dotted hover:text-[var(--navy)]">{num(t.target)}</button>{t.projected !== null && <> · المتوقع <span className="tabular-nums">{num(t.projected)}</span></>} · {badge(ok)}</span></div>
     {track(t.pct || 0, ok, t.target ? (t.expected_by_now || 0) / t.target * 100 : null)}
   </div>;
 }

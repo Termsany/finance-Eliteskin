@@ -55,9 +55,8 @@ function Daftra() {
 function Books() {
   const toast = useToast();
   const [v, setV] = useState<string | null>(null); const [gm, setGm] = useState(45); const [nm, setNm] = useState(15);
-  const [st, setSt] = useState(""); const [pt, setPt] = useState("");
   const [sp, setSp] = useState("3"); const [pp, setPp] = useState("5"); const [mc, setMc] = useState("10");
-  useEffect(() => { fetch("/api/admin/finance/settings", { cache: "no-store" }).then(r => r.json()).then(j => { setV(j.books_start || ""); if (j.target_gross_margin) setGm(j.target_gross_margin); if (j.target_net_margin !== undefined) setNm(j.target_net_margin); setSt(j.monthly_sales_target != null ? String(j.monthly_sales_target) : ""); setPt(j.monthly_profit_target != null ? String(j.monthly_profit_target) : ""); if (j.sample_pct != null) setSp(String(j.sample_pct)); if (j.promo_pct != null) setPp(String(j.promo_pct)); if (j.money_cost_pct != null) setMc(String(j.money_cost_pct)); }).catch(() => {}); }, []);
+  useEffect(() => { fetch("/api/admin/finance/settings", { cache: "no-store" }).then(r => r.json()).then(j => { setV(j.books_start || ""); if (j.target_gross_margin) setGm(j.target_gross_margin); if (j.target_net_margin !== undefined) setNm(j.target_net_margin); if (j.sample_pct != null) setSp(String(j.sample_pct)); if (j.promo_pct != null) setPp(String(j.promo_pct)); if (j.money_cost_pct != null) setMc(String(j.money_cost_pct)); }).catch(() => {}); }, []);
   async function put(body: object, ok: string) {
     const r = await sendJson("/api/admin/finance/settings", body);
     const j = await r.json().catch(() => null); if (r.ok) toast(ok, "success"); else toast(j?.error || "تعذر الحفظ", "error");
@@ -75,15 +74,6 @@ function Books() {
       <label><span className={lbl}>صافي الربح المستهدف %</span><input type="number" min={0} max={60} value={nm} onChange={e => setNm(Number(e.target.value))} className={inp} /></label>
     </div>
     <button type="button" onClick={() => void put({ target_gross_margin: gm, target_net_margin: nm }, "تم حفظ الأهداف.")} className={`mt-3 ${btn}`}>حفظ الأهداف</button>
-    <div className="mt-5 border-t border-[var(--border)] pt-4">
-      <div className="text-sm font-bold">هدف الشهر</div>
-      <p className="mt-1 text-xs leading-5 text-[var(--muted)]">المبيعات وصافي الربح المستهدفان في الشهر. يُظهر الملخص مدى التقدم نحو الهدف بحسب اليوم من الشهر. اتركه فارغاً إن لم ترغب في تحديد هدف.</p>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <label><span className={lbl}>مبيعات الشهر المستهدفة (ر.س)</span><input value={st} onChange={e => setSt(e.target.value)} inputMode="decimal" dir="ltr" placeholder="مثلاً 500000" className={inp} /></label>
-        <label><span className={lbl}>صافي ربح الشهر المستهدف (ر.س)</span><input value={pt} onChange={e => setPt(e.target.value)} inputMode="decimal" dir="ltr" placeholder="مثلاً 75000" className={inp} /></label>
-      </div>
-      <button type="button" onClick={() => void put({ monthly_sales_target: st === "" ? null : Number(st.replace(/,/g, "")), monthly_profit_target: pt === "" ? null : Number(pt.replace(/,/g, "")) }, "تم حفظ هدف الشهر")} className={`mt-3 ${btn}`}>حفظ هدف الشهر</button>
-    </div>
     <div className="mt-5 border-t border-[var(--border)] pt-4">
       <div className="text-sm font-bold">العينات والدعاية</div>
       <p className="mt-1 text-xs leading-5 text-[var(--muted)]">النسبتان العامتان لجميع الأصناف، وتُحسب بهما ميزانية كل صنف تلقائياً بداية كل شهر: العينات = النسبة × الوحدات المبيعة في الشهر السابق، والدعاية = النسبة × صافي مبيعات الشهر السابق. ويمكن تحديد نسبة مختلفة لأي صنف، أو تعديل ميزانيته يدوياً، من «العينات والدعاية» ← «الميزانيات الشهرية».</p>

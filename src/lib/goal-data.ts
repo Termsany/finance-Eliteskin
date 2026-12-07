@@ -1,0 +1,74 @@
+import { computeFinance, type Input } from "@/lib/finance";
+import { finSettings } from "@/lib/fin-settings";
+import { getSetting, setSetting } from "@/lib/settings";
+import { addMonth, fiscalMonths, goalProgress, learnLift, nextSeasons, proposeGoal, splitGoal, SEASONS, type GoalPlan, type Lift, type Season } from "@/lib/goal";
+
+/** Saved goals by their first month (`YYYY-MM`), and the owner's estimate of each season's lift where the history can't tell. */
+const GOALS = "profit_goal", LIFT = "goal_lift";
+export const GROWTH = 0.1;
+type Saved = Record<string, GoalPlan & { saved_at: string }>;
+
+const read = async <T,>(key: string, fallback: T): Promise<T> => { try { const v = await getSetting(key); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
+const monthEnd = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+
+/** This month's sales and profit targets from the saved goal that covers it (null: no goal for this month). */
+export async function monthTargets(today: string): Promise<{ sales: number | null; profit: number | null }> {
+  const cur = today.slice(0, 7), saved = await read<Saved>(GOALS, {});
+  for (const g of Object.values(saved)) { const m = g.split?.find(x => x.m === cur); if (m) return { sales: m.sales, profit: m.profit }; }
+  return { sales: null, profit: null };
+}
+
+/** Every month's sales target from the saved goals: the cash forecast can start from it. */
+export async function goalSales(): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  for (const g of Object.values(await read<Saved>(GOALS, {}))) for (const m of g.split || []) out[m.m] = m.sales;
+  return out;
+}
+
+/** The goal screen: the proposal, the seasons learned from the company's months, the saved plan and where the year stands. */
+export async function loadGoal(inp: Input, today: string, startMonth?: string | null) {
+  const st = await finSettings(), fy = Number(st?.fiscal_year_start) || 1;
+  const cur = fiscalMonths(today, fy);
+  // in the last month of the year, the next year is the one to plan
+  const months = startMonth && /^20\d\d-\d\d$/.test(startMonth) ? fiscalMonths(`${startMonth}-01`, fy) : today.slice(0, 7) === cur[11] ? fiscalMonths(`${addMonth(cur[11], 1)}-01`, fy) : cur;
+  const lastClosed = addMonth(today.slice(0, 7), -1);
+  const histFrom = inp.settings.books_start && inp.settings.books_start > `${addMonth(lastClosed, -35)}-01` ? inp.settings.books_start : `${addMonth(lastClosed, -35)}-01`;
+  const hist = computeFinance(inp, histFrom, monthEnd(lastClosed));
+  const closed = (hist.monthly as Array<{ m: string; sales: number; net: number }>).map(m => ({ m: String(m.m), sales: Number(m.sales), net: Number(m.net) })).filter(m => m.sales !== 0 || m.net !== 0);
+  const learned = learnLift(closed), own = await read<Partial<Lift>>(LIFT, {});
+  const lift = Object.fromEntries((Object.keys(SEASONS) as Season[]).map(s => [s, learned[s] ?? own[s] ?? 0])) as Lift;
+  const gm = (hist.plan.gm || inp.settings.target_gross_margin) / 100, opex = hist.plan.monthly_fixed;
+  const proposal = proposeGoal(closed, GROWTH);
+  const saved = (await read<Saved>(GOALS, {}))[months[0]] ?? null;
+  const plan = saved ?? splitGoal(proposal.total, months, gm, opex, lift);
+  const progressFrom = `${months[0]}-01`;
+  const actual = progressFrom <= today ? (computeFinance(inp, progressFrom, today).monthly as Array<{ m: string; sales: number; net: number }>).map(m => ({ m: String(m.m), sales: Number(m.sales), net: Number(m.net) })) : [];
+  // the coming seasons, with the sales the plan expects in their months
+  const seasons = nextSeasons(today, 150).map(s => {
+    const ms = plan.split.filter(p => p.m >= s.start.slice(0, 7) && p.m <= s.end.slice(0, 7));
+    return { ...s, days_away: Math.round((Date.parse(s.start) - Date.parse(today)) / 864e5), sales: Math.round(ms.reduce((t, p) => t + p.sales, 0)), cogs: Math.round(ms.reduce((t, p) => t + p.sales, 0) * (1 - plan.gm)) };
+  });
+  return {
+    today, months, fy, saved: !!saved, plan, proposal: { ...proposal, growth: GROWTH * 100 },
+    gm: Math.round(gm * 1000) / 10, opex: Math.round(opex), history: closed.length,
+    lift: (Object.keys(SEASONS) as Season[]).map(s => ({ season: s, label: SEASONS[s], value: lift[s], learned: learned[s] !== null })),
+    progress: goalProgress(plan, actual, today), seasons,
+    years: [cur[0], addMonth(cur[11], 1)],
+  };
+}
+export type GoalData = Awaited<ReturnType<typeof loadGoal>>;
+
+/** Save (or with total null, remove) the goal for the year starting `from`, split by the seasons as they stand now. */
+export async function saveGoal(inp: Input, today: string, from: string, total: number | null, own: Partial<Lift>) {
+  const clean: Partial<Lift> = {};
+  for (const s of Object.keys(SEASONS) as Season[]) { const v = Number(own[s]); if (own[s] !== undefined && Number.isFinite(v)) clean[s] = Math.max(-0.5, Math.min(2, v)); }
+  await setSetting(LIFT, JSON.stringify({ ...(await read<Partial<Lift>>(LIFT, {})), ...clean }));
+  const saved = await read<Saved>(GOALS, {});
+  if (total === null) delete saved[from];
+  else {
+    const d = await loadGoal(inp, today, from);
+    const lift = Object.fromEntries(d.lift.map(l => [l.season, l.learned ? l.value : clean[l.season] ?? l.value])) as Lift;
+    saved[from] = { ...splitGoal(total, d.months, d.gm / 100, d.opex, lift), saved_at: today };
+  }
+  await setSetting(GOALS, JSON.stringify(saved));
+}

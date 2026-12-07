@@ -1,6 +1,7 @@
 import { query } from "@/lib/db";
 import { finSettings } from "@/lib/fin-settings";
 import { getSetting } from "@/lib/settings";
+import { goalSales, monthTargets } from "@/lib/goal-data";
 import { computeFinance, loadInput, riyadhToday, type Input } from "@/lib/finance";
 import { activeIn, type AppExpense } from "@/lib/app-expenses";
 import { openAmount } from "@/lib/offsets";
@@ -71,7 +72,8 @@ export async function loadCashBasis(pre?: { inp: Input; fin: ReturnType<typeof c
   return {
     basis, balance: balance as CashBalance, saved, actual,
     usual: { daftra: fin.baseline?.opex ?? 0, months: fin.baseline?.months_count ?? 0, source: plan.usual_source, gm_daftra: plan.gm },
-    targets: { sales: st?.monthly_sales_target ?? null, profit: st?.monthly_profit_target ?? null },
+    // this month's targets and every month's sales come from the year's profit goal («هدف السنة» in the summary)
+    targets: await monthTargets(today), goal_sales: await goalSales(),
   };
 }
 export type CashBasisData = Awaited<ReturnType<typeof loadCashBasis>>;
