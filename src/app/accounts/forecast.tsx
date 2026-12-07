@@ -9,6 +9,7 @@ import { monthLabel } from "@/lib/fmt";
 import type { Tab } from "./AccountsHub";
 import { sar, short, C, Card, Hint } from "./kit";
 import { AppExpenses } from "./app-expenses";
+import { WhatIf } from "./whatif";
 
 export type CashNow = { balance: CashBasisData["balance"]; vat_due: number };
 const n = (s: string) => { const v = Number(String(s).replace(/,/g, "")); return Number.isFinite(v) ? v : 0; };
@@ -219,6 +220,8 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
       </div>}
       {dirty && <div className="mt-2 text-[11.5px] font-bold text-amber-700">لديك تغييرات لم تُحفظ — اضغط «حفظ التوقع».</div>}
     </Card>
+
+    <WhatIf d={d} o={o} sales={S} base={typed} inj={inj} floor={fl} />
 
     {acc.length > 0 && <Card title="دقة التوقع" hint="توقعاتك المحفوظة للأشهر التي انتهت، مقارنة بالمبيعات الفعلية في دفترة.">
       <div className="space-y-1 text-[12.5px]">{acc.map(a => <div key={a.m} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] py-1.5">

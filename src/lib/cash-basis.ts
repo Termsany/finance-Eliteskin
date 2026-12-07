@@ -1,3 +1,4 @@
+import { whatIfBasis } from "@/lib/whatif-data";
 import { query } from "@/lib/db";
 import { finSettings } from "@/lib/fin-settings";
 import { getSetting } from "@/lib/settings";
@@ -55,7 +56,8 @@ export async function loadCashBasis(pre?: { inp: Input; fin: ReturnType<typeof c
   const vat_open: Record<string, number> = {};
   for (let k = -3; k <= 0; k++) { const m = addMonths(cur, k); if (vatDue(m, vat_filing) >= cur) { const x = mo(m); if (x) vat_open[m] = x.vat_out - x.vat_in; } }
   const additions: Record<string, number> = {};
-  for (const m of forecastMonths(today)) additions[m] = app.filter(e => activeIn({ ...e, amount: Number(e.amount) }, m)).reduce((s, e) => s + Number(e.amount), 0);
+  // twelve months: «ماذا لو» follows a decision for a year (the forecast page shows the first seven)
+  for (const m of forecastMonths(today, 11)) additions[m] = app.filter(e => activeIn({ ...e, amount: Number(e.amount) }, m)).reduce((s, e) => s + Number(e.amount), 0);
 
   const plan = fin.plan;
   const basis: CashBasis = {
@@ -74,6 +76,7 @@ export async function loadCashBasis(pre?: { inp: Input; fin: ReturnType<typeof c
     usual: { daftra: fin.baseline?.opex ?? 0, months: fin.baseline?.months_count ?? 0, source: plan.usual_source, gm_daftra: plan.gm },
     // this month's targets and every month's sales come from the year's profit goal («هدف السنة» in the summary)
     targets: await monthTargets(today), goal_sales: await goalSales(),
+    whatif: await whatIfBasis(today, Number(st?.fiscal_year_start) || 1),
   };
 }
 export type CashBasisData = Awaited<ReturnType<typeof loadCashBasis>>;
