@@ -90,7 +90,7 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
 
   return <div className="space-y-4">
     {/* ── the balance it starts from ── */}
-    {d.balance.source !== "daftra" && <Card title="رصيد البنك والخزينة اليوم" hint="لا ترسل دفترة أرصدة حسابات البنك والخزينة، لذا أدخل رصيدك الفعلي اليوم ليبدأ منه التوقع. وإذا أرسلتها دفترة لاحقاً، تُستخدم تلقائياً.">
+    {d.balance.source !== "daftra" && <Card title="رصيد البنك اليوم" hint="لا ترسل دفترة أرصدة حسابات البنك، لذا أدخل رصيدك الفعلي اليوم ليبدأ منه التوقع. وإذا أرسلتها دفترة لاحقاً، تُستخدم تلقائياً.">
       <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
         <input value={bal} onChange={e => setBal(e.target.value)} inputMode="decimal" dir="ltr" placeholder="مثلاً 250,000" className="w-44 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-left font-bold" />
         <button type="button" disabled={blank(bal)} onClick={async () => { if (await put({ cash_balance: n(bal) }, "تم حفظ الرصيد")) await load(true); }} className="rounded-xl bg-[var(--navy)] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-40">حفظ الرصيد</button>
@@ -146,7 +146,7 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
         {without && <span className="block text-[12px] font-normal">بدون الضخ: أقل رصيد {sar(without.lowest.balance)} في {without.lowest.label}.</span>}</span>
     </div>
 
-    <Card title="٣. الرصيد المتوقع شهراً بشهر" hint="يبدأ من رصيد البنك والخزينة اليوم. الخط: الرصيد في نهاية الشهر؛ الأعمدة: صافي الشهر؛ الخط المتقطع: الحد الآمن."
+    <Card title="٣. الرصيد المتوقع شهراً بشهر" hint="يبدأ من رصيد البنك اليوم. الخط: الرصيد في نهاية الشهر؛ الأعمدة: صافي الشهر؛ الخط المتقطع: الحد الآمن."
       right={<div className="flex flex-wrap items-center gap-2 text-[11.5px]">
         <label className="flex items-center gap-1"><span className="text-[var(--muted)]">الحد الآمن</span>
           <input value={floor} placeholder={fmt(defFloor)} inputMode="decimal" dir="ltr" onChange={e => { const v = e.target.value; edit(() => setFloor(v)); }} className="w-24 rounded-lg border border-[var(--border)] px-2 py-1 text-left font-bold" />

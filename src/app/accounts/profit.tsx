@@ -46,8 +46,8 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
         sub={`من قيود دفترة · التحليلي من الفواتير ${sar(k.net)}`} />
       : <Tile label="صافي الربح" value={sar(k.net)} tone={k.net < 0 ? "bad" : dNet !== null && dNet < 0 ? "warn" : dNet !== null && dNet > 0 ? "good" : undefined}
         sub={dNet !== null ? `${sign(dNet)} ر.س عن الفترة السابقة` : `هامش ${pct(k.net_margin)}`} />}
-      <Tile label="البنك والخزينة اليوم" value={cashNow === null ? cash ? "لم يُسجَّل" : "…" : sar(cashNow)} tone={cashNow !== null && cashNow < 0 ? "bad" : undefined} onClick={() => cashRef.current?.scrollIntoView({ behavior: "smooth" })}
-        sub={cash?.balance.source === "daftra" ? `بنك ${short(cash.balance.bank ?? 0)} · خزينة ${short(cash.balance.treasury ?? 0)}` : cash?.balance.source === "manual" ? `أدخلته يدوياً${cash.balance.as_of ? ` في ${cash.balance.as_of}` : ""}` : cash ? "أدخل الرصيد في قسم السيولة" : undefined} />
+      <Tile label="رصيد البنك اليوم" value={cashNow === null ? cash ? "لم يُسجَّل" : "…" : sar(cashNow)} tone={cashNow !== null && cashNow < 0 ? "bad" : undefined} onClick={() => cashRef.current?.scrollIntoView({ behavior: "smooth" })}
+        sub={cash?.balance.source === "daftra" ? `من حسابات البنك في دفترة` : cash?.balance.source === "manual" ? `أدخلته يدوياً${cash.balance.as_of ? ` في ${cash.balance.as_of}` : ""}` : cash ? "أدخل الرصيد في قسم السيولة" : undefined} />
     </div>
     {k.cost_coverage < 95 && <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-amber-200">تكلفة {Math.round(k.cost_coverage)}% فقط من المبيعات معروفة من فواتير الشراء؛ إذ تُحسب الأصناف التي ليست لها تكلفة كأن تكلفتها صفر، لذا يظهر الربح هنا أعلى من الحقيقي.</div>}
 
@@ -73,7 +73,7 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
     <div ref={cashRef} className="scroll-mt-4 pt-2">
       <div className="mb-3 flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--sky-light)] text-[var(--navy)]"><Icon name="time" size={17} /></span>
         <div><h2 className="text-lg font-bold text-[var(--navy)]">السيولة من اليوم فصاعداً</h2>
-          <p className="text-[12px] text-[var(--muted)]">لا تتأثر بالفترة المختارة أعلاه — تبدأ من رصيد البنك والخزينة اليوم: اكتب المبيعات والمصروفات المتوقعة لترى الرصيد شهراً بشهر، وأضف ضخاً إن لزم</p></div></div>
+          <p className="text-[12px] text-[var(--muted)]">لا تتأثر بالفترة المختارة أعلاه — تبدأ من رصيد البنك اليوم: اكتب المبيعات والمصروفات المتوقعة لترى الرصيد شهراً بشهر، وأضف ضخاً إن لزم</p></div></div>
       <CashSection go={go} onNow={onCash} />
     </div>
   </div>;
