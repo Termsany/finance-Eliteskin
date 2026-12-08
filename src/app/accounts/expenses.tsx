@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sendJson } from "@/lib/send-json";
 import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
-import { analyze, CATS, CAT_KEYS, type Alert, type CatKey, type Filter, type SalesByMonth, type XEntry } from "@/lib/expenses";
+import { analyze, monthsOf, CATS, CAT_KEYS, type Alert, type CatKey, type Filter, type SalesByMonth, type XEntry } from "@/lib/expenses";
 import { sar, mLabel, Card } from "./kit";
 import type { AccData } from "./AccountsHub";
+import { BudgetSection } from "./opex-budget";
 
-type Data = { today: string; books_start: string | null; entries: XEntry[]; sales: SalesByMonth; chosen: Record<number, CatKey>; spread: Record<number, number>; budget: Partial<Record<CatKey, number>> };
+type Data = { today: string; books_start: string | null; entries: XEntry[]; sales: SalesByMonth; chosen: Record<number, CatKey>; spread: Record<number, number>; budget: Partial<Record<CatKey, number>>; plan: Record<string, Partial<Record<CatKey, number>>> };
 type Sort = "date" | "amount";
 
 const n = (x: number) => Math.round(x).toLocaleString("en-US");
@@ -27,7 +28,6 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
   const [hover, setHover] = useState<number | null>(null);
   const [allAlerts, setAllAlerts] = useState(false);
   const [allRows, setAllRows] = useState(false);
-  const [editBudget, setEditBudget] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -67,6 +67,8 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
   const alerts = allAlerts ? a.alerts : a.alerts.slice(0, 4);
   const trendMax = Math.max(1, ...a.trend.map(t => Number(t.total)));
   const shown = allRows ? rows : rows.slice(0, 60);
+  // the budget of a heading over the period: each month's approved budget, else the old single monthly one
+  const budgetFor = (cat: CatKey) => monthsOf(range[0], range[1]).reduce((s, m) => s + (d.plan[m] && Object.keys(d.plan[m]).length ? d.plan[m][cat] || 0 : d.budget[cat] || 0), 0);
 
   // per 100 riyals of sales: what the goods cost, what each heading takes, what is left
   const k = fin.kpi, per = (v: number) => k.sales > 0 ? v / k.sales * 100 : 0;
@@ -122,7 +124,7 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
                   <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-[var(--bg)]"><span className="block h-full rounded-full transition-[width] duration-700" style={{ width: `${c.amount / max * 100}%`, background: CATS[c.cat].color }} /></span>
                   <span className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-[var(--muted)]"><span>{c.share}% من المصروفات</span>{c.of_sales !== null && <span>{c.of_sales}% من المبيعات</span>}
                     {c.delta !== null && Math.abs(c.delta) >= 1 && <span className={c.delta > 0 ? "font-bold text-red-700" : "font-bold text-emerald-700"}>{c.delta > 0 ? "▲" : "▼"} {sar(Math.abs(c.delta))}</span>}
-                    {d.budget[c.cat] ? (() => { const b = d.budget[c.cat]! * Math.max(a.months, 1), pct = c.amount / b * 100;
+                    {budgetFor(c.cat) > 0 ? (() => { const b = budgetFor(c.cat), pct = c.amount / b * 100;
                       return <span className={`font-bold ${pct > 100 ? "text-red-700" : pct > 85 ? "text-amber-700" : "text-emerald-700"}`}>الموازنة {sar(b)} · منفَّذ {pct.toFixed(0)}%</span>; })() : null}</span>
                 </span>
               </button>
@@ -142,10 +144,6 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
           {a.cogs > 0 && <span className="rounded-full bg-[var(--bg)] px-2.5 py-1">تكلفة مبيعات من المصروفات: <b className="text-[var(--ink)]">{sar(a.cogs)}</b></span>}
           {a.excluded > 0 && <span className="rounded-full bg-[var(--bg)] px-2.5 py-1">مستبعد (ليس مصروفاً): <b className="text-[var(--ink)]">{sar(a.excluded)}</b></span>}
         </div>}
-        <div className="mt-3 border-t border-[var(--border)] pt-3">
-          <button type="button" onClick={() => setEditBudget(!editBudget)} className="text-[12px] font-bold text-[var(--sky-deep)]">{editBudget ? "إغلاق الموازنة" : Object.keys(d.budget).length ? "تعديل الموازنة الشهرية للبنود" : "ضع موازنة شهرية لكل بند وقارنها بالفعلي"}</button>
-          {editBudget && <BudgetForm budget={d.budget} save={b => void put("/api/admin/finance/expenses", { budget: b }, "حُفظت الموازنة")} />}
-        </div>
       </Card>
 
       {/* ── per 100 riyals of sales ── */}
@@ -163,6 +161,9 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
         </>}
       </Card>
     </div>
+
+    {/* ── the year's budget per heading ── */}
+    <BudgetSection onChange={() => { void load(); reload(); }} />
 
     {/* ── month by month ── */}
     <Card title={`المصروفات شهراً بشهر${f.cat ? ` — ${CATS[f.cat].label}` : ""}`} hint="آخر 12 شهراً حتى نهاية الفترة، مقسّمة حسب البند. الخط المنقّط نسبة المصروفات إلى المبيعات. اضغط على شهر لعرضه وحده."
@@ -252,13 +253,3 @@ function FixedRing({ pct, floor, avg }: { pct: number; floor: number; avg: numbe
   </div>;
 }
 
-/** Monthly budget per heading; an empty field means no budget. */
-function BudgetForm({ budget, save }: { budget: Partial<Record<CatKey, number>>; save: (b: Partial<Record<CatKey, number>>) => void }) {
-  const [v, setV] = useState<Record<string, string>>(Object.fromEntries(CAT_KEYS.map(k => [k, budget[k] ? String(budget[k]) : ""])));
-  return <div className="mt-2 space-y-1.5">
-    <div className="grid gap-1.5 sm:grid-cols-2">{CAT_KEYS.map(k => <label key={k} className="flex items-center justify-between gap-2 text-[12px]"><span>{CATS[k].label}</span>
-      <input value={v[k]} onChange={e => setV({ ...v, [k]: e.target.value })} inputMode="decimal" dir="ltr" placeholder="شهرياً" className="w-28 rounded-lg border border-[var(--border)] px-2 py-1 text-[12px]" /></label>)}</div>
-    <button type="button" onClick={() => save(Object.fromEntries(CAT_KEYS.filter(k => Number(v[k].replace(/,/g, "")) > 0).map(k => [k, Number(v[k].replace(/,/g, ""))])))} className="rounded-xl bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white">احفظ الموازنة</button>
-    <p className="text-[11px] text-[var(--muted)]">تُضرب الموازنة الشهرية في عدد أشهر الفترة المختارة، وتُقارن بالمصروف الفعلي لكل بند.</p>
-  </div>;
-}

@@ -11,17 +11,30 @@ type Saved = Record<string, GoalPlan & { saved_at: string }>;
 const read = async <T,>(key: string, fallback: T): Promise<T> => { try { const v = await getSetting(key); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
 const monthEnd = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 
+/**
+ * Each month's expected expenses where an approved budget linked to the plans sets them: the budget's total + the app's expected
+ * expenses of that month (null: no linked budget). The saved goals are split again with them when read, and kept as saved.
+ */
+export function goalOpexBy(inp: Pick<Input, "settings" | "fixed">): Record<string, number> | null {
+  const b = inp.settings.budget_opex || {}, ms = Object.keys(b);
+  if (!ms.length) return null;
+  const extra = (m: string) => inp.fixed.filter(f => `${m}-01` >= f.start_month.slice(0, 10) && (!f.end_month || `${m}-01` <= f.end_month.slice(0, 10))).reduce((s, f) => s + f.monthly_amount, 0);
+  return Object.fromEntries(ms.map(m => [m, Math.round((b[m] + extra(m)) * 100) / 100]));
+}
+const effective = (g: GoalPlan, by: Record<string, number> | null | undefined): GoalPlan =>
+  by && g.months?.some(m => by[m] !== undefined) ? splitGoal(g.total, g.months, g.gm, g.opex, g.lift, by) : g;
+
 /** This month's sales and profit targets from the saved goal that covers it (null: no goal for this month). */
-export async function monthTargets(today: string): Promise<{ sales: number | null; profit: number | null }> {
+export async function monthTargets(today: string, by?: Record<string, number> | null): Promise<{ sales: number | null; profit: number | null }> {
   const cur = today.slice(0, 7), saved = await read<Saved>(GOALS, {});
-  for (const g of Object.values(saved)) { const m = g.split?.find(x => x.m === cur); if (m) return { sales: m.sales, profit: m.profit }; }
+  for (const g of Object.values(saved)) { const m = effective(g, by).split?.find(x => x.m === cur); if (m) return { sales: m.sales, profit: m.profit }; }
   return { sales: null, profit: null };
 }
 
 /** Every month's sales target from the saved goals: the cash forecast can start from it. */
-export async function goalSales(): Promise<Record<string, number>> {
+export async function goalSales(by?: Record<string, number> | null): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
-  for (const g of Object.values(await read<Saved>(GOALS, {}))) for (const m of g.split || []) out[m.m] = m.sales;
+  for (const g of Object.values(await read<Saved>(GOALS, {}))) for (const m of effective(g, by).split || []) out[m.m] = m.sales;
   return out;
 }
 
@@ -40,7 +53,8 @@ export async function loadGoal(inp: Input, today: string, startMonth?: string | 
   const gm = (hist.plan.gm || inp.settings.target_gross_margin) / 100, opex = hist.plan.monthly_fixed;
   const proposal = proposeGoal(closed, GROWTH);
   const saved = (await read<Saved>(GOALS, {}))[months[0]] ?? null;
-  const plan = saved ?? splitGoal(proposal.total, months, gm, opex, lift);
+  const all = goalOpexBy(inp), by = all && months.some(m => all[m] !== undefined) ? Object.fromEntries(months.filter(m => all[m] !== undefined).map(m => [m, all[m]])) : null;
+  const plan = saved ? effective(saved, by) : splitGoal(proposal.total, months, gm, opex, lift, by);
   const progressFrom = `${months[0]}-01`;
   const actual = progressFrom <= today ? (computeFinance(inp, progressFrom, today).monthly as Array<{ m: string; sales: number; net: number }>).map(m => ({ m: String(m.m), sales: Number(m.sales), net: Number(m.net) })) : [];
   // the coming seasons, with the sales the plan expects in their months
@@ -50,7 +64,7 @@ export async function loadGoal(inp: Input, today: string, startMonth?: string | 
   });
   return {
     today, months, fy, saved: !!saved, plan, proposal: { ...proposal, growth: GROWTH * 100 },
-    gm: Math.round(gm * 1000) / 10, opex: Math.round(opex), history: closed.length,
+    gm: Math.round(gm * 1000) / 10, opex: Math.round(opex), opex_by: by, history: closed.length,
     lift: (Object.keys(SEASONS) as Season[]).map(s => ({ season: s, label: SEASONS[s], value: lift[s], learned: learned[s] !== null })),
     progress: goalProgress(plan, actual, today), seasons,
     years: [cur[0], addMonth(cur[11], 1)],

@@ -3,6 +3,7 @@ import { query } from "@/lib/db";
 import { toFixed, type AppExpense } from "@/lib/app-expenses";
 
 import { riyadhToday } from "@/lib/riyadh-day";
+import { linkedTotals, parseStore } from "@/lib/opex-budget";
 import { addDays, addMonths, r2 } from "@/lib/fmt";
 import { ladder, neededMargin, type ProductPrefs } from "@/lib/pricing";
 export { riyadhToday };
@@ -26,6 +27,8 @@ export type Fixed = { id: string; name: string; category: string; monthly_amount
 export type Settings = { target_gross_margin: number; target_net_margin: number; books_start?: string | null;
   /** the owner's figure for the usual monthly operating expenses (saved with the cash forecast); null = Daftra's recent average */
   usual_opex?: number | null;
+  /** the approved expense budget's total by month, when the owner links it to the plans: it replaces the usual expenses */
+  budget_opex?: Record<string, number>;
   /** product data counts from this date: older products are only sold until their stock runs out (never reordered) */
   products_start?: string | null;
   /** per product: shipping/customs %, rep commission %, max customer discount %, pack size (saved from the products page) */
@@ -382,7 +385,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
   // ── planning first: the expected monthly expenses set every product's share of them
   const additions = inp.fixed.filter(f => `${curM}-01` >= f.start_month.slice(0, 10) && (!f.end_month || `${curM}-01` <= f.end_month.slice(0, 10))).reduce((s, f) => s + f.monthly_amount, 0);
-  const plan = planning(B, additions, inp.settings);
+  const plan = planning(B, additions, inp.settings, curM);
 
   // ── products & pricing. Product data counts from the products start date: a product with no sale or purchase since then is
   //    old — kept only while it still has stock (sold off, never reordered) and dropped once it runs out.
@@ -488,7 +491,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
 
 export const PRODUCTS_START = "2026-11-01";
-function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; crates?: string | null }) | undefined): Settings {
+function readSettings(r: (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; crates?: string | null; obudget?: string | null }) | undefined): Settings {
   if (!r) return { target_gross_margin: 45, target_net_margin: 15, products_start: PRODUCTS_START, prefs: {}, fx_rates: parseFx(null) };
   let prefs: Record<string, ProductPrefs> = {};
   try { const v = r.supply ? JSON.parse(r.supply)?.prefs : null; if (v && typeof v === "object") prefs = v; } catch { /* none saved */ }
@@ -499,7 +502,8 @@ function readSettings(r: (Settings & { forecast?: string | null; pstart?: string
   const pstart = r.pstart === undefined || r.pstart === null ? PRODUCTS_START : /^\d{4}-\d{2}-\d{2}$/.test(r.pstart) ? r.pstart : null;
   let usual: number | null = null;
   try { const v = r.forecast ? JSON.parse(r.forecast)?.opex : null; usual = typeof v === "number" && v >= 0 ? v : null; } catch { /* no saved forecast */ }
-  return { target_gross_margin: r.target_gross_margin, target_net_margin: r.target_net_margin, books_start: r.books_start, usual_opex: usual, products_start: pstart, prefs, fx_rates: parseFx(r.fx ?? null) };
+  return { target_gross_margin: r.target_gross_margin, target_net_margin: r.target_net_margin, books_start: r.books_start, usual_opex: usual, products_start: pstart, prefs, fx_rates: parseFx(r.fx ?? null),
+    budget_opex: linkedTotals(parseStore(r.obudget)) };
 }
 
 /** Monthly averages over a window (used for the advisor baseline). */
@@ -525,15 +529,16 @@ function computeCore(inp: Input, from: string, to: string, monthsOverride?: numb
  * the usual operating expenses from Daftra (the recent monthly average, or the owner's own figure) + the expenses the owner records in
  * this app because they are not in Daftra (those active this month). Plus break-even and target sales. Pure.
  */
-export function planning(B: ReturnType<typeof computeCore> | null, additions: number, s: Settings) {
+export function planning(B: ReturnType<typeof computeCore> | null, additions: number, s: Settings, month?: string) {
   const gm = B?.gm || 0, nm = s.target_net_margin / 100;
+  const budget = month ? s.budget_opex?.[month] : undefined;
   const ownUsual = s.usual_opex !== null && s.usual_opex !== undefined && s.usual_opex >= 0;
-  const usual = ownUsual ? s.usual_opex! : B?.opex || 0;
+  const usual = budget !== undefined ? budget : ownUsual ? s.usual_opex! : B?.opex || 0;
   const monthlyFixed = usual + additions;
   const breakEven = gm > 0 ? monthlyFixed / gm : null;
   const target = gm > nm ? monthlyFixed / (gm - nm) : null;
   const allowedOpex = B ? Math.max(0, B.sales * (gm - nm)) : null;
-  return { gm: r2(gm * 100), monthly_fixed: r2(monthlyFixed), usual_opex: r2(usual), usual_source: ownUsual ? "owner" as const : "daftra" as const, additions: r2(additions), break_even_sales: breakEven === null ? null : r2(breakEven),
+  return { gm: r2(gm * 100), monthly_fixed: r2(monthlyFixed), usual_opex: r2(usual), usual_source: budget !== undefined ? "budget" as const : ownUsual ? "owner" as const : "daftra" as const, additions: r2(additions), break_even_sales: breakEven === null ? null : r2(breakEven),
     target_sales: target === null ? null : r2(target), target_annual: target === null ? null : r2(target * 12), allowed_opex: allowedOpex === null ? null : r2(allowedOpex),
     current_sales: B?.sales ?? null, current_opex: B?.opex ?? null, gap: target !== null && B ? r2(target - B.sales) : null };
 }
@@ -597,7 +602,7 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT id, code, name FROM daftra_accounts"),
     query("SELECT account_id, treatment FROM fin_account_overrides"),
     query("SELECT id, name, cat, amount::float8, type, start, \"end\", stop, date::text, note FROM app_expenses ORDER BY amount DESC"),
-    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fx_rates') fx, (SELECT value FROM app_settings WHERE key='commission_rates') crates, (SELECT value FROM app_settings WHERE key='prepaid_spread') spread FROM fin_settings WHERE id=1"),
+    query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fx_rates') fx, (SELECT value FROM app_settings WHERE key='commission_rates') crates, (SELECT value FROM app_settings WHERE key='prepaid_spread') spread, (SELECT value FROM app_settings WHERE key='opex_budget_plan') obudget FROM fin_settings WHERE id=1"),
     query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
     loadCredits(),
     query("SELECT pay_date::text date, amount::float8, supplier_id client_id FROM daftra_supplier_standalone_returns").catch(() => ({ rows: [] })),
@@ -605,7 +610,7 @@ export async function loadInput(today: string): Promise<Input> {
       FROM daftra_parties p WHERE p.kind='client' AND p.opening <> 0`).catch(() => ({ rows: [] })),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
-  const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; crates?: string | null; spread?: string | null }) | undefined);
+  const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; crates?: string | null; spread?: string | null; obudget?: string | null }) | undefined);
   const spread = parseSpread((settings.rows[0] as { spread?: string | null } | undefined)?.spread);
   return { sales: toRiyals(sales, S.fx_rates), purchases: toRiyals(purchases, S.fx_rates), credits,
     products: (products.rows as Product[]).map(p => ({ ...p, id: Number(p.id) })),

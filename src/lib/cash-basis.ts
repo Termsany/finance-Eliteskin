@@ -2,7 +2,7 @@ import { whatIfBasis } from "@/lib/whatif-data";
 import { query } from "@/lib/db";
 import { finSettings } from "@/lib/fin-settings";
 import { getSetting } from "@/lib/settings";
-import { goalSales, monthTargets } from "@/lib/goal-data";
+import { goalOpexBy, goalSales, monthTargets } from "@/lib/goal-data";
 import { computeFinance, loadInput, riyadhToday, type Input } from "@/lib/finance";
 import { activeIn, type AppExpense } from "@/lib/app-expenses";
 import { openAmount } from "@/lib/offsets";
@@ -72,14 +72,14 @@ export async function loadCashBasis(pre?: { inp: Input; fin: ReturnType<typeof c
     lag_in: clamp(Math.round(avgDue(inp.sales) / 30), 0, 3), lag_out: clamp(Math.round(avgDue(inp.purchases) / 30), 0, 3),
     gm: clamp((plan.gm || inp.settings.target_gross_margin) / 100, 0.02, 0.95),
     usual_opex: plan.usual_opex, spent_this_month: Math.max(0, mo(cur)?.opex ?? 0), sold_this_month: Math.max(0, mo(cur)?.sales ?? 0),
-    additions, vat_filing, vat_open,
+    additions, vat_filing, vat_open, budget: inp.settings.budget_opex || {},
   };
   const actual = Object.fromEntries(months.map(m => [String(m.m), Math.round(m.sales)]));
   return {
     basis, balance: balance as CashBalance, saved, actual,
     usual: { daftra: fin.baseline?.opex ?? 0, months: fin.baseline?.months_count ?? 0, source: plan.usual_source, gm_daftra: plan.gm },
     // this month's targets and every month's sales come from the year's profit goal («هدف السنة» in the summary)
-    targets: await monthTargets(today), goal_sales: await goalSales(),
+    targets: await monthTargets(today, goalOpexBy(inp)), goal_sales: await goalSales(goalOpexBy(inp)),
     whatif: await whatIfBasis(today, Number(st?.fiscal_year_start) || 1),
   };
 }
