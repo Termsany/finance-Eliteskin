@@ -27,7 +27,7 @@ export function GoalCard({ stamp }: { stamp: string }) {
   useEffect(() => { void load(); }, [load, stamp]);
 
   const liftNum = useMemo(() => Object.fromEntries((Object.keys(SEASONS) as Season[]).map(s => [s, (Number(lift[s]) || 0) / 100])) as Lift, [lift]);
-  const preview = useMemo(() => d && edit ? splitGoal(Number(total.replace(/,/g, "")) || 0, d.months, d.gm / 100, d.opex, liftNum) : null, [d, edit, total, liftNum]);
+  const preview = useMemo(() => d && edit ? splitGoal(Number(total.replace(/,/g, "")) || 0, d.months, d.gm / 100, d.opex, liftNum, d.opex_by) : null, [d, edit, total, liftNum]);
   if (!d) return null;
   const plan = preview ?? d.plan, p = d.progress, cur = d.today.slice(0, 7);
   const max = Math.max(1, ...plan.split.map(x => Math.abs(x.profit)), ...p.rows.map(r => Math.abs(r.actual_profit ?? 0)));
@@ -65,7 +65,7 @@ export function GoalCard({ stamp }: { stamp: string }) {
       <div className="text-[13px] leading-6">
         {d.proposal.months > 0 ? <>ربح آخر {d.proposal.months} شهراً مكتملاً {d.proposal.months < 12 ? "(محسوباً لسنة كاملة) " : ""}<b>{sar(d.proposal.base)}</b>، مع نمو {d.proposal.growth}% = نقترح <b>{sar(d.proposal.total)}</b>.</>
           : "لا توجد أشهر مكتملة كافية لاقتراح هدف؛ اكتب الهدف الذي تريده."}
-        <span className="text-[var(--muted)]"> هامش مجمل الربح {d.gm}% · المصروفات المتوقعة {sar(d.opex)} شهرياً.</span>
+        <span className="text-[var(--muted)]"> هامش مجمل الربح {d.gm}% · المصروفات المتوقعة {d.opex_by ? `من الموازنة المعتمدة (${sar(Object.values(d.opex_by).reduce((t, v) => t + v, 0) / Object.keys(d.opex_by).length)} شهرياً في المتوسط)` : `${sar(d.opex)} شهرياً`}.</span>
       </div>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="w-48"><span className="mb-1 block text-[12px] font-semibold">هدف صافي الربح للسنة (ر.س)</span>

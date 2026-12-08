@@ -48,6 +48,13 @@ export type ActionsIn = {
   /** promises to pay that fall due today (with their grace days), and those broken in the last 30 days */
   promises?: { due: Array<{ party: string; left: number }>; broken: Array<{ party: string; left: number; date: string }> } | null;
   /** commissions by tier: reps close to the next tier in the period's last days, and what the last closed period earned */
+  /**
+   * the expense budget: headings over this month's budget or well ahead of their usual pace, headings over the year to date, and
+   * `missing` when the fiscal year (`year`: its first month, `label`: its name) has no approved budget
+   */
+  opex_budget?: { year: string; label: string; missing: boolean;
+    month: Array<{ label: string; state: "over" | "ahead"; actual: number; budget: number; expected: number; gap: number }>;
+    ytd: Array<{ label: string; actual: number; budget: number; gap: number }> } | null;
   commission?: { period: string; days_left: number; near: Array<{ rep: string; need: number; rate: number }>; due: { key: string; label: string; amount: number; reps: number } | null } | null;
 };
 
@@ -152,6 +159,23 @@ export function buildActions(x: ActionsIn): Action[] {
       title: pm.due.length === 1 ? `حلّ موعد وعد ${pm.due[0].party} بالسداد` : `${pm.due.length} وعود بالسداد حلّ موعدها`,
       text: `${pm.due.slice(0, 3).map(d => `${d.party}: ${k(d.left)} ر.س`).join("، ")}. تابعوا الدفعة إن لم تصل.`,
       amount: r2(pm.due.reduce((t, d) => t + d.left, 0)), tab: "clients", cta: "افتح التحصيل" });
+
+  const ob = x.opex_budget, cur = x.today.slice(0, 7);
+  if (ob?.month.length) {
+    const over = ob.month.filter(b => b.state === "over"), one = ob.month[0];
+    out.push({ id: `budget:month:${cur}`, level: over.length ? "warn" : "info",
+      title: ob.month.length === 1 ? `${one.label}: ${one.state === "over" ? `تجاوز موازنة الشهر بـ${k(one.gap)} ر.س` : `يسبق المعتاد بـ${k(one.gap)} ر.س`}`
+        : `${ob.month.length} بنود مصروفات ${over.length === ob.month.length ? "تجاوزت موازنة الشهر" : "فوق موازنة الشهر أو تسبق المعتاد"}`,
+      text: `${ob.month.slice(0, 3).map(b => b.state === "over" ? `${b.label}: صُرف ${k(b.actual)} من ${k(b.budget)} ر.س` : `${b.label}: صُرف ${k(b.actual)} ر.س، والمعتاد حتى اليوم ${k(b.expected)}`).join("، ")}.`,
+      amount: r2(ob.month.reduce((t, b) => t + b.gap, 0)), tab: "expenses", cta: "افتح الموازنة" });
+  }
+  if (ob?.ytd.length)
+    out.push({ id: `budget:ytd:${cur}`, level: "warn", title: `مصروفات السنة حتى اليوم فوق الموازنة بـ${k(ob.ytd.reduce((t, b) => t + b.gap, 0))} ر.س`,
+      text: `${ob.ytd.slice(0, 3).map(b => `${b.label}: ${k(b.actual)} من ${k(b.budget)} ر.س`).join("، ")}.`,
+      amount: r2(ob.ytd.reduce((t, b) => t + b.gap, 0)), tab: "expenses", cta: "افتح الموازنة" });
+  if (ob?.missing)
+    out.push({ id: `budget:none:${ob.year}`, level: "info", title: `لا توجد موازنة مصروفات معتمدة لسنة ${ob.label}`,
+      text: "اعتمد الموازنة المقترحة أو عدّلها، ليُتابَع كل بند شهرياً وتُبنى عليها توقعات السيولة وهدف الربح.", amount: null, tab: "expenses", cta: "افتح الموازنة" });
 
   const c = x.commission;
   if (c?.near.length)

@@ -110,7 +110,7 @@ export async function GET(req: Request) {
     sheet("التخطيط", [["المؤشر", "label", 46], ["القيمة", "value", 18, true], ["التفسير", "note", 60]], [
       { label: "متوسط المبيعات الشهرية", value: p.current_sales, note: f.baseline ? `متوسط ${f.baseline.months.length} من الأشهر الأخيرة المكتملة` : "" },
       { label: "هامش مجمل الربح", value: p.gm, note: "% من المبيعات يتبقى بعد تكلفة البضاعة" },
-      { label: "المصروفات الشهرية المتوقعة", value: p.monthly_fixed, note: `${p.usual_source === "owner" ? "المصروفات المعتادة كما حددتها" : "متوسط المصروفات المعتادة من دفترة"} ${Math.round(p.usual_opex).toLocaleString("en-US")} + المسجلة في التطبيق ${Math.round(p.additions).toLocaleString("en-US")}` },
+      { label: "المصروفات الشهرية المتوقعة", value: p.monthly_fixed, note: `${p.usual_source === "budget" ? "موازنة الشهر المعتمدة" : p.usual_source === "owner" ? "المصروفات المعتادة كما حددتها" : "متوسط المصروفات المعتادة من دفترة"} ${Math.round(p.usual_opex).toLocaleString("en-US")} + المسجلة في التطبيق ${Math.round(p.additions).toLocaleString("en-US")}` },
       { label: "نقطة التعادل (مبيعات شهرية)", value: p.break_even_sales, note: "أقل مبيعات تغطي كل المصاريف بدون خسارة" },
       { label: `هدف المبيعات الشهري (صافي ربح ${f.settings.target_net_margin}%)`, value: p.target_sales, note: "" },
       { label: "هدف المبيعات السنوي", value: p.target_annual, note: "" },

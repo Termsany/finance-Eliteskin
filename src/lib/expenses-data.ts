@@ -5,6 +5,7 @@ import { treatment, type Account, type Treatment } from "@/lib/finance";
 import { suggestCategory, isCat, CAT_KEYS, type CatKey, type XEntry } from "@/lib/expenses";
 import { parseSpread, spreadEntries } from "@/lib/period-tools";
 import { getSetting, setSetting } from "@/lib/settings";
+import { parseStore } from "@/lib/opex-budget";
 
 /** A Daftra invoice counts net of its returns (a fully returned invoice counts as nothing) — as in the P&L. */
 const FACTOR = `CASE WHEN payment_status = 3 OR (total > 0 AND refund >= total) THEN 0
@@ -24,6 +25,7 @@ export async function loadExpenses(today = riyadhToday()) {
        WHERE ($1::date IS NULL OR invoice_date >= $1) AND invoice_date <= $2 GROUP BY 1`, [st, today]),
     getSetting("prepaid_spread"), getSetting("opex_budget"),
   ]);
+  const plan = parseStore(await getSetting("opex_budget_plan").catch(() => null)).months;
   const spread = parseSpread(spreadRaw);
   const acc = new Map(accounts.rows.map(a => [Number(a.id), { ...a, id: Number(a.id) }]));
   const ov = Object.fromEntries(overrides.rows.map(o => [Number(o.account_id), o.treatment])) as Record<number, Treatment>;
@@ -35,7 +37,7 @@ export async function loadExpenses(today = riyadhToday()) {
       vendor: (e.vendor || "").trim(), note: (e.note || "").trim(), treatment: treatment(a, ov), cat: catOf(id, a, `${e.note} ${e.vendor}`) };
   }), spread);
   return { today, books_start: st, entries: list, sales: Object.fromEntries(sales.rows.map(s => [s.m, Math.round(s.net * 100) / 100])),
-    chosen: Object.fromEntries(chosen) as Record<number, CatKey>, spread, budget: parseBudget(budgetRaw) };
+    chosen: Object.fromEntries(chosen) as Record<number, CatKey>, spread, budget: parseBudget(budgetRaw), plan };
 }
 
 /** Monthly budget per heading (riyals). */

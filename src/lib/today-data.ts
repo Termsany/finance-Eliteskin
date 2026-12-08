@@ -5,6 +5,7 @@ import { basisRange, loadCashBasis } from "@/lib/cash-basis";
 import { savedRun, vatDue } from "@/lib/forecast";
 import { collectionPlan, receivedIn } from "@/lib/collections";
 import { computeBudget } from "@/lib/budget";
+import { budgetToday } from "@/lib/opex-budget-data";
 import { loadDeals } from "@/lib/deals-data";
 import { loadSupply } from "@/lib/supply-data";
 import { loadInsights } from "@/lib/samples-data";
@@ -55,6 +56,7 @@ export async function loadToday() {
     loadSalesFocus({ inp }).catch(() => null), readPromises().then(l => promiseRows(l, inp.payments, today)).catch(() => null),
     productOwners().catch(() => ({} as Record<string, string>)),
     computeCommissions(inp, [addMonths(cur, -1), cur]).catch(() => null), refreshRates(inp).catch(() => null)]);
+  const opexBudget = await budgetToday(today).catch(() => null);
 
   // ── where the money is today
   const run = savedRun(cash.basis, cash.saved, cash.actual), below = cash.balance.total === null ? null : run.run.below(run.floor);
@@ -103,6 +105,7 @@ export async function loadToday() {
       due: promises.filter(p => p.state === "due").map(p => ({ party: p.party, left: p.left })),
       broken: promises.filter(p => (p.state === "broken" || p.state === "partial") && p.date >= addDays(today, -30)).map(p => ({ party: p.party, left: p.left, date: p.date })),
     },
+    opex_budget: opexBudget,
     commission: comm && comm.settings.tiers.length ? (() => {
       const now = comm.periods.find(p => p.state === "current"), done = comm.periods.find(p => p.state === "closed");
       const end = now ? monthEnd(now.months[now.months.length - 1]) : today, left = Math.round((Date.parse(end) - Date.parse(today)) / 864e5) + 1;

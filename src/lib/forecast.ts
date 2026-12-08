@@ -41,6 +41,8 @@ export type CashBasis = {
   spent_this_month: number;     // operating expenses Daftra already has this month
   sold_this_month: number;      // net sales Daftra already has this month
   additions: Record<string, number>;   // expenses recorded in the app, by month
+  /** the approved expense budget's total by month when linked to the plans: it replaces the usual expenses in its months */
+  budget?: Record<string, number>;
   vat_filing: "monthly" | "quarterly";
   /** net VAT (output − input) of months whose return is not filed yet, from Daftra */
   vat_open: Record<string, number>;
@@ -60,9 +62,14 @@ export const vatDue = (m: string, filing: CashBasis["vat_filing"]) => filing ===
 export function defaultOpts(b: CashBasis, saved?: Partial<Saved> | null): Opts {
   return { collect: b.collect, gm: b.gm, usual_opex: saved?.opex ?? b.usual_opex };
 }
-/** The expected expenses of a month: the usual expenses + the app's for that month (this month: only what Daftra doesn't have yet). */
-export const expensesOf = (b: CashBasis, o: Opts, m: string) =>
-  (m === b.today.slice(0, 7) ? Math.max(0, o.usual_opex - b.spent_this_month) : o.usual_opex) + (b.additions[m] || 0);
+/**
+ * The expected expenses of a month: the month's approved budget (when linked), else the usual expenses; + the app's for that month
+ * (this month: only what Daftra doesn't have yet).
+ */
+export const expensesOf = (b: CashBasis, o: Opts, m: string) => {
+  const usual = b.budget?.[m] ?? o.usual_opex;
+  return (m === b.today.slice(0, 7) ? Math.max(0, usual - b.spent_this_month) : usual) + (b.additions[m] || 0);
+};
 
 /**
  * sales: expected net sales (before VAT) per month, this month's figure being the whole month (what Daftra has so far is taken off).
