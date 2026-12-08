@@ -27,8 +27,8 @@ export function Pnl({ d, pickMonth }: { d: AccData; pickMonth: (m: string) => vo
   const cell = (r: Row, v: number | null) => v === null ? "—" : r.pctRow ? pct(v) : `${r.minus && v ? "(" : ""}${num(v)}${r.minus && v ? ")" : ""}`;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-[13px] text-[var(--muted)]">الأرقام قبل الضريبة · تقرير شهري كامل جاهز للطباعة</span>
-      <a href={`/report/month?m=${d.today.slice(0, 7)}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="file" size={14} />التقرير الشهري PDF</a>
+      <span className="text-[13px] text-[var(--muted)]">الأرقام قبل الضريبة · تقرير شهري للشركاء جاهز للطباعة</span>
+      <a href={`/report/month?m=${d.today.slice(0, 7)}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="file" size={14} />تقرير الشركاء PDF</a>
     </div>
     <Card title="قائمة الدخل" hint="الأرقام قبل الضريبة. اضغط على اسم أي شهر لاختيار ذلك الشهر وحده.">
       <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[640px] text-[13px] tabular-nums">
