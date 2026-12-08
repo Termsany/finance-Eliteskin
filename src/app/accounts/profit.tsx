@@ -9,6 +9,7 @@ import { Tile } from "./summary";
 import { Pnl } from "./books";
 import { CashSection, type CashNow } from "./forecast";
 import { RealProfitCard } from "./real-profit";
+import { SalesFocusCard } from "./sales-focus";
 
 type ExpData = { today: string; entries: XEntry[]; sales: SalesByMonth };
 const sign = (n: number) => `${n < 0 ? "−" : "+"}${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
@@ -58,6 +59,7 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
     </div>
 
     {d.real_profit && <RealProfitCard p={d.real_profit} go={go} />}
+    <SalesFocusCard />
 
     <details className="group rounded-2xl border border-[var(--border)] bg-white">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-bold text-[var(--navy)]">قائمة الدخل شهراً بشهر<span className="text-xs font-bold text-[var(--muted)] group-open:hidden">عرض</span></summary>

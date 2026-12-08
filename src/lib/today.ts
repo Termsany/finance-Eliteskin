@@ -41,6 +41,8 @@ export type ActionsIn = {
   short?: Array<{ key: string; name: string; run_out: string; days: number }>;
   /** customers and products that lost money in real profit over the last 90 days */
   losing?: { clients: number; products: number; loss: number; names: string[] } | null;
+  /** regular customers who stopped ordering (from «أين نركّز البيع»), the biggest first: monthly real profit stopped */
+  lapsed?: Array<{ name: string; monthly: number; last_order: string | null }> | null;
   /** commissions by tier: reps close to the next tier in the period's last days, and what the last closed period earned */
   commission?: { period: string; days_left: number; near: Array<{ rep: string; need: number; rate: number }>; due: { key: string; label: string; amount: number; reps: number } | null } | null;
 };
@@ -121,6 +123,13 @@ export function buildActions(x: ActionsIn): Action[] {
   if (l && l.clients + l.products > 0)
     out.push({ id: `losing:${x.today.slice(0, 7)}`, level: "warn", title: `${l.clients ? `${l.clients} عملاء` : ""}${l.clients && l.products ? " و" : ""}${l.products ? `${l.products} أصناف` : ""} بخسارة حقيقية في آخر 90 يوماً`,
       text: `بعد العينات والحوافز والعمولة وتكلفة الأموال: ${l.names.slice(0, 3).join("، ")}.`, amount: r2(l.loss), tab: "pnl", cta: "افتح الربح الحقيقي" });
+
+  const lp = x.lapsed || [];
+  if (lp.length)
+    out.push({ id: `lapsed:${x.today.slice(0, 7)}`, level: "warn",
+      title: lp.length === 1 ? `${lp[0].name} انقطع عن الشراء` : `${lp.length} عملاء منتظمين انقطعوا عن الشراء`,
+      text: `أكبرهم: ${lp.slice(0, 3).map(c => `${c.name} (${k(c.monthly)} ر.س ربحاً في الشهر${c.last_order ? `، آخر طلب ${c.last_order}` : ""})`).join("، ")}.`,
+      amount: r2(lp.reduce((t, c) => t + c.monthly, 0)), tab: "pnl", cta: "افتح أين نركّز البيع" });
 
   const c = x.commission;
   if (c?.near.length)
