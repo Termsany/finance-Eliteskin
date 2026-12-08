@@ -100,6 +100,7 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void copy()} className="h-10 rounded-[10px] border border-[var(--border-strong)] bg-[var(--card)] px-4 text-sm font-semibold text-[var(--navy)] transition hover:border-[var(--navy)]" title="نص التقرير الصباحي نفسه الذي يُرسَل تلقائياً">انسخ التقرير</button>
+        <a href="/report/month" target="_blank" rel="noreferrer" className="flex h-10 items-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--card)] px-4 text-sm font-semibold text-[var(--navy)] transition hover:border-[var(--navy)]" title="تقرير شهري من صفحتين للشركاء، يُطبع أو يُحفظ PDF">تقرير الشركاء</a>
         <ExcelBtn href={excel} />
       </div>
     </header>
