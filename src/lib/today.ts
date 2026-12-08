@@ -4,6 +4,7 @@
  * budget, the month's order, clinic agreements, samples, VAT): nothing is recalculated here, only read, ranked and worded.
  */
 import { addDays, r2, whole as k } from "@/lib/fmt";
+import { ordersAr } from "@/lib/supply";
 
 export type Level = "danger" | "warn" | "info";
 export type Action = {
@@ -34,8 +35,10 @@ export type ActionsIn = {
   cost_coverage: number;
   /** the month's profit against its target from the year's goal (past the 10th); `missing` when no goal covers this month */
   goal?: { missing: boolean; target: number; expected: number; actual: number; day: number } | null;
-  /** a season starting within six weeks: its sales in the goal, their cost, and the stock at cost today */
-  season?: { label: string; start: string; days_away: number; sales: number; cogs: number; stock: number } | null;
+  /** the next season, from the purchase plan: what it orders before the season starts, and the first order's day */
+  season?: { label: string; start: string; days_away: number; total: number; count: number; first: string | null } | null;
+  /** products that run out before an order placed today could arrive (from the purchase plan) */
+  short?: Array<{ key: string; name: string; run_out: string; days: number }>;
   /** customers and products that lost money in real profit over the last 90 days */
   losing?: { clients: number; products: number; loss: number; names: string[] } | null;
   /** commissions by tier: reps close to the next tier in the period's last days, and what the last closed period earned */
@@ -100,12 +103,19 @@ export function buildActions(x: ActionsIn): Action[] {
       text: `المحقق ${k(g.actual)} ر.س، والمفترض حتى اليوم ${k(g.expected)} من هدف الشهر ${k(g.target)}.`, amount: r2(g.expected - g.actual), tab: "summary", cta: "افتح هدف السنة", href: "#goal" });
 
   const s = x.season;
-  if (s && s.days_away >= 0 && s.days_away <= 42 && s.sales > 0) {
-    const short = s.stock < s.cogs;
-    out.push({ id: `season:${s.start}`, level: short ? "warn" : "info", title: `${s.label} بعد ${s.days_away} يوماً`,
-      text: `المبيعات المتوقعة في أشهره ${k(s.sales)} ر.س، تكلفتها ${k(s.cogs)} والمخزون اليوم ${k(s.stock)} بالتكلفة${short ? " — لا يكفي، فخطّط الشراء والسيولة قبله" : ""}.`,
-      amount: short ? r2(s.cogs - s.stock) : null, tab: "products", cta: "افتح طلب الشراء" });
+  // from the first order for the season, or six weeks before it
+  if (s && s.total > 0 && s.days_away >= 0 && (s.days_away <= 42 || (s.first !== null && s.first <= addDays(x.today, 14)))) {
+    const late = s.first !== null && s.first <= x.today;
+    out.push({ id: `season:${s.start}`, level: late ? "warn" : "info", title: `اشترِ لـ${s.label} قبل ${s.start}`,
+      text: `خطة الشراء تطلب قبله ${ordersAr(s.count)} بقيمة ${k(s.total)} ر.س، ${s.count === 1 ? (late ? "مستحق الآن" : `في ${s.first}`) : `${s.count === 2 ? "أولهما" : "أولها"} ${late ? "مستحق الآن" : `في ${s.first}`}`}.`,
+      amount: r2(s.total), tab: "products", cta: "افتح خطة الشراء" });
   }
+
+  const sh = x.short || [];
+  if (sh.length)
+    out.push({ id: `short:${x.today}`, level: "danger", title: sh.length === 1 ? `${sh[0].name} ينفد قبل أن يصل طلب جديد` : `${sh.length} أصناف تنفد قبل أن يصل طلب جديد`,
+      text: sh.slice(0, 3).map(p => `${p.name}: ينفد ${p.run_out}، وأقرب طلب يصل بعده بـ${p.days} يوماً`).join(" · ") + (sh.length > 3 ? ` و${sh.length - 3} أخرى` : "") + ". اطلبها اليوم أو من مورد أسرع.",
+      amount: null, tab: "products", cta: "راجع طلب الشهر" });
 
   const l = x.losing;
   if (l && l.clients + l.products > 0)

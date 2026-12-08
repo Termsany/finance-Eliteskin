@@ -72,3 +72,15 @@ export async function saveGoal(inp: Input, today: string, from: string, total: n
   }
   await setSetting(GOALS, JSON.stringify(saved));
 }
+
+/**
+ * Each season's lift as the rest of the app uses it: the saved goal's that covers this month, else learned from the months
+ * given (the company's own), else the owner's estimate, else 0.
+ */
+export async function seasonLift(today: string, months: Array<{ m: string; sales: number }>): Promise<Lift> {
+  const cur = today.slice(0, 7), saved = await read<Saved>(GOALS, {});
+  const g = Object.values(saved).find(x => x.split?.some(s => s.m === cur));
+  if (g?.lift) return g.lift;
+  const learned = learnLift(months), own = await read<Partial<Lift>>(LIFT, {});
+  return Object.fromEntries((Object.keys(SEASONS) as Season[]).map(s => [s, learned[s] ?? own[s] ?? 0])) as Lift;
+}

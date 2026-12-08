@@ -442,7 +442,6 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   }).sort((a, b) => b.date.localeCompare(a.date) || b.lost - a.lost);
   const real_loss = r2(guard.filter(g => g.below_cost).reduce((s, g) => s + (g.cost - g.price) * g.qty, 0));
   const price_guard = { lines: guard, below_cost: guard.filter(g => g.below_cost).length, below_breakeven: guard.filter(g => !g.below_cost).length, lost: r2(guard.reduce((s, g) => s + g.lost, 0)), real_loss, floor_margin: r2(floorM * 100) };
-  const stock_alerts = pricing.filter(p => !p.legacy && ["negative", "out", "low"].includes(p.stock_status)).sort((a, b) => STOCK_RANK[a.stock_status] - STOCK_RANK[b.stock_status] || (a.months_cover ?? 0) - (b.months_cover ?? 0));
 
   const gross = salesNet - cogs, net = gross - opex + other;
 
@@ -481,7 +480,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     entries: entries.sort((a, b) => b.date.localeCompare(a.date)),
     sales: sales.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, city: d.city, branch: d.branch, status: d.payment_status, net: r2(d.net * RS.f(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid, refund: d.refund })).sort((a, b) => b.date.localeCompare(a.date)),
     purchases: purchases.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, status: d.payment_status, net: r2(d.net * RP.f(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid })).sort((a, b) => b.date.localeCompare(a.date)),
-    pricing, price_guard, stock_alerts, pricing_basis: { expense_share: r2(opexRatio * 100), needed: r2(needed * 100), products_start: pStart, pace_from: paceFrom, pace_days: paceDays }, fixed: inp.fixed, fixed_monthly: plan.monthly_fixed, settings: inp.settings, baseline: B && { ...B, months: base, provisional }, books_start: booksStart, plan,
+    pricing, price_guard, pricing_basis: { expense_share: r2(opexRatio * 100), needed: r2(needed * 100), products_start: pStart, pace_from: paceFrom, pace_days: paceDays }, fixed: inp.fixed, fixed_monthly: plan.monthly_fixed, settings: inp.settings, baseline: B && { ...B, months: base, provisional }, books_start: booksStart, plan,
   };
 }
 
@@ -537,13 +536,12 @@ export function planning(B: ReturnType<typeof computeCore> | null, additions: nu
     current_sales: B?.sales ?? null, current_opex: B?.opex ?? null, gap: target !== null && B ? r2(target - B.sales) : null };
 }
 
-const STOCK_RANK: Record<string, number> = { negative: 0, out: 1, low: 2, watch: 3, ok: 4, idle: 5 };
-/** Months of stock left at the recent selling pace (`sold` over `days`); reorder up to 2 months of cover. */
+/** Months of stock left at the recent selling pace (`sold` over `days`); what to order and when is the purchase plan's (supply.ts). */
 export function stockCover(stock: number, sold90: number, active = true, days = 90) {
   const monthly = sold90 / (days / 30);
   const months_cover = monthly > 0 ? Math.max(0, Math.round(stock / monthly * 10) / 10) : null;
   const stock_status = stock < 0 ? "negative" : !active || monthly <= 0 ? "idle" : stock === 0 ? "out" : months_cover! < 1 ? "low" : months_cover! < 2 ? "watch" : "ok";
-  return { sold_90: Math.round(sold90 * 100) / 100, monthly_pace: Math.round(monthly * 10) / 10, months_cover, stock_status, reorder_qty: monthly > 0 ? Math.max(0, Math.ceil(monthly * 2 - Math.max(0, stock))) : 0 };
+  return { sold_90: Math.round(sold90 * 100) / 100, monthly_pace: Math.round(monthly * 10) / 10, months_cover, stock_status };
 }
 
 /* ───────────────────────── Loader ───────────────────────── */
