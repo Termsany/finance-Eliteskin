@@ -43,6 +43,8 @@ export type ActionsIn = {
   losing?: { clients: number; products: number; loss: number; names: string[] } | null;
   /** regular customers who stopped ordering (from «أين نركّز البيع»), the biggest first: monthly real profit stopped */
   lapsed?: Array<{ name: string; monthly: number; last_order: string | null }> | null;
+  /** this month's sales beyond their product's discount limit */
+  discounts?: { count: number; cost: number; items: string[] } | null;
   /** promises to pay that fall due today (with their grace days), and those broken in the last 30 days */
   promises?: { due: Array<{ party: string; left: number }>; broken: Array<{ party: string; left: number; date: string }> } | null;
   /** commissions by tier: reps close to the next tier in the period's last days, and what the last closed period earned */
@@ -132,6 +134,12 @@ export function buildActions(x: ActionsIn): Action[] {
       title: lp.length === 1 ? `${lp[0].name} انقطع عن الشراء` : `${lp.length} عملاء منتظمين انقطعوا عن الشراء`,
       text: `أكبرهم: ${lp.slice(0, 3).map(c => `${c.name} (${k(c.monthly)} ر.س ربحاً في الشهر${c.last_order ? `، آخر طلب ${c.last_order}` : ""})`).join("، ")}.`,
       amount: r2(lp.reduce((t, c) => t + c.monthly, 0)), tab: "pnl", cta: "افتح أين نركّز البيع" });
+
+  const ds = x.discounts;
+  if (ds && ds.count > 0)
+    out.push({ id: `disc:${x.today.slice(0, 7)}`, level: "warn", title: `خصومات هذا الشهر تجاوزت حد الصنف: ${k(ds.cost)} ر.س`,
+      text: `${ds.count} سطر بيع فوق أقصى خصم مسموح، في: ${ds.items.slice(0, 3).join("، ")}${ds.items.length > 3 ? "، وغيرها" : ""}.`,
+      amount: r2(ds.cost), tab: "products", cta: "افتح الخصومات" });
 
   const pm = x.promises;
   if (pm?.broken.length)

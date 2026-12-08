@@ -15,7 +15,9 @@ export type Doc = { id: number; no: string; date: string; due_days: number; part
   currency?: string; fx?: number | null };
 export type Product = { id: number; name: string; code: string; list_price: number; buy_price: number; average_cost: number; min_price: number | null; stock: number; active: boolean };
 /** One sold (or, negative, returned) invoice line with its cost at the sale date; `cogs` null = cost unknown. */
-export type ProfitLine = { inv: number | null; date: string; client_id: number | null; client: string; key: string; product_id: number | null; item: string; net: number; cogs: number | null };
+export type ProfitLine = { inv: number | null; date: string; client_id: number | null; client: string; key: string; product_id: number | null; item: string; net: number; cogs: number | null;
+  /** units (negative on a return) */
+  qty?: number };
 export type Payment = { date: string; amount: number; client_id: number | null };
 export type Entry = { id: number; kind: "expense" | "income"; date: string; amount: number; tax: number; account_id: number | null; vendor: string; note: string };
 export type Account = { id: number; code: string; name: string };
@@ -231,7 +233,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       p.qty += q; p.net += n; p.invoices.add(d.id); lineNet += n;
       if (f > 0 && l.quantity > 0 && l.net > 0) sold.push({ id: d.id, no: d.no, date: d.date, party: d.party, key: k, item: l.item, qty: q, price: l.net / l.quantity, cost: unit });
       if (unit !== null) { p.cogs += q * unit; cogs += q * unit; knownNet += n; if (mm) mm.cogs += q * unit; } else if (q > 0) p.costKnown = false;
-      if (n !== 0) profit_lines.push({ inv: d.id, date: d.date, client_id: d.party_id, client: d.party, key: k, product_id: l.product_id, item: l.item, net: n, cogs: unit === null ? null : q * unit });
+      if (n !== 0) profit_lines.push({ inv: d.id, date: d.date, client_id: d.party_id, client: d.party, key: k, product_id: l.product_id, item: l.item, net: n, cogs: unit === null ? null : q * unit, qty: q });
       prod.set(k, p);
     }
   }
@@ -247,7 +249,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       const p = prod.get(k) || { key: k, name: l.item, qty: 0, net: 0, cogs: 0, costKnown: true, invoices: new Set<number>() };
       p.qty -= l.quantity; p.net -= l.net; lineNet -= l.net;
       if (unit !== null) { p.cogs -= l.quantity * unit; cogs -= l.quantity * unit; knownNet -= l.net; if (mm) mm.cogs -= l.quantity * unit; }
-      if (l.net !== 0) profit_lines.push({ inv: r.orig_id, date: r.date, client_id: r.party_id, client: r.party, key: k, product_id: l.product_id, item: l.item, net: -l.net, cogs: unit === null ? null : -l.quantity * unit });
+      if (l.net !== 0) profit_lines.push({ inv: r.orig_id, date: r.date, client_id: r.party_id, client: r.party, key: k, product_id: l.product_id, item: l.item, net: -l.net, cogs: unit === null ? null : -l.quantity * unit, qty: -l.quantity });
       prod.set(k, p);
     }
   }
