@@ -2,6 +2,13 @@ import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 import { monthlyPlan, receivedIn } from "@/lib/collections";
 import { rateCustomer } from "@/lib/fin-rating";
 import { query } from "@/lib/db";
+import { basisRange, loadCashBasis } from "@/lib/cash-basis";
+import { savedRun } from "@/lib/forecast";
+import { collectImpact } from "@/lib/collection-plan";
+import { currentPromise, delayCost, keepRates, promiseRows } from "@/lib/promises";
+import { readPromises } from "@/lib/promises-data";
+import { prioritize } from "@/lib/receivables";
+import { finSettings } from "@/lib/fin-settings";
 
 export type Kind = "client" | "supplier";
 /** A bucket key: a month YYYY-MM or "later" ("overdue" is still accepted and means the current month). */
@@ -17,8 +24,30 @@ export async function loadMonthly(kind: Kind, sel: string) {
   const plan = monthlyPlan(book.open.map(o => ({ id: o.id, no: o.no, date: o.date, party: o.party, party_id: o.party_id, unpaid: o.unpaid, due: o.due })), today, SEL.test(sel) ? sel : today.slice(0, 7));
   // supplier payments aren't mirrored from Daftra, so "collected" is only known for customers
   const done = kind === "client" ? receivedIn(inp.payments, `${today.slice(0, 7)}-01`, today) : null;
-  return { kind, ...plan, done, habits: kind === "client" ? await paymentHabits(inp.sales, new Set(plan.parties.map(p => p.party_id).filter((x): x is number => x != null))) : {} };
+  const habits = kind === "client" ? await paymentHabits(inp.sales, new Set(plan.parties.map(p => p.party_id).filter((x): x is number => x != null))) : {};
+  return { kind, ...plan, done, habits, plan: kind === "client" ? await collectionExtras(inp, plan.parties, habits, today).catch(e => { console.error("collection plan", e); return null; }) : null };
 }
+
+/**
+ * «خطة التحصيل»: what each customer's delay costs, the promises to pay and their state, and what collecting the late money
+ * would do to the cash forecast.
+ */
+async function collectionExtras(inp: Awaited<ReturnType<typeof loadInput>>, parties: ReturnType<typeof monthlyPlan>["parties"], habits: Record<string, { label: string; avg_days: number | null }>, today: string) {
+  const [st, list, cash] = await Promise.all([finSettings(), readPromises(), loadCashBasis({ inp, fin: computeFinance(inp, ...basisRange(today)) })]);
+  const pct = st?.money_cost_pct ?? 10;
+  const cost = Object.fromEntries(parties.map(p => [p.key, delayCost(p.rows, pct, today)]));
+  const rows = promiseRows(list, inp.payments, today), promise = currentPromise(rows, today);
+  const top = prioritize(parties, habits, today, "client", 5, { cost, promise });
+  const run = savedRun(cash.basis, cash.saved, cash.actual);
+  const total = Object.values(cost).reduce((a, c) => ({ so_far: a.so_far + c.so_far, monthly: a.monthly + c.monthly }), { so_far: 0, monthly: 0 });
+  return {
+    money_pct: pct, cost, total_cost: { so_far: Math.round(total.so_far), monthly: Math.round(total.monthly) },
+    promises: rows.filter(r => r.date >= addDays(today, -60) || r.state === "open" || r.state === "due"), current: promise, keep: keepRates(rows, today),
+    impact: collectImpact(cash.basis, { o: run.o, sales: run.sales, injections: cash.saved.injections }, top.map(t => t.key)),
+  };
+}
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+export type CollectionPlan = NonNullable<Awaited<ReturnType<typeof collectionExtras>>>;
 
 /** How each customer with an open balance usually pays (same figures as their statement), keyed like the plan's parties. */
 async function paymentHabits(sales: Array<{ id: number; date: string; total: number; party_id: number | null }>, ids: Set<number>) {

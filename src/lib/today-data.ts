@@ -11,6 +11,8 @@ import { loadInsights } from "@/lib/samples-data";
 import { addDays, addMonths, monthEnd, monthLabel, r2 } from "@/lib/fmt";
 import { loadRealProfit } from "@/lib/profitability-data";
 import { loadSalesFocus } from "@/lib/sales-focus-data";
+import { promiseRows } from "@/lib/promises";
+import { readPromises } from "@/lib/promises-data";
 import { computeCommissions, refreshRates } from "@/lib/commission-data";
 import { briefingText, buildActions, cashVerdict, collectionMeter, health, hideAction, visibleActions, type Hidden, type Level } from "@/lib/today";
 
@@ -47,8 +49,8 @@ export async function loadToday() {
     query<{ ok: boolean | null; message: string | null }>("SELECT ok, message FROM daftra_sync WHERE id=1").then(r => r.rows[0]).catch(() => undefined),
   ]);
   const last90 = computeFinance(inp, addDays(today, -89), today);
-  const [supply, samples, real, focus, comm] = await Promise.all([loadSupply({ inp, fin, cash, deals }), sampleAlerts(cur), loadRealProfit(inp, last90).catch(() => null),
-    loadSalesFocus({ inp }).catch(() => null),
+  const [supply, samples, real, focus, promises, comm] = await Promise.all([loadSupply({ inp, fin, cash, deals }), sampleAlerts(cur), loadRealProfit(inp, last90).catch(() => null),
+    loadSalesFocus({ inp }).catch(() => null), readPromises().then(l => promiseRows(l, inp.payments, today)).catch(() => null),
     computeCommissions(inp, [addMonths(cur, -1), cur]).catch(() => null), refreshRates(inp).catch(() => null)]);
 
   // ── where the money is today
@@ -93,6 +95,10 @@ export async function loadToday() {
       return { clients: c.length, products: p.length, loss: r2(-(c.length ? c : p).reduce((t, r) => t + r.profit, 0)), names: [...c, ...p].map(r => r.name) };
     })() : null,
     lapsed: focus ? focus.customers.filter(c => c.kind === "lapsed").map(c => ({ name: c.name, monthly: c.value, last_order: c.last_order })) : null,
+    promises: promises && {
+      due: promises.filter(p => p.state === "due").map(p => ({ party: p.party, left: p.left })),
+      broken: promises.filter(p => (p.state === "broken" || p.state === "partial") && p.date >= addDays(today, -30)).map(p => ({ party: p.party, left: p.left, date: p.date })),
+    },
     commission: comm && comm.settings.tiers.length ? (() => {
       const now = comm.periods.find(p => p.state === "current"), done = comm.periods.find(p => p.state === "closed");
       const end = now ? monthEnd(now.months[now.months.length - 1]) : today, left = Math.round((Date.parse(end) - Date.parse(today)) / 864e5) + 1;

@@ -43,6 +43,8 @@ export type ActionsIn = {
   losing?: { clients: number; products: number; loss: number; names: string[] } | null;
   /** regular customers who stopped ordering (from «أين نركّز البيع»), the biggest first: monthly real profit stopped */
   lapsed?: Array<{ name: string; monthly: number; last_order: string | null }> | null;
+  /** promises to pay that fall due today (with their grace days), and those broken in the last 30 days */
+  promises?: { due: Array<{ party: string; left: number }>; broken: Array<{ party: string; left: number; date: string }> } | null;
   /** commissions by tier: reps close to the next tier in the period's last days, and what the last closed period earned */
   commission?: { period: string; days_left: number; near: Array<{ rep: string; need: number; rate: number }>; due: { key: string; label: string; amount: number; reps: number } | null } | null;
 };
@@ -130,6 +132,18 @@ export function buildActions(x: ActionsIn): Action[] {
       title: lp.length === 1 ? `${lp[0].name} انقطع عن الشراء` : `${lp.length} عملاء منتظمين انقطعوا عن الشراء`,
       text: `أكبرهم: ${lp.slice(0, 3).map(c => `${c.name} (${k(c.monthly)} ر.س ربحاً في الشهر${c.last_order ? `، آخر طلب ${c.last_order}` : ""})`).join("، ")}.`,
       amount: r2(lp.reduce((t, c) => t + c.monthly, 0)), tab: "pnl", cta: "افتح أين نركّز البيع" });
+
+  const pm = x.promises;
+  if (pm?.broken.length)
+    out.push({ id: `promise:broken:${x.today}`, level: "danger",
+      title: pm.broken.length === 1 ? `${pm.broken[0].party} أخلف وعده بالسداد` : `${pm.broken.length} وعود بالسداد أُخلفت`,
+      text: `${pm.broken.slice(0, 3).map(b => `${b.party}: ${k(b.left)} ر.س كانت موعودة في ${b.date}`).join("، ")}.`,
+      amount: r2(pm.broken.reduce((t, b) => t + b.left, 0)), tab: "clients", cta: "افتح التحصيل" });
+  if (pm?.due.length)
+    out.push({ id: `promise:due:${x.today}`, level: "info",
+      title: pm.due.length === 1 ? `حلّ موعد وعد ${pm.due[0].party} بالسداد` : `${pm.due.length} وعود بالسداد حلّ موعدها`,
+      text: `${pm.due.slice(0, 3).map(d => `${d.party}: ${k(d.left)} ر.س`).join("، ")}. تابعوا الدفعة إن لم تصل.`,
+      amount: r2(pm.due.reduce((t, d) => t + d.left, 0)), tab: "clients", cta: "افتح التحصيل" });
 
   const c = x.commission;
   if (c?.near.length)

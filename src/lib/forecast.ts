@@ -27,7 +27,10 @@ export const SCENARIOS: Record<Scenario, { label: string; sales: number; collect
 export type CashBasis = {
   today: string;
   opening: number;
-  ar: Array<{ unpaid: number; due: string }>;
+  /** open customer invoices; `key` is the collections page's party key (`id:…` or `n:name`) */
+  ar: Array<{ unpaid: number; due: string; key?: string }>;
+  /** open promises to pay by party key: the amount still to come and its date (today or later) */
+  promised?: Record<string, Array<{ amount: number; date: string }>>;
   ap: Array<{ key: string; party: string; unpaid: number; due: string }>;
   /** open offsets by supplier key (`id:…` or `n:name`, as on the suppliers page) */
   offsets: Record<string, number>;
@@ -88,9 +91,18 @@ export function forecast(b: CashBasis, o: Opts, sales: Record<string, number>, i
   const coll = z(), sup = z(), goods = z(), exp = z(), vat = z(), inj = z(), inst = z();
   const at = (m: string) => diff(cur, m);
   // open customer invoices
+  // overdue money a customer promised to pay comes in the promise's month; the rest of the overdue over this month and next
+  const rate = Math.min(1, Math.max(0, o.collect));
+  const promised = new Map(Object.entries(b.promised || {}).map(([key, ps]) => [key, ps.filter(p => p.amount > 0).sort((x, y) => x.date.localeCompare(y.date)).map(p => ({ ...p }))]));
   for (const a of b.ar) {
-    const v = a.unpaid * Math.min(1, Math.max(0, o.collect)); if (!(v > 0)) continue;
-    if (a.due < b.today) { coll[0] += v / 2; if (H > 1) coll[1] += v / 2; } else { const t = at(a.due.slice(0, 7)); if (t < H) coll[t] += v; }
+    let left = a.unpaid; if (!(left > 0)) continue;
+    if (a.due < b.today) {
+      for (const p of (a.key && promised.get(a.key)) || []) {
+        if (left <= 0) break; const take = Math.min(left, p.amount); if (!(take > 0)) continue;
+        p.amount -= take; left -= take; const t = Math.max(0, at(p.date.slice(0, 7))); if (t < H) coll[t] += take * rate;
+      }
+      const v = left * rate; if (v > 0) { coll[0] += v / 2; if (H > 1) coll[1] += v / 2; }
+    } else { const t = at(a.due.slice(0, 7)); if (t < H) coll[t] += left * rate; }
   }
   // open supplier invoices, net of the offsets the supplier still owes us
   const credit = { ...b.offsets };

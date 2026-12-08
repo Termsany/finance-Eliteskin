@@ -10,6 +10,8 @@ import { loadOrders } from "@/lib/offsets-data";
 import { cashBalance, type CashBalance } from "@/lib/cash-balance";
 import { addMonths } from "@/lib/fmt";
 import { forecastMonths, vatDue, type CashBasis, type Saved } from "@/lib/forecast";
+import { openPromises, promiseRows } from "@/lib/promises";
+import { readPromises } from "@/lib/promises-data";
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 
@@ -32,12 +34,13 @@ export async function loadCashBasis(pre?: { inp: Input; fin: ReturnType<typeof c
   const today = pre?.inp.today ?? riyadhToday(), cur = today.slice(0, 7);
   const inp = pre?.inp ?? await loadInput(today);
   const fin = pre?.fin ?? computeFinance(inp, ...basisRange(today));
-  const [balance, orders, app, st, saved] = await Promise.all([
+  const [balance, orders, app, st, saved, promises] = await Promise.all([
     cashBalance(),
     loadOrders().catch(() => []),
     query<AppExpense>(`SELECT id, name, cat, amount::float8, type, start, "end", stop, date::text, note FROM app_expenses`).then(r => r.rows).catch(() => [] as AppExpense[]),
     finSettings(),
     readSaved(),
+    readPromises().catch(() => []),
   ]);
   const months = fin.monthly as Array<{ m: string; sales: number; opex: number; vat_out: number; vat_in: number }>;
   const mo = (m: string) => months.find(x => String(x.m) === m);
@@ -62,7 +65,8 @@ export async function loadCashBasis(pre?: { inp: Input; fin: ReturnType<typeof c
   const plan = fin.plan;
   const basis: CashBasis = {
     today, opening: balance.total ?? 0,
-    ar: fin.ar.open.map(o => ({ unpaid: o.unpaid, due: o.due })),
+    ar: fin.ar.open.map(o => ({ unpaid: o.unpaid, due: o.due, key: o.party_id != null ? `id:${Number(o.party_id)}` : `n:${o.party}` })),
+    promised: openPromises(promiseRows(promises, inp.payments, today), today),
     ap: fin.ap.open.map(o => ({ key: o.party_id ? `id:${o.party_id}` : `n:${o.party}`, party: o.party, unpaid: o.unpaid, due: o.due })),
     offsets, collect: clamp((st?.cash_collect_pct ?? 90) / 100, 0.1, 1),
     lag_in: clamp(Math.round(avgDue(inp.sales) / 30), 0, 3), lag_out: clamp(Math.round(avgDue(inp.purchases) / 30), 0, 3),
