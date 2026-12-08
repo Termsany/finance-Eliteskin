@@ -8,6 +8,7 @@ import { sar, num, pct, C, Card, ExcelBtn, Hint, Kpi, MonthChart, Pill, Table } 
 import { ladder, maxDiscount, neededMargin, unitProfit, type ProductPrefs } from "@/lib/pricing";
 import { ordersAr, summarizeOrder, type Cls, type Move, type OrderLine } from "@/lib/supply";
 import type { SupplyData } from "@/lib/supply-data";
+import { DiscountsCard } from "./discounts";
 
 type X = (s: string) => string;
 type P = AccData["pricing"][number];
@@ -80,6 +81,7 @@ export function Products({ d, x, reload, go, subdomain }: { d: AccData; x: X; re
     <div ref={orderRef} className="scroll-mt-4"><Order sup={sup} onChange={refresh} /></div>
     <Plan sup={sup} />
     <div ref={calcRef} className="scroll-mt-4"><PriceOne d={d} rows={rows} share={share} gm={gm} nm={nm} setGm={setGm} setNm={setNm} pick={pick} setPick={setPick} prefs={prefs} onSaved={refresh} /></div>
+    <DiscountsCard from={d.period.from} to={d.period.to} sub={subdomain} />
     <Guard d={d} sub={subdomain} />
 
     <div ref={tableRef} className="flex scroll-mt-4 flex-wrap items-center gap-1.5">
