@@ -11,10 +11,13 @@ import type { OffsetOrder, OffsetRow } from "@/lib/offsets";
 import { sar, Bars, C } from "./kit";
 import { Drill, OrderForm, Prices, useOffsets } from "./offsets";
 import type { AccData, Open } from "./AccountsHub";
+import { promiseLine } from "@/lib/promises";
+import type { CollectionPlan } from "@/lib/collections-data";
+import { ImpactCard, PromiseBadge, PromiseForm, PromisesSection } from "./collection-plan";
 
 type Kind = "client" | "supplier";
 type Data = { kind: Kind; today: string; current: string; done: number | null; buckets: Bucket[]; parties: PartyLine[]; habits: Record<string, Habit>;
-  totals: { open: number; overdue: number; age: Age } };
+  totals: { open: number; overdue: number; age: Age }; plan: CollectionPlan | null };
 type View = "due" | "age" | "week";
 type Sort = "amount" | "overdue" | "oldest";
 type AgeKey = "ok" | keyof Age;
@@ -72,6 +75,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const [form, setForm] = useState<{ order: OffsetOrder | "new"; preset?: { id: number | null; name: string } } | null>(null);
   const [prices, setPrices] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [promiseFor, setPromiseFor] = useState<PartyLine | null>(null);
 
   const load = useCallback(async () => {
     const j = await fetch(`/api/admin/finance/collections?kind=${kind}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
@@ -103,7 +107,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const reloadOff = useCallback(async () => { await offs.load(); }, [offs]);
   const actOn = (a: SupAlert) => { if (a.kind === "unlinked") setLinking(true); else if (a.key && net?.lines[a.key]) setDrill({ key: a.key, name: net.lines[a.key].supplier, client: null }); };
   const netOf = (key: string) => net?.lines[key];
-  const top = useMemo(() => d ? prioritize(d.parties, d.habits, d.today, kind) : [], [d, kind]);
+  const top = useMemo(() => d ? prioritize(d.parties, d.habits, d.today, kind, 5, { cost: d.plan?.cost, promise: d.plan?.current }) : [], [d, kind]);
   const conc = useMemo(() => d ? concentration(d.parties) : null, [d]);
   const thisMonth = d?.buckets.find(b => b.key === d.current);
   const dueNow = thisMonth ? thisMonth.amount : 0;
@@ -111,12 +115,14 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const chosenSum = chosen.reduce((s, p) => s + p.total, 0), chosenNet = chosen.reduce((s, p) => s + (netOf(p.key)?.net ?? p.total), 0), chosenLate = chosen.reduce((s, p) => s + p.overdue, 0);
 
   const docUrl = (id: number) => `https://${subdomain}/owner/${isC ? "invoices" : "purchase_invoices"}/view/${id}`;
-  const wa = (p: PartyLine) => `https://wa.me/?text=${encodeURIComponent(reminderText({ party: p.party, total: p.total, overdue: p.overdue, rows: p.rows }))}`;
+  const remind = (p: PartyLine) => { const pr = isC ? d?.plan?.current[p.key] : undefined, t = reminderText({ party: p.party, total: p.total, overdue: p.overdue, rows: p.rows });
+    return pr ? `${t}\n${promiseLine(pr)}` : t; };
+  const wa = (p: PartyLine) => `https://wa.me/?text=${encodeURIComponent(remind(p))}`;
   const pdf = (p: PartyLine) => `/report/statement?kind=${kind}&name=${encodeURIComponent(p.party)}${p.party_id ? `&id=${p.party_id}` : ""}`;
   const report = d ? `/report/collections?kind=${kind}&sel=${view === "due" && pick ? pick : d.current}&invoices=1${pick ? "" : "&all=1"}` : "#";
   const toggle = (k: string) => setSel(s => { const c = new Set(s); if (c.has(k)) c.delete(k); else c.add(k); return c; });
   async function copyAll() {
-    try { await navigator.clipboard.writeText(chosen.map(p => reminderText({ party: p.party, total: p.total, overdue: p.overdue, rows: p.rows })).join("\n\n———\n\n")); toast(`نُسخت ${chosen.length} رسالة تذكير.`, "success"); }
+    try { await navigator.clipboard.writeText(chosen.map(remind).join("\n\n———\n\n")); toast(`نُسخت ${chosen.length} رسالة تذكير.`, "success"); }
     catch { toast("تعذر النسخ", "error"); }
   }
   const seg = (on: boolean) => `rounded-lg px-3 py-1.5 text-xs font-bold transition ${on ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`;
@@ -134,7 +140,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
 
   return <div className="space-y-4">
     {/* ── the picture in one glance ── */}
-    <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+    <section className={`grid grid-cols-2 gap-3.5 ${isC && d.plan ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
       <Kpi label={isC ? "لك لدى العملاء" : "عليك للموردين بعد المقاصة"} value={isC || !net ? d.totals.open : net.totals.net} sub={`${cnt(d.parties.length, isC)} · ${d.parties.reduce((s, p) => s + p.rows.length, 0)} فاتورة مفتوحة`} />
       <Kpi label={isC ? "متأخر" : "متأخر السداد"} value={d.totals.overdue} tone={d.totals.overdue ? "warn" : undefined} sub={d.totals.overdue ? `${latePct}% من الإجمالي` : "لا توجد متأخرات"}
         onClick={d.totals.overdue ? () => { setView("age"); setPick(null); setSort("overdue"); } : undefined} />
@@ -142,6 +148,8 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
       {!isC && net && net.totals.offset > 0
         ? <Kpi label="مقاصة لم تُخصم بعد" value={net.totals.offset - net.totals.owes_us} sub={`في دفترة ${n(net.totals.daftra)}${net.totals.owes_us > 0 ? ` · ولك فوق ذلك ${n(net.totals.owes_us)}` : ""}`} />
         : <Kpi label={ring.label} value={null} text={`${Math.round(ring.pct)}%`} sub={isC ? "مما يستحق هذا الشهر" : "من الرصيد لم يحن موعده"} />}
+      {isC && d.plan && <Kpi label="التأخير يكلّف شهرياً" value={d.plan.total_cost.monthly} tone={d.plan.total_cost.monthly ? "warn" : undefined}
+        sub={`كلّف حتى اليوم ${n(d.plan.total_cost.so_far)} ر.س · بتكلفة أموال ${d.plan.money_pct}% سنوياً`} />}
     </section>
 
     <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
@@ -204,12 +212,22 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
             <div className="min-w-0"><b className="block truncate text-[14px] text-[var(--ink)]">{t.party}{p.dup && p.party_id ? <span className="mr-1 text-[11px] font-semibold text-[var(--muted)]" dir="ltr">#{p.party_id}</span> : null}</b><span className="text-[19px] font-bold tabular-nums text-red-700">{sar(t.amount)}</span></div>
           </div>
           <p className="mt-2 min-h-[2.75rem] text-[11.5px] leading-[1.375rem] text-[var(--muted)]">{t.reason}</p>
+          {(t.cost || t.promise) && <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+            {t.promise && <PromiseBadge p={t.promise} />}
+            {t.cost && t.cost.so_far > 0 && <span className="text-orange-800">كلّف التأخير {n(t.cost.so_far)} ر.س · يزيد {n(t.cost.monthly)} شهرياً</span>}
+          </div>}
           <div className="mt-2 flex gap-1.5">
             {isC && <a href={wa(p)} target="_blank" rel="noreferrer" className="flex flex-1 items-center justify-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11.5px] font-bold text-white transition hover:bg-emerald-700"><Icon name="send" size={12} />تذكير واتساب</a>}
+            {isC && <button type="button" onClick={() => setPromiseFor(p)} className="flex-1 rounded-full border border-[var(--border)] px-3 py-1.5 text-[11.5px] font-bold text-[var(--navy)] transition hover:bg-[var(--sky-light)]">سجّل وعداً</button>}
             <button type="button" onClick={() => open(kind, p.party, p.party_id)} className="flex-1 rounded-full border border-[var(--border)] px-3 py-1.5 text-[11.5px] font-bold text-[var(--navy)] transition hover:bg-[var(--sky-light)]">كشف الحساب</button>
           </div>
         </article>; })}</div>
     </section>}
+
+    {isC && d.plan && <ImpactCard plan={d.plan} />}
+    {isC && d.plan && <PromisesSection plan={d.plan} reload={() => void load()} />}
+    {promiseFor && <PromiseForm party={{ key: promiseFor.key, party: promiseFor.party, party_id: promiseFor.party_id, amount: promiseFor.overdue || promiseFor.total, today: d.today }}
+      onClose={() => setPromiseFor(null)} onSaved={() => void load()} />}
 
     {/* ── one filter: by due month or by age ── */}
     <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">

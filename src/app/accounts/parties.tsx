@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useToast } from "@/components/Toast";
 import type { StLine } from "@/lib/fin-books";
 import { sar, num } from "./kit";
+import { PromiseForm } from "./collection-plan";
 
 export type PartyKind = "client" | "supplier";
 
@@ -26,6 +27,7 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
   const url = (id: number) => `https://${subdomain}/owner/${kind === "client" ? "invoices" : "purchase_invoices"}/view/${id}`;
   const isC = kind === "client";
   const reminder = s ? `السلام عليكم ${name}،\nنودّ تذكيركم بأن الرصيد المستحق لنا لديكم ${Math.round(s.totals.open).toLocaleString("en-US")} ر.س${s.totals.overdue ? `، منه ${Math.round(s.totals.overdue).toLocaleString("en-US")} ر.س تجاوز موعد استحقاقه` : ""}.\n${s.open.slice(0, 6).map(o => `• فاتورة ${o.no} بتاريخ ${o.date}: ${Math.round(o.unpaid).toLocaleString("en-US")} ر.س${o.days_late ? ` (متأخرة ${o.days_late} يوم)` : ""}`).join("\n")}\nنرجو تأكيد موعد السداد. شكراً لكم.` : "";
+  const [promise, setPromise] = useState<string | null>(null);
   const copy = async () => { try { await navigator.clipboard.writeText(reminder); toast("تم نسخ رسالة التذكير — الصقها في واتساب", "success"); } catch { toast("تعذر النسخ", "error"); } };
   const lines = s ? (all ? s.lines : s.lines.slice(-25)) : [];
   if (typeof document === "undefined") return null;
@@ -63,6 +65,9 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
           <div className="flex flex-wrap gap-2">
             <a href={pdf} target="_blank" rel="noreferrer" className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">كشف حساب PDF {isC ? "للعميل" : "للمورد"}</a>
             {isC && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">انسخ رسالة تذكير</button>}
+            {isC && s.open.length > 0 && <button type="button" onClick={() => setPromise(new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10))} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">سجّل وعداً بالسداد</button>}
+            {promise && <PromiseForm party={{ key: id ? `id:${Number(id)}` : `n:${name}`, party: name, party_id: id ?? null, amount: s.totals.overdue || s.totals.open,
+              today: promise }} onClose={() => setPromise(null)} onSaved={() => undefined} />}
           </div>
           {s.open.length > 0 && <div><div className="mb-1.5 text-sm font-bold">الفواتير المفتوحة ({s.open.length})</div>
             <div className="space-y-1.5">{s.open.map(o => <a key={o.id} href={o.id ? url(o.id) : undefined} target="_blank" rel="noreferrer" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-xs hover:bg-[var(--sky-light)]">
