@@ -4,9 +4,9 @@ import { sendJson } from "@/lib/send-json";
 import Link from "next/link";
 import { useToast } from "@/components/Toast";
 import type { AccData, Tab } from "./AccountsHub";
-import { sar, num, pct, C, Card, ExcelBtn, Hint, Kpi, Pill, Table } from "./kit";
+import { sar, num, pct, C, Card, ExcelBtn, Hint, Kpi, MonthChart, Pill, Table } from "./kit";
 import { ladder, maxDiscount, neededMargin, unitProfit, type ProductPrefs } from "@/lib/pricing";
-import { summarizeOrder, type Cls, type Move, type OrderLine } from "@/lib/supply";
+import { ordersAr, summarizeOrder, type Cls, type Move, type OrderLine } from "@/lib/supply";
 import type { SupplyData } from "@/lib/supply-data";
 
 type X = (s: string) => string;
@@ -78,6 +78,7 @@ export function Products({ d, x, reload, go, subdomain }: { d: AccData; x: X; re
     </div>
 
     <div ref={orderRef} className="scroll-mt-4"><Order sup={sup} onChange={refresh} /></div>
+    <Plan sup={sup} />
     <div ref={calcRef} className="scroll-mt-4"><PriceOne d={d} rows={rows} share={share} gm={gm} nm={nm} setGm={setGm} setNm={setNm} pick={pick} setPick={setPick} prefs={prefs} onSaved={refresh} /></div>
     <Guard d={d} sub={subdomain} />
 
@@ -136,10 +137,11 @@ function Order({ sup, onChange }: { sup: SupplyData | null; onChange: () => void
   if (!sup || !sum) return <div className="h-48 animate-pulse rounded-2xl bg-white" />;
   const edited = Object.keys(qty).length > 0;
   const save = async (body: unknown, ok: string) => { setBusy(true); const e = await put(body); setBusy(false); if (e) toast(e, "error"); else { toast(ok, "success"); onChange(); } };
-  const cfg = sup.cfg, g = sup.growth, cash = sup.cash;
+  const cfg = sup.cfg, se = sup.seasons, cash = sup.cash;
+  const peak = se.factors.reduce((a, f) => f.factor > a.factor ? f : a, se.factors[0]);
   const approve = () => save({ approve: { month: sup.month, lines: lines.map(l => ({ key: l.key, qty: l.qty })) } }, "اعتُمد طلب الشهر");
 
-  return <Card title={`طلب ${sup.label}`} hint="الكمية = الطلب الشهري المتوقع × (أشهر التغطية + مدة توريد المورد) − الرصيد الحالي، مقرّبة لحجم العبوة. الطلب الشهري المتوقع = معدل البيع منذ بداية بيانات الأصناف × نمو المبيعات في توقع السيولة، أو التزام العيادات إن كان أكبر، + العينات المخططة. الأصناف القديمة والراكدة لا تُطلب."
+  return <Card title={`طلب ${sup.label}`} hint="طلب الشهر هو ما تطلبه «خطة الشراء» هذا الشهر: يُطلب الصنف قبل نفاد رصيده بمدة توريد مورده، بكمية تغطي أشهر التغطية بعد وصوله، مقرّبة لحجم العبوة. طلب كل شهر = معدل البيع منذ بداية بيانات الأصناف × وزن موسم الشهر (أو ما كتبته لذلك الشهر في توقع السيولة)، أو التزام العيادات إن كان أكبر، + العينات المخططة. الأصناف القديمة والراكدة لا تُطلب."
     right={sup.approved ? <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">✓ معتمد {sup.approved.at}</span> : null}>
     <div className="mb-3 flex flex-wrap items-end gap-3 rounded-2xl bg-[var(--bg)] p-3 text-xs">
       <label className="block"><span className="font-bold">أشهر التغطية بعد الوصول</span>
@@ -149,14 +151,14 @@ function Order({ sup, onChange }: { sup: SupplyData | null; onChange: () => void
         <span className="mt-1 flex items-center gap-1"><input type="number" min={0} max={120} defaultValue={cfg.lead} key={cfg.lead} onBlur={e => Number(e.target.value) !== cfg.lead && void save({ cfg: { lead: Number(e.target.value) } }, "حُفظت مدة التوريد")} className="w-16 rounded-lg border border-[var(--border)] bg-white px-2 py-1.5 text-sm" dir="ltr" />يوماً</span></label>
       <label className="flex items-center gap-2 pb-1.5"><input type="checkbox" checked={cfg.samples} onChange={e => void save({ cfg: { samples: e.target.checked } }, "حُفظ")} className="accent-[var(--sky)]" />العينات تُصرف من نفس المخزون</label>
       <div className="mr-auto max-w-md leading-5 text-[var(--muted)]">
-        نمو المبيعات: <b className="text-[var(--ink)]">×{g.factor}</b> {g.forecast ? <>— توقعك لـ{g.next} {sar(g.forecast)} مقابل متوسط {sar(g.avg)}</> : "— لا يوجد توقع محفوظ"} <Link href="/?tab=cash" className="font-bold text-[var(--navy)] hover:underline">غيّره من توقع السيولة ‹</Link>
+        المواسم: أعلى شهر <b className="text-[var(--ink)]">{peak.label} ×{peak.factor}</b> من معدل البيع{se.typed ? ` · ${se.typed} أشهر من توقعك في توقع السيولة` : ""} <Link href="/?tab=summary#goal" className="font-bold text-[var(--navy)] hover:underline">أوزان المواسم في هدف السنة ‹</Link>
         <span className="block">{sup.sources.deals ? `يشمل التزامات ${sup.sources.deals} اتفاقية عيادة` : "لا توجد اتفاقيات عيادات جارية"}{cfg.samples && sup.sources.samples ? ` · وعينات ${sup.sources.samples} صنف` : ""}</span>
       </div>
     </div>
 
     {cash && sum.total > 0 && <div className={`mb-3 rounded-2xl px-4 py-2.5 text-[12.5px] leading-6 ${cash.ok ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
-      يُدفع الطلب في <b>{cash.month}</b> حسب مدة سداد الموردين. توقع السيولة يحتسب لذلك الشهر بضاعة بقيمة {sar(cash.expected_goods)}
-      {sum.total > cash.expected_goods ? <>؛ الطلب يزيد عليها {sar(Math.round(sum.total - cash.expected_goods))}، فيصبح الرصيد المتوقع <b>{sar(Math.round(cash.balance - (sum.total - cash.expected_goods)))}</b>{cash.balance - (sum.total - cash.expected_goods) < cash.floor ? ` — أقل من الحد الآمن ${sar(cash.floor)}: قسّم الطلب أو أجّل أصناف الفئة C.` : " — فوق الحد الآمن."}</> : <>، والطلب في حدودها: لا يغيّر الرصيد المتوقع ({sar(cash.balance)}).</>}
+      يُدفع الطلب في <b>{cash.month}</b> حسب مدة سداد الموردين، والرصيد المتوقع آخر ذلك الشهر مع مشتريات الخطة كلها <b>{sar(cash.balance)}</b>
+      {cash.ok ? " — فوق الحد الآمن." : ` — أقل من الحد الآمن ${sar(cash.floor)}: انظر «خطة الشراء» أسفله لما يمكن تأجيله.`}
     </div>}
 
     {sup.approved && <Received a={sup.approved} />}
@@ -170,7 +172,7 @@ function Order({ sup, onChange }: { sup: SupplyData | null; onChange: () => void
           <a href={`/api/admin/finance/supply/export?supplier=${encodeURIComponent(s.supplier)}`} className="rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-700 ring-1 ring-emerald-200">Excel</a>
         </div>
         <table className="w-full text-xs"><thead className="text-[var(--muted)]"><tr>
-          <th className="p-2 text-right">الصنف</th><th className="p-2">الرصيد</th><th className="p-2">يُباع شهرياً</th><th className="p-2">المتوقع شهرياً</th><th className="p-2">الكمية</th><th className="p-2">سعر الوحدة</th><th className="p-2">القيمة</th><th className="p-2">يكفي بعد الوصول</th>
+          <th className="p-2 text-right">الصنف</th><th className="p-2">الرصيد</th><th className="p-2">يُباع شهرياً</th><th className="p-2">المتوقع الشهر القادم</th><th className="p-2">الكمية</th><th className="p-2">سعر الوحدة</th><th className="p-2">القيمة</th><th className="p-2">ينفد الرصيد</th><th className="p-2">يكفي بعد الوصول</th>
         </tr></thead><tbody className="divide-y divide-[var(--border)]">{s.lines.map(l => <tr key={l.key}>
           <td className="max-w-72 p-2 text-right"><span className="flex items-center gap-1.5"><ClsBadge c={l.cls} /><b className="truncate" dir="auto">{l.name}</b></span><span className="block text-[10.5px] text-[var(--muted)]">{l.why}</span></td>
           <td className="p-2 text-center">{num(l.stock)}</td><td className="p-2 text-center">{num(l.pace, 1)}</td>
@@ -178,6 +180,7 @@ function Order({ sup, onChange }: { sup: SupplyData | null; onChange: () => void
           <td className="p-2 text-center"><input type="number" min={0} step={l.pack} value={l.qty} onChange={e => setQty(q => ({ ...q, [l.key]: Math.max(0, Math.round(Number(e.target.value) || 0)) }))} className={`w-20 rounded-lg border px-2 py-1 text-center font-bold ${l.key in qty ? "border-amber-400 bg-amber-50" : "border-[var(--border)]"}`} dir="ltr" /></td>
           <td className="p-2 text-center">{l.unit === null ? <span className="text-red-700">بدون سعر</span> : sar(l.unit, 2)}</td>
           <td className="p-2 text-center font-bold">{sar(l.total)}</td>
+          <td className="p-2 text-center">{l.run_out ?? "—"}{l.plan[0]?.short_days > 0 && l.plan[0].m === sup.month && <span className="block text-[10px] font-bold text-red-700">ينقص {l.plan[0].short_days} يوماً قبل الوصول</span>}</td>
           <td className="p-2 text-center">{l.demand > 0 ? `${num((Math.max(0, l.stock) + l.qty) / l.demand, 1)} شهر` : "—"}</td>
         </tr>)}</tbody></table>
       </div>)}</div>}
@@ -188,6 +191,48 @@ function Order({ sup, onChange }: { sup: SupplyData | null; onChange: () => void
       <span className="mr-auto" />
       {sup.approved && <button type="button" disabled={busy} onClick={() => void save({ unapprove: sup.month }, "أُلغي الاعتماد")} className="rounded-xl px-3 py-2 text-xs font-bold text-[var(--muted)] ring-1 ring-[var(--border)]">إلغاء الاعتماد</button>}
       <button type="button" disabled={busy} onClick={() => void approve()} className="rounded-xl bg-[var(--navy)] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{sup.approved ? "حدّث الطلب المعتمد" : "اعتمد طلب الشهر"}</button>
+    </div>}
+  </Card>;
+}
+
+/* ═══════════ خطة الشراء ═══════════ */
+function Plan({ sup }: { sup: SupplyData | null }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (!sup) return null;
+  const { plan, cash_plan: cp, season } = sup, total = plan.reduce((t, p) => t + p.total, 0);
+  const chart = cp.rows.map(r => ({ m: r.m, label: r.label, purchases: Math.round(r.purchases), base: Math.round(r.base), balance: Math.round(r.balance) }));
+  const sel = plan.find(p => p.m === open) || null;
+  return <Card title="خطة الشراء — ١٢ شهراً" hint="ما يُطلب كل شهر بحسب سرعة بيع كل صنف ومواسمه ومدة توريد مورده. القيم بسعر الشراء الأخير دون الضريبة. الرصيد «مع الخطة» يحسبه توقع السيولة نفسه بعد أن يُضاف إليه ما تزيد به مشتريات الخطة (مع الضريبة، في شهر سدادها) على البضاعة التي يفترضها من المبيعات؛ والشهر الذي تشتري فيه الخطة أقل لا يُحتسب توفيرًا. ولا يتغير توقعك المحفوظ.">
+    {season && season.total > 0 && <div className="mb-3 rounded-2xl bg-sky-50 px-4 py-2.5 text-[12.5px] leading-6 text-sky-950">
+      <b>{season.label}</b> يبدأ {season.start} (بعد {season.days_away} يوماً). الخطة تطلب قبله {ordersAr(season.count)} بقيمة <b>{sar(season.total)}</b>، {season.count === 1 ? "في" : season.count === 2 ? "أولهما في" : "أولها في"} <b>{season.first}</b>.
+    </div>}
+    <div className="mb-3 grid gap-3 sm:grid-cols-3">
+      <Kpi icon="products" label="مشتريات الـ١٢ شهراً" value={sar(total)} />
+      <Kpi icon="wallet" label="أدنى رصيد مع الخطة" value={sar(cp.lowest.balance)} sub={cp.lowest.label} />
+      <Kpi icon="check" tone={cp.below ? "bad" : "good"} label="السيولة" value={cp.below ? `تنقص ${sar(cp.below.short)}` : "تكفي"} sub={cp.below ? `في ${cp.below.label}، تحت الحد الآمن ${sar(cp.floor)}` : `فوق الحد الآمن ${sar(cp.floor)} كل الأشهر`} />
+    </div>
+    {cp.below && <div className="mb-3 rounded-2xl bg-amber-50 px-4 py-2.5 text-[12.5px] leading-6 text-amber-900">
+      ينزل الرصيد مع الخطة عن الحد الآمن في <b>{cp.below.label}</b>. {cp.deferrable.count ? <>يمكن تأجيل {ordersAr(cp.deferrable.count)} من أصناف الفئة C بقيمة {sar(cp.deferrable.total)} تُدفع قبله، </> : null}أو تقسيم أكبر طلب قبله على شهرين، أو جرّب ضخًّا في «ماذا لو» من صفحة الربح والنقدية.
+    </div>}
+    <MonthChart data={chart} series={[{ key: "purchases", label: "مشتريات الخطة", color: C.amber }, { key: "base", label: "الرصيد بافتراض التوقع", color: C.mint }, { key: "balance", label: "الرصيد مع الخطة", color: C.teal }]} onPick={m => setOpen(open === m ? null : m)} height={170} />
+    <div className="mt-3 overflow-x-auto"><table className="w-full text-xs"><thead className="text-[var(--muted)]"><tr>
+      <th className="p-2 text-right">الشهر</th><th className="p-2">الطلبات</th><th className="p-2">المشتريات</th><th className="p-2">تُدفع (مع الضريبة)</th><th className="p-2">بضاعة يفترضها التوقع</th><th className="p-2">الرصيد مع الخطة</th><th className="p-2 text-right">الموردون</th>
+    </tr></thead><tbody className="divide-y divide-[var(--border)]">{plan.map((p, t) => { const r = cp.rows[t]; return <tr key={p.m} onClick={() => setOpen(open === p.m ? null : p.m)} className={`cursor-pointer hover:bg-[var(--bg)] ${open === p.m ? "bg-[var(--bg)]" : ""}`}>
+      <td className="p-2 text-right font-bold">{r.label}</td>
+      <td className="p-2 text-center">{p.items.length || "—"}{p.short > 0 && <span className="block text-[10px] font-bold text-red-700">{p.short} ينقص قبل وصوله</span>}</td>
+      <td className="p-2 text-center font-bold">{p.total ? sar(p.total) : "—"}</td>
+      <td className="p-2 text-center">{r.paid ? sar(r.paid) : "—"}</td><td className="p-2 text-center text-[var(--muted)]">{sar(r.assumed)}</td>
+      <td className={`p-2 text-center font-bold ${r.balance < cp.floor ? "text-red-700" : ""}`}>{sar(r.balance)}</td>
+      <td className="p-2 text-right text-[var(--muted)]">{p.suppliers.slice(0, 3).map(x => x.supplier).join("، ")}{p.suppliers.length > 3 ? ` و${p.suppliers.length - 3} آخرون` : ""}</td>
+    </tr>; })}</tbody></table></div>
+    {sel && sel.items.length > 0 && <div className="mt-3 rounded-2xl border border-[var(--border)] p-3">
+      <b className="text-[13px] text-[var(--navy)]">طلبات {cp.rows.find(r => r.m === sel.m)?.label}</b>
+      <table className="mt-2 w-full text-xs"><thead className="text-[var(--muted)]"><tr><th className="p-1.5 text-right">الصنف</th><th className="p-1.5">المورد</th><th className="p-1.5">يُطلب في</th><th className="p-1.5">يصل</th><th className="p-1.5">الكمية</th><th className="p-1.5">القيمة</th></tr></thead>
+        <tbody className="divide-y divide-[var(--border)]">{sel.items.map((i, k) => <tr key={`${i.key}${k}`}>
+          <td className="p-1.5 text-right"><span className="flex items-center gap-1.5"><ClsBadge c={i.cls} /><b dir="auto">{i.name}</b></span></td><td className="p-1.5 text-center" dir="auto">{i.supplier}</td>
+          <td className="p-1.5 text-center">{i.day}</td><td className="p-1.5 text-center">{i.arrive}{i.short_days > 0 && <span className="block text-[10px] font-bold text-red-700">بعد نفاده بـ{i.short_days} يوماً</span>}</td>
+          <td className="p-1.5 text-center font-bold">{num(i.qty)}</td><td className="p-1.5 text-center">{sar(i.total)}</td>
+        </tr>)}</tbody></table>
     </div>}
   </Card>;
 }

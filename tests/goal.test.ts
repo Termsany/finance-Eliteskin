@@ -54,13 +54,15 @@ describe("goal alerts", async () => {
   const { buildActions } = await import("@/lib/today");
   const base = { today: "2027-01-20", month_label: "يناير", overdue: [], ap_week: [], order: null, cash_below: null, below_cost: { lines: 0, loss: 0 },
     deals: [], samples: [], vat: null, sync_error: null, cost_coverage: 100 };
-  it("asks for a goal, warns when the month is behind it, before a season with too little stock, and about losing lines", () => {
+  it("asks for a goal, warns when the month is behind it, before a season the plan buys for, about products running out, and about losing lines", () => {
     expect(buildActions({ ...base, goal: { missing: true, target: 0, expected: 0, actual: 0, day: 20 } }).map(a => a.id)).toEqual(["goal:none:2027"]);
     const a = buildActions({ ...base, goal: { missing: false, target: 30000, expected: 19000, actual: 12000, day: 20 },
-      season: { label: "رمضان وعيد الفطر", start: "2027-02-08", days_away: 19, sales: 200000, cogs: 120000, stock: 80000 },
+      season: { label: "رمضان وعيد الفطر", start: "2027-02-08", days_away: 19, total: 40000, count: 3, first: "2027-01-15" },
+      short: [{ key: "p1", name: "صنف أ", run_out: "2027-01-25", days: 6 }],
       losing: { clients: 2, products: 0, loss: 3500, names: ["عميل أ", "عميل ب"] } });
     expect(a.find(x => x.id === "goal:2027-01")).toMatchObject({ level: "warn", amount: 7000 });
-    expect(a.find(x => x.id === "season:2027-02-08")).toMatchObject({ level: "warn", amount: 40000 });
+    expect(a.find(x => x.id === "season:2027-02-08")).toMatchObject({ level: "warn", amount: 40000 });   // its first order is due
+    expect(a.find(x => x.id === "short:2027-01-20")).toMatchObject({ level: "danger", title: "صنف أ ينفد قبل أن يصل طلب جديد" });
     expect(a.find(x => x.id === "losing:2027-01")?.title).toContain("2 عملاء");
     expect(buildActions({ ...base, goal: { missing: false, target: 30000, expected: 5000, actual: 4000, day: 6 } })).toHaveLength(0);  // too early in the month
   });
