@@ -337,10 +337,11 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
       </span>
     </div>}
 
-    {off && form && <OrderForm order={form.order} d={off} preset={form.preset} onClose={() => setForm(null)} reload={reloadOff} toast={toast} />}
     {off && drill && <Drill d={off} supplier={drill.name} pick={drillPick} client={drill.client}
-      onPick={c => setDrill({ ...drill, client: c })} onBack={() => drill.client ? setDrill({ ...drill, client: null }) : setDrill(null)} onClose={() => setDrill(null)}
+      onPick={c => setDrill({ ...drill, client: c })} onBack={() => { if (form) return; if (drill.client) setDrill({ ...drill, client: null }); else setDrill(null); }} onClose={() => setDrill(null)}
       move={offs.move} del={id => void offs.del(id)} edit={o => setForm({ order: o })} openSup={() => open("supplier", drill.name)} toast={toast} />}
+    {/* after the drill-down so the edit form opens on top of it */}
+    {off && form && <OrderForm order={form.order} d={off} preset={form.preset} onClose={() => setForm(null)} reload={reloadOff} toast={toast} />}
     {off && prices && <Sheet title="الأسعار المتفق عليها" onClose={() => setPrices(false)}><Prices d={off} reload={reloadOff} toast={toast} /></Sheet>}
     {off && linking && <Sheet title="ربط أسماء المقاصة بموردي دفترة" onClose={() => setLinking(false)}><LinkNames off={off} reload={reloadOff} toast={toast} /></Sheet>}
   </div>;

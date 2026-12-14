@@ -142,7 +142,9 @@ export function OrderForm({ order, d, preset, onClose, reload, toast }: { order:
   const o = isNew ? null : order;
   const choice = (c: SupplierChoice) => `${c.name} #${c.id}`;
   const start = o ? { id: o.supplier_id, name: o.supplier } : preset || { id: null, name: "" };
-  const [supText, setSupText] = useState(start.id ? `${start.name} #${start.id}` : "");
+  // match the Daftra supplier by id: the drill-down shows the order under the supplier's display name, which may differ
+  const startChoice = start.id ? d.supplier_choices.find(c => c.id === start.id) : undefined;
+  const [supText, setSupText] = useState(startChoice ? choice(startChoice) : start.id ? `${start.name} #${start.id}` : "");
   const picked = d.supplier_choices.find(c => supText === choice(c)) || null;
   const supplier = picked?.name || "";
   const [client, setClient] = useState(o?.client || "");
