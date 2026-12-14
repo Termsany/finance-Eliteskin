@@ -35,12 +35,15 @@ export function useOffsets(toast: Toast, on = true) {
   return { d, load, move, del };
 }
 
+/** The supplier-facing offsets letter for one supplier (by Daftra id when linked). */
+export const letterHref = (id: number | null, name: string) => `/report/offsets/supplier?${id ? `id=${id}&` : ""}name=${encodeURIComponent(name)}`;
+
 const ST: Record<OffsetStatus, string> = { printed: "bg-slate-100 text-slate-700", collected: "bg-amber-50 text-amber-800", settled: "bg-emerald-50 text-emerald-700" };
 
 /** «مقاصة الموردين»: every order from printed → collected → settled, and what each supplier still owes us in price differences. */
 /* ───────── supplier → customer → invoices drill-down ───────── */
-export function Drill({ d, supplier, pick, client, onPick, onBack, onClose, move, del, edit, openSup, toast }: {
-  d: Data; supplier: string; pick: (r: OffsetRow) => boolean; client: string | null; onPick: (c: string) => void; onBack: () => void; onClose: () => void;
+export function Drill({ d, supplier, report, pick, client, onPick, onBack, onClose, move, del, edit, openSup, toast }: {
+  d: Data; supplier: string; report: string; pick: (r: OffsetRow) => boolean; client: string | null; onPick: (c: string) => void; onBack: () => void; onClose: () => void;
   move: (id: number, body: Record<string, unknown>, ok: string) => Promise<boolean>; del: (id: number) => void; edit: (o: OffsetOrder) => void; openSup: () => void; toast: (m: string, t?: "success" | "error") => void }) {
   const [openRow, setOpenRow] = useState<number | null>(null);
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") onBack(); }; document.addEventListener("keydown", h); return () => document.removeEventListener("keydown", h); }, [onBack]);
@@ -62,7 +65,8 @@ export function Drill({ d, supplier, pick, client, onPick, onBack, onClose, move
         <button type="button" onClick={onBack} aria-label="رجوع" className="flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--sky-light)]"><span className="text-[14px]">›</span>رجوع</button>
         <div className="min-w-0"><div className="truncate text-[15px] font-bold text-[var(--ink)]">{title}</div>
           <div className="text-[11.5px] text-[var(--muted)]">{client ? `${orders.length} فاتورة` : `${clients.length} عميل`} · مطلوب مقاصته {sar(openTotal)}</div></div>
-        <button type="button" onClick={onClose} aria-label="إغلاق" className="mr-auto grid h-8 w-8 place-items-center rounded-full text-lg hover:bg-[var(--sky-light)]">✕</button>
+        <a href={report} target="_blank" rel="noreferrer" className="mr-auto shrink-0 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-800">تقرير المقاصة للمورد</a>
+        <button type="button" onClick={onClose} aria-label="إغلاق" className="grid h-8 w-8 place-items-center rounded-full text-lg hover:bg-[var(--sky-light)]">✕</button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
         {!client ? <>

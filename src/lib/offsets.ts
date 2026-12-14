@@ -123,3 +123,16 @@ export function offsetMessage(supplier: string, rows: OffsetRow[]) {
   const lines = open.slice(0, 12).map(r => `• ${r.order_date}${r.ref ? ` (فاتورة ${r.ref})` : ""} — ${r.client}: ${k(r.open)} ر.س${r.status === "collected" ? " (حُصّلت من العميل)" : r.status === "settled" ? " (متبقٍ من مقاصة سابقة)" : ""}`);
   return `السلام عليكم ${supplier}،\nيُرجى خصم فرق السعر المتفق عليه من حسابنا، الإجمالي ${k(total)} ر.س:\n${lines.join("\n")}\nشكراً لكم.`;
 }
+
+/** Does an order belong to this supplier? By Daftra id when we have one (plus unlinked orders under the same name), else by name. */
+export const ofSupplier = (r: Pick<OffsetRow, "supplier" | "supplier_id">, s: { id: number | null; name: string }) =>
+  s.id ? r.supplier_id === s.id || (!r.supplier_id && r.supplier === s.name) : r.supplier === s.name;
+
+/** The letter to one supplier: what it collected and should deduct now, what fell short before, and what is not collected yet. */
+export function supplierLetter(rows: OffsetRow[], s: { id: number | null; name: string }) {
+  const mine = rows.filter(r => r.open > 0 && ofSupplier(r, s)).sort((a, b) => a.order_date.localeCompare(b.order_date) || a.id - b.id);
+  const collected = mine.filter(r => r.status === "collected"), earlier = mine.filter(r => r.status === "settled"), printed = mine.filter(r => r.status === "printed");
+  const sum = (xs: OffsetRow[]) => r2(xs.reduce((t, r) => t + r.open, 0));
+  const now = r2(sum(collected) + sum(earlier)), later = sum(printed);
+  return { collected, earlier, printed, totals: { collected: sum(collected), earlier: sum(earlier), now, later, all: r2(now + later) } };
+}
