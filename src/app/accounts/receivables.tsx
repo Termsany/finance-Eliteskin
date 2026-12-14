@@ -9,7 +9,7 @@ import { concentration, prioritize, type Habit } from "@/lib/receivables";
 import { netSuppliers, orderKey, supplierAlerts, type SupAlert } from "@/lib/supplier-net";
 import type { OffsetOrder, OffsetRow } from "@/lib/offsets";
 import { sar, Bars, C } from "./kit";
-import { Drill, OrderForm, Prices, useOffsets } from "./offsets";
+import { Drill, letterHref, OrderForm, Prices, useOffsets } from "./offsets";
 import type { AccData, Open } from "./AccountsHub";
 import { promiseLine } from "@/lib/promises";
 import type { CollectionPlan } from "@/lib/collections-data";
@@ -293,6 +293,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
                 <a href={pdf(p)} target="_blank" rel="noreferrer" className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)]">كشف PDF</a>
                 {isC && <a href={wa(p)} target="_blank" rel="noreferrer" className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">تذكير واتساب</a>}
                 {!isC && nl && nl.orders > 0 && <button type="button" onClick={() => setDrill({ key: p.key, name: p.party, client: null })} className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">أوامر المقاصة ({nl.orders})</button>}
+                {!isC && nl && nl.offset > 0 && <a href={letterHref(p.party_id, p.party)} target="_blank" rel="noreferrer" className="rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800">تقرير المقاصة للمورد</a>}
                 {!isC && off && <button type="button" onClick={() => setForm({ order: "new", preset: { id: p.party_id, name: p.party } })} className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)]">+ أمر مقاصة</button>}
                 {p.party_id && <a href={`https://${subdomain}/owner/${isC ? "clients" : "suppliers"}/view/${p.party_id}`} target="_blank" rel="noreferrer" className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--navy)]">فتح في دفترة</a>}
               </div>
@@ -339,7 +340,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
 
     {off && drill && <Drill d={off} supplier={drill.name} pick={drillPick} client={drill.client}
       onPick={c => setDrill({ ...drill, client: c })} onBack={() => { if (form) return; if (drill.client) setDrill({ ...drill, client: null }); else setDrill(null); }} onClose={() => setDrill(null)}
-      move={offs.move} del={id => void offs.del(id)} edit={o => setForm({ order: o })} openSup={() => open("supplier", drill.name)} toast={toast} />}
+      report={letterHref(netOf(drill.key)?.supplier_id ?? null, drill.name)} move={offs.move} del={id => void offs.del(id)} edit={o => setForm({ order: o })} openSup={() => open("supplier", drill.name)} toast={toast} />}
     {/* after the drill-down so the edit form opens on top of it */}
     {off && form && <OrderForm order={form.order} d={off} preset={form.preset} onClose={() => setForm(null)} reload={reloadOff} toast={toast} />}
     {off && prices && <Sheet title="الأسعار المتفق عليها" onClose={() => setPrices(false)}><Prices d={off} reload={reloadOff} toast={toast} /></Sheet>}
