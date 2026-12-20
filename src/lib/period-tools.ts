@@ -15,7 +15,9 @@ export function parseSpread(v: string | null | undefined): Record<number, number
 const shiftMonth = (date: string, i: number) => {
   const y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7)) - 1 + i, d = Number(date.slice(8, 10));
   const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12, last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
-  return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+  // a payment on its month's last day keeps to month ends (30 Nov → 31 Dec → 31 Jan), not to the 30th
+  const endOfMonth = d === new Date(Date.UTC(y, Number(date.slice(5, 7)), 0)).getUTCDate();
+  return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(endOfMonth ? last : Math.min(d, last)).padStart(2, "0")}`;
 };
 
 /**

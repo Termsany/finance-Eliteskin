@@ -76,6 +76,7 @@ export function monthFigures(inp: Input, L: Ledger | null, m: string): MonthFigu
 }
 /** Which kept figures moved since the month was closed (≥ 1 riyal). */
 export function drift(kept: MonthFigures, now: MonthFigures) {
-  return CLOSE_FIELDS.filter(([f]) => f in kept && Math.abs((now[f] ?? 0) - kept[f]) >= 1)
+  // compared in halalas: 16.22 − 15.22 is 0.99999… in floating point and would hide a one-riyal move
+  return CLOSE_FIELDS.filter(([f]) => f in kept && Math.abs(Math.round((now[f] ?? 0) * 100) - Math.round(kept[f] * 100)) >= 100)
     .map(([f, label]) => ({ field: f, label, kept: kept[f], now: r2(now[f] ?? 0), diff: r2((now[f] ?? 0) - kept[f]) }));
 }
