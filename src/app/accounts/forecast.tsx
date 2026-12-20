@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { parseAmount } from "@/lib/amount";
+import { forecastSales, optionalMoney } from "@/lib/input-payloads";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { CashBasisData } from "@/lib/cash-basis";
@@ -12,7 +14,8 @@ import { AppExpenses } from "./app-expenses";
 import { WhatIf } from "./whatif";
 
 export type CashNow = { balance: CashBasisData["balance"]; vat_due: number };
-const n = (s: string) => { const v = Number(String(s).replace(/,/g, "")); return Number.isFinite(v) ? v : 0; };
+/** For the live figures only: what the field reads as now (0 while blank or unreadable). Saving checks every field with the shared parser. */
+const n = (s: string) => { const v = parseAmount(s, { allowBlank: true, allowNegative: true }); return v.ok ? v.value ?? 0 : 0; };
 const fmt = (v: number) => Math.round(v).toLocaleString("en-US");
 const uid = () => Math.random().toString(36).slice(2, 9);
 const blank = (s: string | undefined) => s === undefined || s.trim() === "";
@@ -31,6 +34,9 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
   const [bal, setBal] = useState("");
   const [sug, setSug] = useState<ReturnType<typeof suggestInjection> | "none" | null>(null);
   const [terms, setTerms] = useState(false);
+  const [err, setErr] = useState("");
+  const [badNums, setBadNums] = useState<Record<string, string>>({});
+  const markBad = useCallback((key: string, error: string) => setBadNums(x => { const y = { ...x }; if (error) y[key] = error; else delete y[key]; return y; }), []);
 
   const load = useCallback(async (keepEdits = false) => {
     const j = await fetch("/api/admin/finance/forecast", { cache: "no-store" }).then(r => r.json()).catch(() => null);
@@ -67,18 +73,35 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
 
   if (!d || !b || !o || !fc) return <div className="h-40 animate-pulse rounded-2xl bg-white" />;
   const below = fc.below(fl);
-  const edit = (f: () => void) => { f(); setDirty(true); setSug(null); };
+  const edit = (f: () => void) => { f(); setDirty(true); setSug(null); setErr(""); };
   const setAll = (f: (i: number) => number) => edit(() => setSales(s => ({ ...s, ...Object.fromEntries(months.slice(1).map((m, i) => [m, fmt(f(i))])) })));
   const put = async (body: unknown, ok: string) => {
-    const r = await sendJson("/api/admin/finance/forecast", body);
-    const j = await r.json().catch(() => null);
-    if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return false; }
-    toast(ok, "success"); return true;
+    setErr("");
+    try {
+      const r = await sendJson("/api/admin/finance/forecast", body);
+      const j = await r.json().catch(() => null);
+      if (!r.ok) { setErr(j?.error || "تعذر الحفظ؛ لم يُغيَّر شيء."); return false; }
+      toast(ok, "success"); return true;
+    } catch { setErr("تعذر الاتصال بالخادم؛ لم يُحفظ شيء، وبقيت القيم المكتوبة كما هي."); return false; }
   };
   async function save() {
+    if (saving) return;
+    // every field is read with the shared parser first; one that can't be read stops the save and nothing is sent
+    const s = forecastSales(months, sales, avg, monthLabel), f = optionalMoney(floor, "الحد الآمن"), x = optionalMoney(opex, "المصروفات المعتادة شهرياً");
+    const injBad = Object.entries(badNums).find(([k]) => inj.some(i => k.startsWith(`${i.id}:`)));
+    const problem = !s.ok ? s.error : !f.ok ? f.error : !x.ok ? x.error : injBad ? injBad[1] : "";
+    if (problem || !s.ok || !f.ok || !x.ok) { setErr(problem); return; }
     setSaving(true);
-    const ok = await put({ forecast: { sales: typed, floor: blank(floor) ? null : n(floor), opex: blank(opex) ? null : n(opex), injections: inj } }, "تم حفظ التوقع");
-    setSaving(false); if (ok) { setDirty(false); await load(true); }
+    try {
+      const ok = await put({ forecast: { sales: s.body, floor: f.body, opex: x.body, injections: inj } }, "تم حفظ التوقع");
+      if (ok) { setDirty(false); await load(true); }
+    } finally { setSaving(false); }
+  }
+  async function saveBalance() {
+    const v = optionalMoney(bal, "رصيد البنك", true);
+    if (!v.ok) { setErr(v.error); return; }
+    if (v.body === null) return;
+    if (await put({ cash_balance: v.body }, "تم حفظ الرصيد")) await load(true);
   }
   const addInj = (x: Omit<Injection, "id">) => edit(() => setInj(l => [...l, { ...x, id: uid() }]));
   const tone = fc.lowest.balance < 0 ? "red" : below ? "amber" : "green";
@@ -86,11 +109,12 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
   const usualDaftra = d.usual.daftra, gmPct = Math.round(o.gm * 100);
 
   return <div className="space-y-4">
+    <p role="alert" aria-live="assertive" className={err ? "rounded-xl bg-red-50 px-3 py-2 text-[12.5px] font-bold text-red-800" : "sr-only"}>{err}</p>
     {/* ── the balance it starts from ── */}
     {d.balance.source !== "daftra" && <Card title="رصيد البنك اليوم" hint="لا ترسل دفترة أرصدة حسابات البنك، لذا أدخل رصيدك الفعلي اليوم ليبدأ منه التوقع. وإذا أرسلتها دفترة لاحقاً، تُستخدم تلقائياً.">
       <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-        <input value={bal} onChange={e => setBal(e.target.value)} inputMode="decimal" dir="ltr" placeholder="مثلاً 250,000" className="w-44 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-left font-bold" />
-        <button type="button" disabled={blank(bal)} onClick={async () => { if (await put({ cash_balance: n(bal) }, "تم حفظ الرصيد")) await load(true); }} className="rounded-xl bg-[var(--navy)] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-40">حفظ الرصيد</button>
+        <input value={bal} onChange={e => { setBal(e.target.value); setErr(""); }} inputMode="decimal" dir="ltr" placeholder="مثلاً 250,000" className="w-44 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-left font-bold" />
+        <button type="button" disabled={blank(bal)} onClick={() => void saveBalance()} className="rounded-xl bg-[var(--navy)] px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-40">حفظ الرصيد</button>
         <span className="text-[var(--muted)]">{d.balance.as_of ? `آخر تحديث ${d.balance.as_of}` : "لم يُسجَّل رصيد بعد — يبدأ التوقع من الصفر"}</span>
       </div>
     </Card>}
@@ -183,11 +207,11 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
         return <div key={x.id} className="flex flex-wrap items-end gap-2 rounded-xl bg-[var(--bg)] p-2 text-[12px]">
           <Sel label="النوع" value={x.kind} onChange={v => set({ kind: v as Injection["kind"], n: v === "loan" ? x.n || 12 : 0, rate: v === "loan" ? x.rate || 10 : 0 })} opts={[["capital", "من الشركاء"], ["loan", "تمويل بأقساط"]]} />
           <Sel label="الشهر" value={x.month} onChange={v => set({ month: v })} opts={months.map(m => [m, monthLabel(m)])} />
-          <Num label="المبلغ" value={x.amount} w="w-28" onChange={v => set({ amount: v })} />
+          <Num label="المبلغ" value={x.amount} w="w-28" onChange={v => set({ amount: v })} onBad={e => markBad(`${x.id}:amount`, e)} />
           {x.kind === "loan" && <>
-            <Num label="عدد الأقساط" value={x.n} w="w-16" onChange={v => set({ n: Math.max(1, Math.round(v)) })} />
-            <Num label="الفائدة السنوية %" value={x.rate} w="w-16" onChange={v => set({ rate: v })} />
-            <Num label="أشهر السماح" value={x.grace} w="w-16" onChange={v => set({ grace: Math.round(v) })} />
+            <Num label="عدد الأقساط" value={x.n} w="w-16" decimals={0} onChange={v => set({ n: Math.max(1, Math.round(v)) })} onBad={e => markBad(`${x.id}:n`, e)} />
+            <Num label="الفائدة السنوية %" value={x.rate} w="w-16" max={60} onChange={v => set({ rate: v })} onBad={e => markBad(`${x.id}:rate`, e)} />
+            <Num label="أشهر السماح" value={x.grace} w="w-16" decimals={0} max={24} onChange={v => set({ grace: Math.round(v) })} onBad={e => markBad(`${x.id}:grace`, e)} />
             <span className="pb-1.5 text-[11px] text-[var(--muted)]">القسط {sar(x.amount * annuity(x.rate, x.n))}</span></>}
           <button type="button" aria-label="حذف" onClick={() => edit(() => setInj(l => l.filter((_, j) => j !== i)))} className="mr-auto rounded-lg p-1.5 text-red-700 hover:bg-red-50"><Icon name="trash" size={15} /></button>
         </div>;
@@ -235,11 +259,21 @@ function Sel({ label, value, onChange, opts }: { label: string; value: string; o
   return <label><span className="block text-[10.5px] text-[var(--muted)]">{label}</span>
     <select value={value} onChange={e => onChange(e.target.value)} className="mt-0.5 rounded-lg border border-[var(--border)] bg-white px-2 py-1.5 font-bold">{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
 }
-function Num({ label, value, onChange, w }: { label: string; value: number; onChange: (v: number) => void; w: string }) {
+/** A number field that passes on only what it can read; while the text can't be read it says why and tells the page (`onBad`). */
+function Num({ label, value, onChange, onBad, w, decimals = 2, max }: { label: string; value: number; onChange: (v: number) => void; onBad: (error: string) => void; w: string; decimals?: number; max?: number }) {
   const [s, setS] = useState(value ? fmt(value) : "");
-  useEffect(() => { if (n(s) !== value) setS(value ? fmt(value) : ""); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [bad, setBad] = useState("");
+  useEffect(() => { if (!bad && n(s) !== value) setS(value ? fmt(value) : ""); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const change = (t: string) => {
+    setS(t);
+    const r = parseAmount(t, { label, allowBlank: true, decimals, max });
+    const e = r.ok ? "" : r.error;
+    setBad(e); onBad(e);
+    if (r.ok) onChange(r.value ?? 0);
+  };
   return <label><span className="block text-[10.5px] text-[var(--muted)]">{label}</span>
-    <input value={s} inputMode="decimal" dir="ltr" onChange={e => { setS(e.target.value); onChange(n(e.target.value)); }} className={`mt-0.5 rounded-lg border border-[var(--border)] bg-white px-2 py-1.5 text-left font-bold ${w}`} /></label>;
+    <input value={s} inputMode="decimal" dir="ltr" aria-invalid={!!bad} onChange={e => change(e.target.value)} className={`mt-0.5 rounded-lg border bg-white px-2 py-1.5 text-left font-bold ${bad ? "border-red-400" : "border-[var(--border)]"} ${w}`} />
+    {bad && <span role="alert" className="mt-0.5 block max-w-48 text-[10.5px] text-red-700">{bad}</span>}</label>;
 }
 
 function BalanceChart({ rows, floor }: { rows: FcRow[]; floor: number }) {

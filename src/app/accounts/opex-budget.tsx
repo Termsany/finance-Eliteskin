@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { sendJson } from "@/lib/send-json";
+import { budgetBody, budgetCell } from "@/lib/input-payloads";
 import { CATS, CAT_KEYS, type CatKey } from "@/lib/expenses";
 import { KIND_LABEL, monthTotal, yearLabel, type MonthBudget } from "@/lib/opex-budget";
 import type { OpexBudgetData } from "@/lib/opex-budget-data";
@@ -9,7 +10,7 @@ import { sar, mLabel, Card } from "./kit";
 
 const th = "p-2 text-right font-semibold", td = "p-2 align-top";
 const n0 = (v: number) => Math.round(v).toLocaleString("en-US");
-const parse = (v: string) => { const x = Number(v.replace(/,/g, "")); return Number.isFinite(x) && x > 0 ? x : 0; };
+const parse = budgetCell;
 type Grid = Record<string, Record<CatKey, string>>;
 const toGrid = (months: string[], src: (m: string) => MonthBudget): Grid =>
   Object.fromEntries(months.map(m => [m, Object.fromEntries(CAT_KEYS.map(k => [k, src(m)[k] ? String(Math.round(src(m)[k]!)) : ""])) as Record<CatKey, string>]));
@@ -22,13 +23,14 @@ export function BudgetSection({ onChange }: { onChange: () => void }) {
   const [err, setErr] = useState(false);
   const [grid, setGrid] = useState<Grid | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saveErr, setSaveErr] = useState("");
 
   const load = useCallback(async () => {
     setErr(false);
     const j = await fetch(`/api/admin/finance/opex-budget${from ? `?from=${from}` : ""}`, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
     if (j?.months) setD(j); else setErr(true);
   }, [from]);
-  useEffect(() => { setGrid(null); void load(); }, [load]);
+  useEffect(() => { setGrid(null); setSaveErr(""); void load(); }, [load]);
 
   const head = { title: "الموازنة", hint: "موازنة لكل بند من بنود المصروفات في كل شهر من السنة المالية، تُقارن بما سُجّل في دفترة. لا يُكتب شيء في دفترة." };
   if (err) return <Card {...head}><p className="text-sm text-[var(--muted)]">تعذر تحميل الموازنة.</p></Card>;
@@ -36,24 +38,31 @@ export function BudgetSection({ onChange }: { onChange: () => void }) {
 
   const t = d.track, p = d.proposal, months = d.months;
   const has = d.saved || !!d.flat;
-  const save = async (months_: Record<string, MonthBudget>, msg: string) => {
-    setBusy(true);
-    const r = await sendJson("/api/admin/finance/opex-budget", { from: months[0], months: months_ }, "PUT");
-    setBusy(false);
-    if (!r.ok) { toast((await r.json().catch(() => null))?.error || "تعذر الحفظ", "error"); return; }
-    toast(msg, "success"); setGrid(null); await load(); onChange();
+  // one request at a time; the grid is kept on any error so nothing typed is lost
+  const act = async (call: () => Promise<Response>, ok: string, after: () => void = () => {}) => {
+    if (busy) return false;
+    setBusy(true); setSaveErr("");
+    try {
+      const r = await call();
+      if (!r.ok) { setSaveErr((await r.json().catch(() => null))?.error || "تعذر الحفظ؛ لم يُغيَّر شيء."); return false; }
+      toast(ok, "success"); after(); await load(); onChange(); return true;
+    } catch { setSaveErr("تعذر الاتصال بالخادم؛ لم يُحفظ شيء، وبقيت القيم المكتوبة كما هي."); return false; }
+    finally { setBusy(false); }
   };
-  const fromGrid = (g: Grid) => Object.fromEntries(months.map(m => [m, Object.fromEntries(CAT_KEYS.filter(k => parse(g[m][k]) > 0).map(k => [k, parse(g[m][k])]))]));
+  // the whole year is always sent: a month left out would otherwise lose its saved budget
+  const save = (months_: Record<string, MonthBudget>, msg: string) =>
+    act(() => sendJson("/api/admin/finance/opex-budget", { from: months[0], months: Object.fromEntries(months.map(m => [m, months_[m] || {}])) }, "PUT"), msg, () => setGrid(null));
+  const saveGrid = (g: Grid) => {
+    const built = budgetBody(months, g, k => CATS[k as CatKey].label, m => mLabel(m, true));
+    if (!built.ok) { setSaveErr(built.error); return; }   // nothing is sent; the saved budget stays as it is
+    void save(built.body as Record<string, MonthBudget>, "اعتُمدت الموازنة");
+  };
   const remove = async () => {
     if (!confirm(`حذف موازنة سنة ${d.label}؟`)) return;
-    const r = await fetch(`/api/admin/finance/opex-budget?from=${months[0]}`, { method: "DELETE" });
-    if (r.ok) { toast("حُذفت الموازنة", "success"); await load(); onChange(); } else toast("تعذر الحذف", "error");
+    await act(() => fetch(`/api/admin/finance/opex-budget?from=${months[0]}`, { method: "DELETE" }), "حُذفت الموازنة");
   };
-  const link = async (on: boolean) => {
-    const r = await sendJson("/api/admin/finance/opex-budget", { link: on }, "PUT");
-    if (r.ok) { toast(on ? "تُستخدم الموازنة الآن في توقع السيولة ونقطة التعادل وهدف الربح" : "عادت التوقعات إلى متوسط المصروفات المعتاد", "success"); await load(); onChange(); }
-    else toast("تعذر الحفظ", "error");
-  };
+  const link = (on: boolean) => act(() => sendJson("/api/admin/finance/opex-budget", { link: on }, "PUT"),
+    on ? "تُستخدم الموازنة الآن في توقع السيولة ونقطة التعادل وهدف الربح" : "عادت التوقعات إلى متوسط المصروفات المعتاد");
   const startEdit = (src: "saved" | "proposal") => setGrid(toGrid(months, m => src === "proposal" && p ? p.months[m] || {} : d.saved ? d.plan[m] || {} : d.flat || p?.months[m] || {}));
   const proposalTotal = p ? months.reduce((s, m) => s + monthTotal(p.months[m]), 0) : 0;
   const yearTotal = grid ? months.reduce((s, m) => s + CAT_KEYS.reduce((a, k) => a + parse(grid[m][k]), 0), 0) : has ? t.year : proposalTotal;
@@ -71,7 +80,7 @@ export function BudgetSection({ onChange }: { onChange: () => void }) {
     {/* status */}
     <div className={`mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-3 py-2.5 text-[12.5px] ${d.saved ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
       <span className="font-bold">{d.saved ? <>معتمدة{d.approved_at && <> في <span dir="ltr">{d.approved_at}</span></>}</> : d.flat ? "لا توجد موازنة معتمدة لهذه السنة؛ تُقارن الأشهر بالموازنة الشهرية الثابتة السابقة." : "لا توجد موازنة معتمدة لهذه السنة."}</span>
-      {d.saved && <label className="flex items-center gap-1.5"><input type="checkbox" checked={d.link} onChange={e => void link(e.target.checked)} />
+      {d.saved && <label className="flex items-center gap-1.5"><input type="checkbox" checked={d.link} disabled={busy} onChange={e => void link(e.target.checked)} />
         تُستخدم في توقع السيولة ونقطة التعادل وهدف الربح بدلاً من متوسط المصروفات</label>}
       {!d.saved && p && <span>المقترح أدناه من آخر {p.history} {p.history <= 10 ? "أشهر" : "شهراً"} مكتملة.</span>}
       {!d.saved && !p && <span>لا يكفي تاريخ المصروفات لاقتراح موازنة (يلزم ثلاثة أشهر مكتملة)، فاكتبها بنفسك.</span>}
@@ -122,7 +131,7 @@ export function BudgetSection({ onChange }: { onChange: () => void }) {
               onKeyDown={e => { if (e.key === "Enter") { const v = (e.target as HTMLInputElement).value; setGrid(Object.fromEntries(months.map(m => [m, { ...grid[m], [k]: v }]))); } }}
               onBlur={e => { const v = e.target.value; if (v) setGrid(Object.fromEntries(months.map(m => [m, { ...grid[m], [k]: v }]))); }} />}</td>
           {months.map((m, i) => { const c = r.months[i];
-            if (grid) return <td key={m} className={td}><input value={grid[m][k]} onChange={e => setGrid({ ...grid, [m]: { ...grid[m], [k]: e.target.value.replace(/[^\d.,]/g, "") } })}
+            if (grid) return <td key={m} className={td}><input value={grid[m][k]} onChange={e => { setSaveErr(""); setGrid({ ...grid, [m]: { ...grid[m], [k]: e.target.value } }); }}
               aria-label={`${CATS[k].label} ${mLabel(m, true)}`} inputMode="decimal" dir="ltr" className="w-[72px] rounded-md border border-[var(--border)] px-1.5 py-1 text-[11.5px]" /></td>;
             const bud = has ? c.budget : p?.months[m]?.[k] || 0;
             const bad = has && c.actual !== null && (c.state === "closed" ? c.actual > c.budget + 0.5 : c.state === "current" && r.pace?.state !== "ok");
@@ -141,17 +150,18 @@ export function BudgetSection({ onChange }: { onChange: () => void }) {
     {/* actions */}
     <div className="mt-3 flex flex-wrap gap-2">
       {grid ? <>
-        <button type="button" disabled={busy} onClick={() => void save(fromGrid(grid), "اعتُمدت الموازنة")} className="rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">احفظ واعتمد</button>
+        <button type="button" disabled={busy} onClick={() => saveGrid(grid)} className="rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">احفظ واعتمد</button>
         {p && <button type="button" onClick={() => startEdit("proposal")} className="rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">ابدأ من المقترح</button>}
-        <button type="button" onClick={() => setGrid(null)} className="rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">إلغاء</button>
+        <button type="button" onClick={() => { setGrid(null); setSaveErr(""); }} className="rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">إلغاء</button>
       </> : d.saved ? <>
         <button type="button" onClick={() => startEdit("saved")} className="rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white">عدّل الموازنة</button>
-        <button type="button" onClick={() => void remove()} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700">احذف الموازنة</button>
+        <button type="button" disabled={busy} onClick={() => void remove()} className="rounded-lg border border-red-200 disabled:opacity-50 px-3 py-1.5 text-xs font-bold text-red-700">احذف الموازنة</button>
       </> : <>
         {p && <button type="button" disabled={busy} onClick={() => void save(p.months, "اعتُمدت الموازنة المقترحة")} className="rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">اعتمد المقترح</button>}
         <button type="button" onClick={() => startEdit("saved")} className="rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-xs font-bold text-[var(--navy)]">{p ? "عدّل قبل الاعتماد" : "اكتب الموازنة"}</button>
       </>}
     </div>
+    <p role="alert" aria-live="assertive" className={saveErr ? "mt-2 rounded-xl bg-red-50 px-3 py-2 text-[12.5px] text-red-800" : "sr-only"}>{saveErr}</p>
     {grid && <p className="mt-2 text-[11px] text-[var(--muted)]">اكتب في «كل الأشهر» ثم اضغط Enter لتعبئة الصف كله بالرقم نفسه.</p>}
 
     <p className="mt-3 text-[11.5px] leading-5 text-[var(--muted)]">

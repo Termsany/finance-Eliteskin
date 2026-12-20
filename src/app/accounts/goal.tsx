@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { sendJson } from "@/lib/send-json";
+import { goalBody, goalPreviewTotal } from "@/lib/input-payloads";
+import { parseAmount } from "@/lib/amount";
 import { planFeasible, SEASONS, splitGoal, type Lift, type Season } from "@/lib/goal";
 import type { GoalData } from "@/lib/goal-data";
 import { sar, short, mLabel, Hint } from "./kit";
@@ -18,6 +20,8 @@ export function GoalCard({ stamp }: { stamp: string }) {
   const [edit, setEdit] = useState(false);
   const [total, setTotal] = useState("");
   const [lift, setLift] = useState<Record<Season, string>>({ ramadan: "0", adha: "0", yearend: "0" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
   const load = useCallback(async () => {
     const r = await fetch(`/api/admin/finance/goal${from ? `?from=${from}` : ""}`, { cache: "no-store" }).catch(() => null);
     const j = r?.ok ? await r.json().catch(() => null) as GoalData | null : null;
@@ -27,19 +31,33 @@ export function GoalCard({ stamp }: { stamp: string }) {
   }, [from]);
   useEffect(() => { void load(); }, [load, stamp]);
 
-  const liftNum = useMemo(() => Object.fromEntries((Object.keys(SEASONS) as Season[]).map(s => [s, (Number(lift[s]) || 0) / 100])) as Lift, [lift]);
-  const preview = useMemo(() => d && edit ? splitGoal(Math.round(Number(total.replace(/,/g, "")) || 0), d.months, d.gm / 100, d.opex, liftNum, d.opex_by) : null, [d, edit, total, liftNum]);
+  const liftNum = useMemo(() => Object.fromEntries((Object.keys(SEASONS) as Season[]).map(s => { const v = parseAmount(lift[s], { allowNegative: true, decimals: 1 }); return [s, (v.ok ? v.value ?? 0 : 0) / 100]; })) as Lift, [lift]);
+  const typedTotal = goalPreviewTotal(total);
+  // the preview rounds the goal to whole riyals, as the save does
+  const preview = useMemo(() => d && edit && typedTotal !== null ? splitGoal(Math.round(typedTotal), d.months, d.gm / 100, d.opex, liftNum, d.opex_by) : null, [d, edit, typedTotal, liftNum]);
   if (!d) return null;
   const plan = preview ?? d.plan, p = d.progress, cur = d.today.slice(0, 7);
   const max = Math.max(1, ...plan.split.map(x => Math.abs(x.profit)), ...p.rows.map(r => Math.abs(r.actual_profit ?? 0)));
   const season = d.seasons.find(s => s.days_away >= 0);
 
-  async function save(remove = false) {
-    const r = await sendJson("/api/admin/finance/goal", { from: d!.months[0], total: remove ? null : Number(total.replace(/,/g, "")),
-      lift: Object.fromEntries(d!.lift.filter(l => !l.learned).map(l => [l.season, liftNum[l.season]])) }, "PUT");
-    const j = await r.json().catch(() => null);
-    if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
-    toast(remove ? "حُذف هدف السنة" : "اعتُمد هدف السنة، وأصبح هدف كل شهر منه", "success"); await load();
+  async function save() {
+    if (busy) return;
+    const built = goalBody(d!.months[0], total, d!.lift.map(l => ({ season: l.season, label: l.label, value: lift[l.season], learned: l.learned })));
+    if (!built.ok) { setErr(built.error); return; }   // nothing is sent; the saved goal stays as it is
+    await send(() => sendJson("/api/admin/finance/goal", built.body, "PUT"), "اعتُمد هدف السنة، وأصبح هدف كل شهر منه");
+  }
+  async function remove() {
+    if (busy || !confirm(`حذف هدف الربح لـ${yearLabel(d!.months)}؟ تبقى نسب المواسم كما هي.`)) return;
+    await send(() => fetch(`/api/admin/finance/goal?from=${d!.months[0]}`, { method: "DELETE" }), "حُذف هدف السنة");
+  }
+  async function send(call: () => Promise<Response>, ok: string) {
+    setBusy(true); setErr("");
+    try {
+      const r = await call(), j = await r.json().catch(() => null);
+      if (!r.ok) { setErr(j?.error || "تعذر الحفظ؛ لم يُغيَّر شيء."); return; }
+      toast(ok, "success"); await load();
+    } catch { setErr("تعذر الاتصال بالخادم؛ لم يُحفظ شيء، وبقيت القيم المكتوبة كما هي."); }
+    finally { setBusy(false); }
   }
 
   return <section id="goal" className="scroll-mt-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
@@ -70,17 +88,18 @@ export function GoalCard({ stamp }: { stamp: string }) {
       </div>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="w-48"><span className="mb-1 block text-[12px] font-semibold">هدف صافي الربح للسنة (ر.س)</span>
-          <input value={total} onChange={e => setTotal(e.target.value)} inputMode="decimal" dir="ltr" className="w-full rounded-lg border border-[var(--border-strong)] bg-white px-3 py-2 text-sm tabular-nums" /></label>
+          <input value={total} onChange={e => { setTotal(e.target.value); setErr(""); }} aria-invalid={!!err} aria-describedby="goal-err" inputMode="decimal" dir="ltr" className="w-full rounded-lg border border-[var(--border-strong)] bg-white px-3 py-2 text-sm tabular-nums" /></label>
         {d.lift.map(l => <label key={l.season} className="w-40"><span className="mb-1 block text-[12px] font-semibold">زيادة {l.label} %</span>
-          <input type="number" value={lift[l.season]} disabled={l.learned} onChange={e => setLift(x => ({ ...x, [l.season]: e.target.value }))}
+          <input value={lift[l.season]} inputMode="decimal" dir="ltr" disabled={l.learned} onChange={e => { setLift(x => ({ ...x, [l.season]: e.target.value })); setErr(""); }}
             className="w-full rounded-lg border border-[var(--border-strong)] bg-white px-3 py-2 text-sm tabular-nums disabled:bg-[var(--bg)] disabled:text-[var(--muted)]" />
           <span className="mt-0.5 block text-[11px] text-[var(--muted)]">{l.learned ? "من مبيعاتك السابقة" : "تقديرك: لا يغطيه سجل المبيعات"}</span></label>)}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => void save()} className="rounded-full bg-[var(--navy)] px-4 py-2 text-sm font-bold text-white">اعتمد الهدف</button>
+        <button type="button" disabled={busy} onClick={() => void save()} className="rounded-full bg-[var(--navy)] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy ? "جارٍ الحفظ…" : "اعتمد الهدف"}</button>
         {d.saved && <button type="button" onClick={() => { setEdit(false); void load(); }} className="rounded-full px-3 py-2 text-sm font-bold text-[var(--navy)]">إلغاء</button>}
-        {d.saved && <button type="button" onClick={() => void save(true)} className="mr-auto rounded-full px-3 py-2 text-sm font-bold text-red-700">احذف الهدف</button>}
+        {d.saved && <button type="button" disabled={busy} onClick={() => void remove()} className="mr-auto rounded-full px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50">احذف الهدف</button>}
       </div>
+      <p id="goal-err" role="alert" aria-live="assertive" className={err ? "mt-2 rounded-xl bg-red-50 px-3 py-2 text-[12.5px] text-red-800" : "sr-only"}>{err}</p>
     </div>}
 
     {!planFeasible(plan) && <p role="alert" className="mb-3 rounded-xl bg-red-50 px-3.5 py-2.5 text-[12.5px] leading-6 text-red-800">{NO_SALES}: هامش مجمل الربح ({Math.round(plan.gm * 1000) / 10}%) صفر أو سالب، فلا تكفي أي مبيعات لبلوغ الهدف. راجع التسعير أو التكلفة قبل اعتماد الهدف.</p>}

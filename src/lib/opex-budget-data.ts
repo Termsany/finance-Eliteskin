@@ -1,20 +1,26 @@
 import { loadInput } from "@/lib/finance";
 import { finSettings } from "@/lib/fin-settings";
-import { addMonths } from "@/lib/fmt";
+import { addMonths, monthLabel } from "@/lib/fmt";
 import { fiscalMonths } from "@/lib/goal";
 import { loadGoal } from "@/lib/goal-data";
 import { loadExpenses } from "@/lib/expenses-data";
 import { CATS } from "@/lib/expenses";
-import { getSetting, setSetting } from "@/lib/settings";
+import { getSetting } from "@/lib/settings";
+import { withSettings, type SettingsTx } from "@/lib/json-setting";
 import { riyadhToday } from "@/lib/riyadh-day";
-import { budgetAlerts, budgetOf, cleanMonth, goalCheck, monthTotal, yearSales, parseStore, propose, track, yearLabel, type BudgetStore, type MonthBudget } from "@/lib/opex-budget";
+import { budgetAlerts, budgetOf, checkYear, goalCheck, monthTotal, yearSales, parseStore, propose, track, yearLabel, type BudgetStore, type MonthBudget } from "@/lib/opex-budget";
 
 /** Kept in app settings (no table): `opex_budget_plan`. The old single monthly budget per heading (`opex_budget`) stays the fallback. */
 const KEY = "opex_budget_plan";
 const MONTH = /^20\d\d-(0[1-9]|1[0-2])$/;
 
 export const readStore = async () => parseStore(await getSetting(KEY).catch(() => null));
-const write = (s: BudgetStore) => setSetting(KEY, JSON.stringify(s));
+/** Read-modify-write of the store under a lock, after a strict read: a failed read or corrupt JSON throws and nothing is written. */
+const change = (f: (s: BudgetStore) => void) => withSettings(async (tx: SettingsTx) => {
+  const raw = await tx.read<Record<string, unknown> | null>(KEY, null);
+  const s = parseStore(raw ? JSON.stringify(raw) : null);
+  f(s); await tx.write(KEY, s);
+});
 const yearOf = async (today: string, from?: string | null) => {
   const fy = Number((await finSettings())?.fiscal_year_start) || 1;
   return { fy, cur: fiscalMonths(today, fy), months: from && MONTH.test(from) ? fiscalMonths(`${from}-01`, fy) : fiscalMonths(today, fy) };
@@ -46,22 +52,27 @@ export async function loadOpexBudget(from?: string | null) {
 }
 export type OpexBudgetData = Awaited<ReturnType<typeof loadOpexBudget>>;
 
-/** Approve (save) the fiscal year starting `from` with a budget per heading for each of its months. */
-export async function saveYear(from: string, data: Record<string, unknown>) {
-  const today = riyadhToday(), { months } = await yearOf(today, from), store = await readStore();
-  for (const m of months) { const b = cleanMonth(data[m]); if (Object.keys(b).length) store.months[m] = b; else delete store.months[m]; }
-  if (months.some(m => store.months[m])) store.approved[months[0]] = today; else delete store.approved[months[0]];
-  await write(store);
+export class BudgetInputError extends Error {}
+/**
+ * Approve (save) the fiscal year starting `from` with a budget per heading for each of its months. The whole year must be sent
+ * (`checkYear`); anything else throws `BudgetInputError` and the saved budget stays as it was.
+ */
+export async function saveYear(from: string, data: unknown) {
+  const today = riyadhToday(), { months } = await yearOf(today, from);
+  const c = checkYear(months, data, m => monthLabel(m));
+  if (!c.ok) throw new BudgetInputError(c.error);
+  await change(store => {
+    for (const m of months) { const b = c.months[m]; if (Object.keys(b).length) store.months[m] = b; else delete store.months[m]; }
+    if (months.some(m => store.months[m])) store.approved[months[0]] = today; else delete store.approved[months[0]];
+  });
 }
 /** Remove the fiscal year's budget. */
 export async function removeYear(from: string) {
-  const { months } = await yearOf(riyadhToday(), from), store = await readStore();
-  for (const m of months) delete store.months[m];
-  delete store.approved[months[0]];
-  await write(store);
+  const { months } = await yearOf(riyadhToday(), from);
+  await change(store => { for (const m of months) delete store.months[m]; delete store.approved[months[0]]; });
 }
 /** Whether the cash forecast, break-even and the profit goal use the approved budget instead of the usual expenses. */
-export async function setLink(on: boolean) { const s = await readStore(); s.link = on; await write(s); }
+export async function setLink(on: boolean) { await change(s => { s.link = on; }); }
 
 /** For «اليوم»: this fiscal year's budget alerts, and whether it has no approved budget. */
 export async function budgetToday(today = riyadhToday()) {
