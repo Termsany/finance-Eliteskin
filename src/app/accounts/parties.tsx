@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/Toast";
 import type { StLine } from "@/lib/fin-books";
 import { sar, num } from "./kit";
 import { PromiseForm } from "./collection-plan";
+import { supplierConfirmBody } from "@/lib/input-payloads";
 
 export type PartyKind = "client" | "supplier";
 
@@ -146,25 +147,51 @@ function SupplierConfirm({ supplier, appBalance }: { supplier: string; appBalanc
   const toast = useToast();
   const [c, setC] = useState<{ balance: number; date: string } | null>(null);
   const [bal, setBal] = useState(""); const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  // the supplier on screen now: a reply that arrives after the owner moved to another supplier is not applied
+  const current = useRef(supplier);
   useEffect(() => {
-    fetch(`/api/admin/finance/supplier-confirm?name=${encodeURIComponent(supplier)}`, { cache: "no-store" }).then(r => r.json()).then(j => { if (j?.confirm) { setC(j.confirm); setBal(String(j.confirm.balance)); setDate(j.confirm.date); } }).catch(() => {});
+    current.current = supplier; setC(null); setBal(""); setErr("");
+    const ctl = new AbortController();
+    fetch(`/api/admin/finance/supplier-confirm?name=${encodeURIComponent(supplier)}`, { cache: "no-store", signal: ctl.signal })
+      .then(async r => { const j = await r.json().catch(() => null); if (current.current !== supplier) return;
+        if (!r.ok) { setErr(j?.error || "تعذر تحميل تأكيد المورد."); return; }
+        if (j?.confirm) { setC(j.confirm); setBal(String(j.confirm.balance)); setDate(j.confirm.date); } })
+      .catch(() => { if (!ctl.signal.aborted && current.current === supplier) setErr("تعذر الاتصال بالخادم لتحميل تأكيد المورد."); });
+    return () => ctl.abort();
   }, [supplier]);
-  async function save(clear = false) {
-    const r = await fetch("/api/admin/finance/supplier-confirm", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: supplier, balance: clear ? null : Number(bal.replace(/,/g, "")), date }) });
-    const j = await r.json().catch(() => null);
-    if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
-    setC(j.confirm); if (clear) setBal(""); toast(clear ? "حُذف التأكيد" : "حُفظ رصيد المورد", "success");
+  async function send(method: "PUT" | "DELETE") {
+    if (busy) return;
+    const forSupplier = supplier;
+    let init: RequestInit = { method: "DELETE" }, url = `/api/admin/finance/supplier-confirm?name=${encodeURIComponent(forSupplier)}`;
+    if (method === "PUT") {
+      const built = supplierConfirmBody(forSupplier, bal, date);
+      if (!built.ok) { setErr(built.error); return; }   // nothing is sent; the saved confirmation stays as it is
+      init = { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(built.body) }; url = "/api/admin/finance/supplier-confirm";
+    } else if (!confirm(`حذف تأكيد رصيد المورد «${forSupplier}»؟`)) return;
+    setBusy(true); setErr("");
+    try {
+      const r = await fetch(url, init);
+      const j = await r.json().catch(() => null);
+      if (current.current !== forSupplier) return;
+      if (!r.ok) { setErr(j?.error || "تعذر الحفظ؛ لم يُغيَّر شيء."); return; }
+      setC(j?.confirm ?? null); if (method === "DELETE") setBal("");
+      toast(method === "DELETE" ? "حُذف التأكيد" : "حُفظ رصيد المورد", "success");
+    } catch {
+      if (current.current === forSupplier) setErr("تعذر الاتصال بالخادم؛ لم يُحفظ شيء، وبقيت القيم المكتوبة كما هي.");
+    } finally { setBusy(false); }
   }
   const diff = c ? Math.round((appBalance - c.balance) * 100) / 100 : null;
   return <div className="mt-3 rounded-2xl border border-dashed border-[var(--border)] p-3 text-[12.5px]">
     <div className="mb-2 text-sm font-bold">مطابقة كشف المورد</div>
     <p className="mb-2 text-[11.5px] text-[var(--muted)]">اطلب من المورد كشف حسابه، وأدخل الرصيد الذي يطالبك به وتاريخه. يُحفظ للمراجعة الدورية.</p>
     <div className="flex flex-wrap items-end gap-2">
-      <label className="text-[var(--muted)]">الرصيد حسب كشف المورد<br /><input value={bal} onChange={e => setBal(e.target.value)} inputMode="decimal" dir="ltr" className="mt-1 w-32 rounded-lg border border-[var(--border)] px-2 py-1.5" /></label>
+      <label className="text-[var(--muted)]">الرصيد حسب كشف المورد<br /><input value={bal} onChange={e => { setBal(e.target.value); setErr(""); }} inputMode="decimal" dir="ltr" aria-invalid={!!err} aria-describedby={err ? "supplier-confirm-err" : undefined} className="mt-1 w-32 rounded-lg border border-[var(--border)] px-2 py-1.5" /></label>
       <label className="text-[var(--muted)]">بتاريخ<br /><input type="date" value={date} onChange={e => setDate(e.target.value)} className="mt-1 rounded-lg border border-[var(--border)] px-2 py-1.5" /></label>
-      <button type="button" disabled={!bal.trim()} onClick={() => void save()} className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-40">احفظ</button>
-      {c && <button type="button" onClick={() => void save(true)} className="rounded-full border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted)]">احذف</button>}
+      <button type="button" disabled={!bal.trim() || busy} onClick={() => void send("PUT")} className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-40">{busy ? "جارٍ الحفظ…" : "احفظ"}</button>
+      {c && <button type="button" disabled={busy} onClick={() => void send("DELETE")} className="rounded-full border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted)] disabled:opacity-40">احذف</button>}
     </div>
+    <p id="supplier-confirm-err" role="alert" aria-live="assertive" className={err ? "mt-2 rounded-xl bg-red-50 p-2 text-red-800" : "sr-only"}>{err}</p>
     {c && diff !== null && (Math.abs(diff) < 1
       ? <div className="mt-2 rounded-xl bg-emerald-50 p-2 text-emerald-900">✓ مطابق لكشف المورد في {c.date}.</div>
       : <div className="mt-2 rounded-xl bg-amber-50 p-2 text-amber-900">الفرق {sar(Math.abs(diff))} — رصيدنا {diff > 0 ? "أعلى" : "أقل"} مما يطالب به المورد (كشفه في {c.date}). {diff > 0 ? "قد تكون دفعة سجّلها المورد ولم تُسجَّل في دفترة، أو إشعار خصم منه." : "قد تكون فاتورة من المورد لم تُسجَّل في دفترة بعد."}</div>)}

@@ -6,7 +6,8 @@
  * average of the last twelve; marketing, samples, shipping and travel as a share of sales, so they rise in the season months
  * (expected sales = the last twelve months' average × each month's season weight, the same weights as the profit goal).
  */
-import { CAT_KEYS, type CatKey, type XEntry } from "@/lib/expenses";
+import { CATS, CAT_KEYS, type CatKey, type XEntry } from "@/lib/expenses";
+import { parseAmount } from "@/lib/amount";
 import { addMonths, r2 } from "@/lib/fmt";
 
 export type MonthBudget = Partial<Record<CatKey, number>>;
@@ -35,6 +36,36 @@ export function cleanMonth(v: unknown): MonthBudget {
   const out: MonthBudget = {};
   if (v && typeof v === "object") for (const k of CAT_KEYS) { const n = Number((v as Record<string, unknown>)[k]); if (Number.isFinite(n) && n > 0 && n < 1e9) out[k] = r2(n); }
   return out;
+}
+/**
+ * A whole fiscal year sent to be approved, checked before anything is saved: every one of its twelve months must be present (an
+ * empty object clears a month), every heading known, and every amount readable, ≥ 0 and in halalas (0 or blank: no budget for that
+ * heading). A missing month or a bad line is refused with an Arabic message instead of being dropped, so the saved year never loses
+ * months it was not sent.
+ */
+export function checkYear(months: string[], data: unknown, monthName: (m: string) => string = m => m):
+  { ok: true; months: Record<string, MonthBudget> } | { ok: false; error: string } {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { ok: false, error: "موازنة غير صحيحة." };
+  const d = data as Record<string, unknown>;
+  const missing = months.filter(m => !(m in d));
+  if (missing.length) return { ok: false, error: `الموازنة ناقصة: يلزم إرسال أشهر السنة الـ12 كلها (ينقص ${missing.length}: ${missing.map(monthName).join("، ")}). لم يُغيَّر شيء.` };
+  const extra = Object.keys(d).filter(m => !months.includes(m));
+  if (extra.length) return { ok: false, error: `أشهر خارج السنة المالية: ${extra.join("، ")}.` };
+  const out: Record<string, MonthBudget> = {};
+  for (const m of months) {
+    const v = d[m];
+    if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, error: `موازنة ${monthName(m)} غير صحيحة.` };
+    const b: MonthBudget = {};
+    for (const [k, raw] of Object.entries(v as Record<string, unknown>)) {
+      if (!(CAT_KEYS as string[]).includes(k)) return { ok: false, error: `بند غير معروف في ${monthName(m)}: ${k}.` };
+      if (raw === "") continue;
+      const n = parseAmount(raw, { label: `${CATS[k as CatKey].label} في ${monthName(m)}`, max: 1e9 - 0.01 });
+      if (!n.ok) return { ok: false, error: n.error };
+      if (n.value! > 0) b[k as CatKey] = r2(n.value!);
+    }
+    out[m] = b;
+  }
+  return { ok: true, months: out };
 }
 export function parseStore(raw: string | null | undefined): BudgetStore {
   const out: BudgetStore = { months: {}, approved: {}, link: true };
