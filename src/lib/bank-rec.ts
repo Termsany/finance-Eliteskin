@@ -1,4 +1,4 @@
-import { daysBetween, r2 } from "@/lib/fmt";
+import { r2 } from "@/lib/fmt";
 
 /**
  * Bank reconciliation, kept pure: the bank's statement (exported as CSV from online banking) against the bank account's
@@ -8,11 +8,24 @@ import { daysBetween, r2 } from "@/lib/fmt";
 export type StRow = { date: string; description: string; amount: number };   // + money in, − money out
 export type BookRow = { date: string; entry_id: number; description: string; amount: number };   // debit − credit on the bank account
 
+/** A real calendar day written YYYY-MM-DD (2026-02-31 and 2026-13-01 are not). */
+export function isRealDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+}
+/** The matching window in days: 0–30; absent or blank = 5 (0 stays 0: same-day only). null = not a valid window. */
+export function parseDays(v: unknown): number | null {
+  if (v === undefined || v === null || v === "") return 5;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 30 ? n : null;
+}
 const toDate = (s: string): string | null => {
   const t = s.trim().replace(/^"|"$/g, "");
-  let m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-  m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-  return null;
+  let out: string | null = null;
+  let m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) out = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  else { m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); if (m) out = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
+  return out && isRealDate(out) ? out : null;
 };
 const toNum = (s: string | undefined): number | null => {
   if (s === undefined) return null;
@@ -51,19 +64,71 @@ export function parseStatement(text: string): { rows: StRow[]; skipped: number; 
   return { rows, skipped };
 }
 
-/** Matches each statement row to one book movement of the same amount within `days`, nearest date first. */
+/**
+ * Matches statement rows to book movements of the same amount (to the halala) within `days` days, each movement used once.
+ * The result is optimal: the largest number of matches, then among those the least total day difference; ties are broken
+ * the same way every time (earlier rows first, input order within a day).
+ *
+ * Per amount, both sides sorted by date: an optimal matching of points on a line never needs crossing pairs (uncrossing two
+ * pairs never lengthens either the total or the longest gap, so it stays within `days`), so a DP over the two sorted lists
+ * finds it. Value = matches × 1e6 − total gap, exact in a double for any statement this route accepts (≤ 5000 rows × 30 days).
+ */
 export function matchBank(st: StRow[], book: BookRow[], days = 5) {
-  const free = new Set(book.map((_, i) => i));
-  const matched: Array<{ st: StRow; book: BookRow; gap: number }> = [], onlyBank: StRow[] = [];
-  for (const s of st.slice().sort((a, b) => a.date.localeCompare(b.date))) {
-    let best = -1, gap = Infinity;
-    for (const i of free) {
-      const b = book[i]; if (Math.abs(b.amount - s.amount) >= 0.01) continue;
-      const g = Math.abs(daysBetween(b.date, s.date)); if (g <= days && g < gap) { best = i; gap = g; }
+  const cents = (n: number) => Math.round(n * 100);
+  const byDate = <T extends { date: string }>(xs: Array<{ x: T; i: number }>) => xs.sort((a, b) => a.x.date.localeCompare(b.x.date) || a.i - b.i);
+  const groups = new Map<number, { s: Array<{ x: StRow; i: number }>; b: Array<{ x: BookRow; i: number }> }>();
+  const g = (k: number) => groups.get(k) || groups.set(k, { s: [], b: [] }).get(k)!;
+  st.forEach((x, i) => g(cents(x.amount)).s.push({ x, i }));
+  book.forEach((x, i) => g(cents(x.amount)).b.push({ x, i }));
+  const pairOf = new Map<number, { b: number; gap: number }>(), usedB = new Set<number>();
+  // within one amount, rows and movements more than `days` apart from everything before them start a new cluster that
+  // nothing earlier can pair with: each cluster is solved on its own, keeping the DP tables small
+  const clusters: Array<{ s: Array<{ x: StRow; i: number }>; b: Array<{ x: BookRow; i: number }> }> = [];
+  for (const { s, b } of groups.values()) {
+    if (!s.length || !b.length) continue;
+    const all = [...s.map(r => ({ d: r.x.date, side: 0 as const, r })), ...b.map(r => ({ d: r.x.date, side: 1 as const, r }))]
+      .sort((p, q) => p.d.localeCompare(q.d) || p.side - q.side || p.r.i - q.r.i);
+    let cur = { s: [] as Array<{ x: StRow; i: number }>, b: [] as Array<{ x: BookRow; i: number }> }, last = "";
+    for (const e of all) {
+      if (last && (Date.parse(`${e.d}T00:00:00Z`) - Date.parse(`${last}T00:00:00Z`)) / 864e5 > days) { clusters.push(cur); cur = { s: [], b: [] }; }
+      if (e.side === 0) cur.s.push(e.r as { x: StRow; i: number }); else cur.b.push(e.r as { x: BookRow; i: number });
+      last = e.d;
     }
-    if (best >= 0) { free.delete(best); matched.push({ st: s, book: book[best], gap }); } else onlyBank.push(s);
+    clusters.push(cur);
   }
-  const onlyBooks = [...free].map(i => book[i]).sort((a, b) => a.date.localeCompare(b.date));
+  for (const { s, b } of clusters) {
+    if (!s.length || !b.length) continue;
+    byDate(s); byDate(b);
+    const n = s.length, m = b.length, W = m + 1;
+    const dn = s.map(r => Date.parse(`${r.x.date}T00:00:00Z`) / 864e5), dm = b.map(r => Date.parse(`${r.x.date}T00:00:00Z`) / 864e5);
+    // V = best value of the first i rows against the first j movements (two rolling rows); C = the move taken at every
+    // cell (1 skip the row, 2 skip the movement, 3 pair them) — one byte a cell, for the walk back
+    let prev = new Float64Array(W), row = new Float64Array(W);
+    const C = new Uint8Array((n + 1) * W);
+    for (let j = 1; j <= m; j++) C[j] = 2;
+    for (let i = 1; i <= n; i++) {
+      row[0] = 0; C[i * W] = 1;
+      for (let j = 1; j <= m; j++) {
+        let best = prev[j], c = 1;
+        if (row[j - 1] > best) { best = row[j - 1]; c = 2; }
+        const gap = Math.abs(dn[i - 1] - dm[j - 1]);
+        if (gap <= days) { const v3 = prev[j - 1] + 1e6 - gap; if (v3 > best) { best = v3; c = 3; } }
+        row[j] = best; C[i * W + j] = c;
+      }
+      [prev, row] = [row, prev];
+    }
+    for (let i = n, j = m; i > 0 && j > 0;) {
+      const c = C[i * W + j];
+      if (c === 3) { pairOf.set(s[i - 1].i, { b: b[j - 1].i, gap: Math.round(Math.abs(dn[i - 1] - dm[j - 1])) }); usedB.add(b[j - 1].i); i--; j--; }
+      else if (c === 1) i--; else j--;
+    }
+  }
+  const matched: Array<{ st: StRow; book: BookRow; gap: number }> = [], onlyBank: StRow[] = [];
+  for (const { x: s, i } of byDate(st.map((x, i) => ({ x, i })))) {
+    const p = pairOf.get(i);
+    if (p) matched.push({ st: s, book: book[p.b], gap: p.gap }); else onlyBank.push(s);
+  }
+  const onlyBooks = book.filter((_, i) => !usedB.has(i)).sort((a, b) => a.date.localeCompare(b.date));
   const sum = (xs: Array<{ amount: number }>) => r2(xs.reduce((t, x) => t + x.amount, 0));
   return { matched, only_bank: onlyBank, only_books: onlyBooks, totals: { bank: sum(st), books: sum(book), only_bank: sum(onlyBank), only_books: sum(onlyBooks) } };
 }
