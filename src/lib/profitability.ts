@@ -61,7 +61,11 @@ const zero = (): Costs => ({ cogs: 0, samples: 0, deals: 0, comm: 0, promo: 0, m
 const DAY = 864e5;
 const days = (a: string, b: string) => Math.max(0, Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY));
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-const addMonths = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 10); };
+/** the same day n months on; a day the month doesn't have becomes its last day (31 January + 1 month = 28 February) */
+const addMonths = (d: string, n: number) => {
+  const [y, m, day] = d.split("-").map(Number), last = new Date(Date.UTC(y, m - 1 + n + 1, 0));
+  return new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), Math.min(day, last.getUTCDate()))).toISOString().slice(0, 10);
+};
 const pid = (key: string) => key.startsWith("p") ? Number(key.slice(1)) : null;
 
 /** The money tied up in one invoice: Σ amount × days outstanding, and the riyal-days over the amount (average days). */
@@ -193,7 +197,7 @@ export function realProfit(x: ProfitInput) {
   };
   // a deal whose customers bought nothing in the period is a cost of no product either: the same line in every view, so the totals agree
   const dealsOnly = { ...zero(), deals: unassigned.deals };
-  return { clients: finish(clients, unassigned), products: finish(products, dealsOnly), reps: finish(reps, dealsOnly),
+  return { clients: finish(clients, unassigned), products: finish(products, { ...dealsOnly, promo: promoNoSales }), reps: finish(reps, dealsOnly),
     money_pct: x.money_pct, opex_pct: r2(x.opex_pct), slow_days: SLOW_DAYS };
 }
 export type RealProfit = ReturnType<typeof realProfit>;

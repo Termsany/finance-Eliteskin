@@ -87,7 +87,7 @@ export function commissions(x: { months: string[]; today: string; fy: number; se
     for (const m of months) { for (const r of Object.keys(x.targets[m] || {})) reps.add(r); for (const r of Object.keys(x.sales[m] || {})) reps.add(r); }
     const rows = [...reps].map<CommRow>(rep => {
       const target = r2(months.reduce((t, m) => t + (x.targets[m]?.[rep] || 0), 0)), sales = r2(months.reduce((t, m) => t + (x.sales[m]?.[rep] || 0), 0));
-      const pct = target > 0 ? r2(sales / target * 100) : null, { tier, next } = tierAt(tiersOf(x.settings, rep), pct);
+      const raw = target > 0 ? sales / target * 100 : null, pct = raw === null ? null : r2(raw), { tier, next } = tierAt(tiersOf(x.settings, rep), raw);   // the tier is reached on the exact figure, not the rounded one
       const commission = tier ? r2(Math.max(0, sales) * tier.rate / 100) : 0;
       const nextSales = next && target > 0 ? r2(target * next.from / 100) : null;
       return { rep, target, sales, pct, tier, commission,

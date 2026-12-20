@@ -51,7 +51,7 @@ async function repTargets(months: string[]) {
  * Commissions over `months`: the targets from «الميدان», each rep's sales from Daftra by the products he owns, the owner's
  * tiers. `pre` reuses lines and owners already loaded (the finance page), when they cover the months.
  */
-export async function computeCommissions(inp: Input, months: string[], pre?: { lines?: ProfitLine[]; owners?: Record<string, string> }) {
+export async function computeCommissions(inp: Input, months: string[], pre?: { lines?: ProfitLine[]; range?: { from: string; to: string }; owners?: Record<string, string> }) {
   const [settings, st] = await Promise.all([commSettings(), finSettings()]);
   const fy = Number(st?.fiscal_year_start) || 1;
   // whole periods: a quarter that starts before the range is counted whole
@@ -60,12 +60,13 @@ export async function computeCommissions(inp: Input, months: string[], pre?: { l
   const owners = pre?.owners ?? await productOwners();
   let sales: Record<string, Record<string, number>>;
   if (settings.basis === "invoiced") {
-    const lines = pre?.lines && pre.lines.every(l => l.date >= from && l.date <= to) && pre.lines.length ? pre.lines : computeFinance(inp, from, to).profit_lines;
+    // lines already loaded are reused only when their range holds the whole commission periods (a month is not its quarter)
+    const lines = pre?.lines && pre.range && pre.range.from <= from && pre.range.to >= to ? pre.lines : computeFinance(inp, from, to).profit_lines;
     sales = repSales(lines.filter(l => l.date >= from && l.date <= to), owners, "invoiced");
   } else {
     // payments in the range, on invoices of up to 18 months before it
     const lines = computeFinance(inp, `${addMonths(all[0], -18)}-01`, to).profit_lines;
-    const pays = await query<CommPay>("SELECT invoice_id::float8 invoice_id, pay_date::text date, amount::float8 FROM daftra_invoice_payments WHERE pay_date BETWEEN $1 AND $2", [from, to]).catch(() => ({ rows: [] as CommPay[] }));
+    const pays = await query<CommPay>("SELECT invoice_id::float8 invoice_id, pay_date::text date, amount::float8 FROM daftra_invoice_payments WHERE pay_date BETWEEN $1 AND $2 AND status IN ('1', '') AND method !~* 'credit'", [from, to]).catch(() => ({ rows: [] as CommPay[] }));
     const owed = Object.fromEntries(inp.sales.map(d => [d.id, Math.max(0, d.total - d.refund)]));
     sales = repSales(lines, owners, "collected", pays.rows, owed);
   }
@@ -74,7 +75,7 @@ export async function computeCommissions(inp: Input, months: string[], pre?: { l
 }
 
 /** Product key → its rep's commission over the periods of [from, to], % of sales (for «الربح الحقيقي»). */
-export async function commissionRates(inp: Input, from: string, to: string, pre?: { lines?: ProfitLine[]; owners?: Record<string, string> }) {
+export async function commissionRates(inp: Input, from: string, to: string, pre?: { lines?: ProfitLine[]; range?: { from: string; to: string }; owners?: Record<string, string> }) {
   const months: string[] = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7) && months.length < 36; m = addMonths(m, 1)) months.push(m);
   if (!months.length) return {};
   const c = await computeCommissions(inp, months, pre);

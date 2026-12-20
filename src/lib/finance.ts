@@ -96,6 +96,16 @@ export function returnsByDoc(docs: Doc[], credits: Credit[]): Returns {
   const use = new Set([...back].filter(([k, v]) => v >= (refunds.get(k) || 0) - 1).map(([k]) => k));
   return { f: d => use.has(partyKey(d)) ? 1 : keep(d), credits: credits.filter(c => use.has(partyKey(c))), byDoc: d => use.has(partyKey(d)) };
 }
+/**
+ * The cost that comes back with a return Daftra gave without lines: the original invoice's cost, by the share returned
+ * (0 when the return has lines, which carry their own cost, or no invoice to read it from).
+ */
+function linelessCost(r: Credit, byId: Map<number, Doc>, costOn: (l: Line, date: string) => number | null) {
+  const o = r.orig_id ? byId.get(r.orig_id) : undefined;
+  if (r.lines.length || !o || !(o.net > 0)) return 0;
+  let c = 0; for (const l of o.lines) { const u = costOn(l, o.date); if (u !== null) c += l.quantity * u; }
+  return c * Math.max(0, Math.min(1, r.net / o.net));
+}
 const NO_RETURNS: Returns = { f: keep, credits: [], byDoc: () => false };
 
 /** Costs of bringing goods in (freight, customs, clearance) booked to cost-of-sales accounts: they belong to the stock they came with. */
@@ -214,6 +224,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const landed = allocateLanded(inp);
   const cb = costBasis(inp.purchases, inp.products, to, RP, { sales: inp.sales, RS, landed: landed.byDoc });
   const saleDate = new Map(inp.sales.map(d => [d.id, d.date]));
+  const saleById = new Map(inp.sales.map(d => [d.id, d]));
   const M = new Map(months.map(m => [m, { m, sales: 0, cogs: 0, opex: 0, other: 0, purchases: 0, collected: 0, invoices: 0, vat_out: 0, vat_in: 0 }]));
 
   // ── sales & COGS
@@ -247,6 +258,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     salesNet -= r.net; salesTax -= r.tax; refunds += r.total; c.net -= r.net;
     if (mm) { mm.sales -= r.net; mm.vat_out -= r.tax; }
     const at = (r.orig_id && saleDate.get(r.orig_id)) || r.date;
+    const back = linelessCost(r, saleById, cb.costOn); if (back) { cogs -= back; if (mm) mm.cogs -= back; }
     for (const l of r.lines) {
       const k = cb.keyOf(l), unit = cb.costOn(l, at);
       const p = prod.get(k) || { key: k, name: l.item, qty: 0, net: 0, cogs: 0, costKnown: true, invoices: new Set<number>() };
@@ -442,8 +454,10 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
   // ── price guard: sales below the floor price (the target gross margin) / below cost, since the products start date
   const floorM = Math.min(0.9, Math.max(0, inp.settings.target_gross_margin / 100));
-  const guard = sold.filter(x => x.cost !== null && x.cost > 0 && (!pStart || x.date >= pStart) && x.price < x.cost / (1 - floorM) - 0.005).map(x => {
-    const be = x.cost! / (1 - floorM);
+  // the floor is the product table's «أقل سعر مسموح»: the cost with its shipping %, the target gross margin and the rep's commission
+  const floorOf = (x: { key: string; cost: number | null }) => ladder(x.cost!, 0, targets, inp.settings.prefs?.[x.key]).floor ?? x.cost! / (1 - floorM);
+  const guard = sold.filter(x => x.cost !== null && x.cost > 0 && (!pStart || x.date >= pStart) && x.price < floorOf(x) - 0.005).map(x => {
+    const be = floorOf(x);
     return { id: x.id, no: x.no, date: x.date, party: x.party, key: x.key, item: x.item, qty: r2(x.qty), price: r2(x.price), cost: r2(x.cost!), breakeven: r2(be),
       below_cost: x.price < x.cost!, gap: r2(be - x.price), lost: r2((be - x.price) * x.qty) };
   }).sort((a, b) => b.date.localeCompare(a.date) || b.lost - a.lost);
@@ -511,13 +525,15 @@ function readSettings(r: (Settings & { forecast?: string | null; pstart?: string
 
 /** Monthly averages over a window (used for the advisor baseline). */
 function computeCore(inp: Input, from: string, to: string, monthsOverride?: number) {
-  const inR = (d: string) => d >= from && d <= to; const n = monthsOverride || monthsBetween(from, to).length || 1;
+  const inR = (d: string) => d >= from && d <= to; // a window that starts inside a month (the books' start date) counts that month by its share of days
+  const dim = new Date(Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5, 7)), 0)).getUTCDate(), day = Number(from.slice(8, 10));
+  const n = monthsOverride || (monthsBetween(from, to).length - (day > 1 ? (day - 1) / dim : 0)) || 1;
   const RS = returnsByDoc(inp.sales, inp.credits?.sale || []), landed = allocateLanded(inp);
   const cb = costBasis(inp.purchases, inp.products, to, returnsByDoc(inp.purchases, inp.credits?.purchase || []), { sales: inp.sales, RS, landed: landed.byDoc }); const accById = new Map(inp.accounts.map(a => [a.id, a]));
   const saleDate = new Map(inp.sales.map(d => [d.id, d.date]));
   let sales = 0, salesGross = 0, cogs = 0, opex = 0, other = 0;
   for (const d of inp.sales) if (inR(d.date)) { const f = RS.f(d); sales += d.net * f; salesGross += d.total * f; for (const l of d.lines) { const u = cb.costOn(l, d.date); if (u !== null) cogs += l.quantity * f * u; } }
-  for (const r of RS.credits) if (inR(r.date)) { sales -= r.net; salesGross -= r.total; for (const l of r.lines) { const u = cb.costOn(l, (r.orig_id && saleDate.get(r.orig_id)) || r.date); if (u !== null) cogs -= l.quantity * u; } }
+  for (const r of RS.credits) if (inR(r.date)) { sales -= r.net; salesGross -= r.total; cogs -= linelessCost(r, new Map(inp.sales.map(d => [d.id, d])), cb.costOn); for (const l of r.lines) { const u = cb.costOn(l, (r.orig_id && saleDate.get(r.orig_id)) || r.date); if (u !== null) cogs -= l.quantity * u; } }
   for (const e of inp.entries) if (inR(e.date)) {
     const acc = e.account_id ? accById.get(e.account_id) : undefined;
     if (e.kind === "income") { if (acc?.code.startsWith("42")) other += e.amount; continue; }

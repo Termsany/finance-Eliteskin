@@ -57,7 +57,7 @@ export function supplierAlerts(lines: NetLine[], unlinked: string[]): SupAlert[]
   for (const l of lines) {
     if (l.collected > 0 && l.daftra > 0) out.push({ kind: "ask", level: "warn", key: l.key, amount: l.collected,
       title: `قبل أن تدفع لـ${l.supplier}: اطلب خصم ${k(l.collected)} ر.س`,
-      text: `حصّلها المورد من العملاء ولم تُخصم بعد. ادفع له الصافي ${k(Math.max(0, l.net))} ر.س بدلاً من ${k(l.daftra)} ر.س.` });
+      text: `حصّلها المورد من العملاء ولم تُخصم بعد. ادفع له ${k(Math.max(0, l.daftra - l.collected))} ر.س بدلاً من ${k(l.daftra)} ر.س.` });
     if (l.late > 0) out.push({ kind: "late", level: "warn", key: l.key, amount: l.late_amount,
       title: `${l.supplier}: ${l.late === 1 ? "أمر مقاصة" : `${l.late} أوامر مقاصة`} تجاوز 30 يوماً دون خصم`, text: `بقيمة ${k(l.late_amount)} ر.س — طالِب المورد بها.` });
     if (l.short > 0) out.push({ kind: "short", level: "warn", key: l.key, amount: l.short,

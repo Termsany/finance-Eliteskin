@@ -8,6 +8,7 @@ import { loadGoal } from "@/lib/goal-data";
 import { fiscalMonths } from "@/lib/goal";
 import { finSettings } from "@/lib/fin-settings";
 import { loadSupply } from "@/lib/supply-data";
+import { loadDeals } from "@/lib/deals-data";
 import { computeCommissions } from "@/lib/commission-data";
 import { getSetting, setSetting } from "@/lib/settings";
 import { bestAndWorst, change, goalFor, overdueAges } from "@/lib/partners-report";
@@ -39,7 +40,7 @@ export async function loadPartnersReport(m: string) {
   const [real, goal, supply, comm, notes] = await Promise.all([
     loadRealProfit(inp, fin).catch(() => null),
     loadGoal(inp, today, fiscalMonths(`${m}-01`, fy)[0]).catch(() => null),
-    loadSupply({ inp, fin: basis, cash, deals: [] }).catch(() => null),
+    loadDeals(today).catch(() => []).then(deals => loadSupply({ inp, fin: basis, cash, deals })).catch(() => null),
     computeCommissions(inp, [m]).catch(() => null),
     readNotes(),
   ]);

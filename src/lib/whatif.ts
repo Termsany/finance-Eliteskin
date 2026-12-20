@@ -1,5 +1,5 @@
 import { addMonths, monthLabel, r0, VAT_RATE } from "@/lib/fmt";
-import { forecast, forecastMonths, MONTHS_AHEAD, type CashBasis, type Injection, type Opts } from "@/lib/forecast";
+import { forecast, forecastMonths, MONTHS_AHEAD, vatDue, type CashBasis, type Injection, type Opts } from "@/lib/forecast";
 
 /**
  * «ماذا لو»: a spending decision tried before it is taken — a new rep, a campaign, a new product, a new fixed cost, an
@@ -94,6 +94,8 @@ export function simulate(b: CashBasis, o: Opts, sales: Record<string, number>, i
     let stock = d.once_kind === "stock" ? d.once : 0;
     dm.forEach((x, t) => {
       add(x.m, x.monthly + x.comm + x.once);
+      // the forecast books the VAT of these sales at its usual margin: correct it to this decision's, in the month the return is paid
+      if (x.sales > 0) add(vatDue(x.m, b.vat_filing), x.sales * VAT_RATE * (x.gm - o.gm));
       // the forecast pays the goods behind the sales at its usual margin: correct to this decision's margin, and take
       // them from the stock bought upfront until it is used up
       if (x.sales > 0 && t + b.lag_out < H) {

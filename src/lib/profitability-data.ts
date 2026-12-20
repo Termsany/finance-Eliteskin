@@ -10,9 +10,9 @@ const none = <T,>() => ({ rows: [] as T[] });
 export async function loadRealProfit(inp: Input, fin: Fin) {
   const { from, to } = fin.period;
   const [pays, handed, outside, shares, deals, promo, owners, rate] = await Promise.all([
-    query<PPayment>("SELECT invoice_id::float8 invoice_id, pay_date::text date, amount::float8 FROM daftra_invoice_payments WHERE pay_date IS NOT NULL").catch(() => none<PPayment>()),
+    query<PPayment>("SELECT invoice_id::float8 invoice_id, pay_date::text date, amount::float8 FROM daftra_invoice_payments WHERE pay_date IS NOT NULL AND status IN ('1', '') AND method !~* 'credit'").catch(() => none<PPayment>()),
     query<{ product_id: number; cost: number }>("SELECT product_id::float8 product_id, sum(cost)::float8 cost FROM sample_handovers WHERE on_date BETWEEN $1 AND $2 AND product_id IS NOT NULL GROUP BY 1", [from, to]).catch(() => none<{ product_id: number; cost: number }>()),
-    query<PSample>("SELECT product_id::float8 product_id, (quantity * unit_cost)::float8 cost, client_id::float8 client_id FROM sample_outside WHERE sample_date BETWEEN $1 AND $2", [from, to]).catch(() => none<PSample>()),
+    query<PSample>("SELECT product_id::float8 product_id, (quantity * unit_cost)::float8 cost, client_id::float8 client_id FROM sample_outside WHERE rep_id IS NULL AND sample_date BETWEEN $1 AND $2", [from, to]).catch(() => none<PSample>()),
     query<PSampleShare>(`SELECT m.product_id::float8 product_id, f.client_id::float8 client_id, sum(f.quantity)::float8 units
       FROM field_samples f JOIN sample_product_map m ON m.crm_product_id = f.crm_product_id
       WHERE f.client_id IS NOT NULL AND m.product_id IS NOT NULL AND f.sample_date BETWEEN $1 AND $2 GROUP BY 1, 2`, [from, to]).catch(() => none<PSampleShare>()),
@@ -23,7 +23,7 @@ export async function loadRealProfit(inp: Input, fin: Fin) {
     query<{ pct: number }>("SELECT money_cost_pct::float8 pct FROM fin_settings WHERE id=1").catch(() => none<{ pct: number }>()),
   ]);
   // the commission each product's rep earns, as a % of his sales, over the commission periods of this range
-  const comm = await commissionRates(inp, from, to, { lines: fin.profit_lines, owners });
+  const comm = await commissionRates(inp, from, to, { lines: fin.profit_lines, range: { from, to }, owners });
   return realProfit({
     from, to, today: inp.today, lines: fin.profit_lines,
     invoices: inp.sales.map(d => ({ id: d.id, date: d.date, due_days: d.due_days || 0, owed: Math.max(0, d.total - d.refund), unpaid: d.unpaid })),
