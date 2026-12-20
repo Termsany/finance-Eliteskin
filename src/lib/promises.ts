@@ -27,9 +27,10 @@ export function promiseState(p: PayPromise, pays: Array<{ date: string; amount: 
 export type PromiseRow = ReturnType<typeof promiseState>;
 
 /** Every promise with its state; payments are matched by the customer's Daftra number. */
-export function promiseRows(list: PayPromise[], payments: Array<{ date: string; amount: number; client_id: number | null }>, today: string) {
+export function promiseRows(list: PayPromise[], payments: Array<{ date: string; amount: number; client_id: number | string | null }>, today: string) {
   const by = new Map<number, Array<{ date: string; amount: number }>>();
-  for (const p of payments) if (p.client_id !== null) (by.get(p.client_id) || by.set(p.client_id, []).get(p.client_id)!).push(p);
+  // the database hands the customer number over as text: compare it as a number
+  for (const p of payments) if (p.client_id !== null && p.client_id !== "") { const k = Number(p.client_id); (by.get(k) || by.set(k, []).get(k)!).push(p); }
   return list.map(p => promiseState(p, p.party_id === null ? [] : by.get(p.party_id) || [], today)).sort((a, b) => a.date.localeCompare(b.date));
 }
 

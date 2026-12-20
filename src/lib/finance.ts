@@ -279,12 +279,14 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
   // ── expenses / other income (Daftra), classified by chart of accounts
   const accAgg = new Map<string, { account_id: number | null; code: string; name: string; treatment: Treatment; amount: number; n: number }>();
-  let opex = 0, cogsExtra = 0, other = 0, expTax = 0, importVat = 0, expStd = 0;
+  let opex = 0, cogsExtra = 0, other = 0, expTax = 0, importVat = 0, expStd = 0, incTax = 0, incStd = 0;
   const entries = inp.entries.filter(e => inR(e.date)).map(e => {
     const acc = e.account_id ? accById.get(e.account_id) : undefined;
     if (e.kind === "income") {
       const isOther = !!acc && acc.code.startsWith("42");
       if (isOther) { other += e.amount; const mm = M.get(month(e.date)); if (mm) mm.other += e.amount; }
+      // a taxed income voucher carries output VAT like a sale
+      if (e.tax > 0) { incTax += e.tax; incStd += e.amount; const mm = M.get(month(e.date)); if (mm) mm.vat_out += e.tax; }
       return { ...e, account: acc?.name || "—", code: acc?.code || "", treatment: (isOther ? "other_income" : "exclude") as string };
     }
     const mm0 = M.get(month(e.date));
@@ -293,7 +295,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       return { ...e, account: acc?.name || "بدون حساب", code: acc?.code || "", treatment: "import_vat" as string };
     }
     const t = treatment(acc, inp.overrides);
-    if (e.tax > 0) expStd += e.amount;   // every taxed payment is a standard-rated purchase on the return, an asset or a prepayment included
+    if (e.tax > 0) expStd += (e as { whole?: number }).whole ?? e.amount;   // a spread payment's tax sits on its first part: the whole amount goes with it; every taxed payment is a standard-rated purchase on the return, an asset or a prepayment included
     const key = String(e.account_id ?? "none");
     const a = accAgg.get(key) || { account_id: e.account_id, code: acc?.code || "", name: acc?.name || "بدون حساب", treatment: t, amount: 0, n: 0 };
     a.amount += e.amount; a.n++; accAgg.set(key, a);
@@ -459,9 +461,10 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   for (const r of RS.credits) if (inR(r.date)) { const x = split(r, 1); vr.sales_std -= x.std; vr.sales_zero -= x.zero; }
   for (const d of purchases) { const f = RP.f(d); if (d.currency) vr.pur_import += d.net * f; else { const x = split(d, f); vr.pur_std += x.std; vr.pur_zero += x.zero; } }
   for (const r of RP.credits) if (inR(r.date)) { const x = split(r, 1); vr.pur_std -= x.std; vr.pur_zero -= x.zero; }
-  const vatIn = purTax + expTax + importVat;
-  const vat_return = { sales_standard: r2(vr.sales_std), sales_zero: r2(vr.sales_zero), vat_out: r2(salesTax),
-    purchases_standard: r2(vr.pur_std), imports: r2(vr.pur_import), import_vat: r2(importVat), purchases_zero: r2(vr.pur_zero), vat_in: r2(vatIn), net: r2(salesTax - vatIn) };
+  const vatIn = purTax + expTax + importVat, vatOut = salesTax + incTax;
+  vr.sales_std += incStd;
+  const vat_return = { sales_standard: r2(vr.sales_std), sales_zero: r2(vr.sales_zero), vat_out: r2(vatOut),
+    purchases_standard: r2(vr.pur_std), imports: r2(vr.pur_import), import_vat: r2(importVat), purchases_zero: r2(vr.pur_zero), vat_in: r2(vatIn), net: r2(vatOut - vatIn) };
   // documents in a foreign currency, and those Daftra gave no rate for (left unconverted until the owner sets one)
   const foreign = [...inp.sales, ...inp.purchases].filter(d => d.currency);
   const fxInfo = { foreign: foreign.length, missing: Object.entries(foreign.filter(d => !d.fx).reduce((a, d) => { a[d.currency!] = (a[d.currency!] || 0) + 1; return a; }, {} as Record<string, number>)).map(([currency, n]) => ({ currency, n })),
@@ -473,7 +476,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       cogs: r2(cogs), gross: r2(gross), gross_margin: salesNet ? r2(gross / salesNet * 100) : null, opex: r2(opex), marketing: r2(marketing), net_before_marketing: r2(net + marketing), other_income: r2(other), net: r2(net), net_margin: salesNet ? r2(net / salesNet * 100) : null,
       purchases: r2(purNet), purchases_tax: r2(purTax), purchases_total: r2(purTotal), purchase_invoices: purchases.length, collected: r2(collected),
       ar: ar.total, ar_overdue: ar.overdue, ap: ap.total, ap_overdue: ap.overdue,
-      vat_out: r2(salesTax), vat_in: r2(vatIn), vat_payable: r2(salesTax - vatIn), cost_coverage: lineNet ? r2(knownNet / lineNet * 100) : 100 },
+      vat_out: r2(vatOut), vat_in: r2(vatIn), vat_payable: r2(vatOut - vatIn), cost_coverage: lineNet ? r2(knownNet / lineNet * 100) : 100 },
     monthly: monthly.map(m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === "number" ? r2(v) : v]))),
     salesByProduct: [...prod.values()].map(p => ({ name: p.name, qty: r2(p.qty), net: r2(p.net), cogs: r2(p.cogs), gross: r2(p.net - p.cogs), margin: p.net > 0 && p.costKnown ? r2((p.net - p.cogs) / p.net * 100) : null, invoices: p.invoices.size, cost_known: p.costKnown })).sort((a, b) => b.net - a.net),
     salesByClient: [...clients.values()].map(c => ({ name: c.name, city: c.city, n: c.n, last: c.last, net: r2(c.net), share: salesNet ? r2(c.net / salesNet * 100) : 0 })).sort((a, b) => b.net - a.net),
@@ -483,8 +486,8 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     ar, ap,
     expensesByAccount: [...accAgg.values()].map(a => ({ ...a, amount: r2(a.amount) })).sort((a, b) => b.amount - a.amount),
     entries: entries.sort((a, b) => b.date.localeCompare(a.date)),
-    sales: sales.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, city: d.city, branch: d.branch, status: d.payment_status, net: r2(d.net * RS.f(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid, refund: d.refund })).sort((a, b) => b.date.localeCompare(a.date)),
-    purchases: purchases.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, status: d.payment_status, net: r2(d.net * RP.f(d)), tax: d.tax, total: d.total, paid: d.paid, unpaid: d.unpaid })).sort((a, b) => b.date.localeCompare(a.date)),
+    sales: sales.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, city: d.city, branch: d.branch, status: d.payment_status, net: r2(d.net * RS.f(d)), tax: r2(d.tax * RS.f(d)), total: d.total, paid: d.paid, unpaid: d.unpaid, refund: d.refund })).sort((a, b) => b.date.localeCompare(a.date)),
+    purchases: purchases.map(d => ({ id: d.id, no: d.no, date: d.date, party: d.party, status: d.payment_status, net: r2(d.net * RP.f(d)), tax: r2(d.tax * RP.f(d)), total: d.total, paid: d.paid, unpaid: d.unpaid })).sort((a, b) => b.date.localeCompare(a.date)),
     pricing, price_guard, pricing_basis: { expense_share: r2(opexRatio * 100), needed: r2(needed * 100), products_start: pStart, pace_from: paceFrom, pace_days: paceDays }, fixed: inp.fixed, fixed_monthly: plan.monthly_fixed, settings: inp.settings, baseline: B && { ...B, months: base, provisional }, books_start: booksStart, plan,
   };
 }
@@ -518,6 +521,7 @@ function computeCore(inp: Input, from: string, to: string, monthsOverride?: numb
   for (const e of inp.entries) if (inR(e.date)) {
     const acc = e.account_id ? accById.get(e.account_id) : undefined;
     if (e.kind === "income") { if (acc?.code.startsWith("42")) other += e.amount; continue; }
+    if (IMPORT_VAT.test((acc?.name || "") + " " + (e.note || ""))) continue;   // reclaimable input VAT, not a cost (as in computeFinance)
     const t = treatment(acc, inp.overrides); if (t === "opex") opex += e.amount; if (t === "cogs" && !landed.used.has(e.id)) cogs += e.amount;
   }
   return { months_count: n, sales: r2(sales / n), sales_gross: r2(salesGross / n), cogs: r2(cogs / n), gross: r2((sales - cogs) / n), opex: r2(opex / n), other: r2(other / n), net: r2((sales - cogs - opex + other) / n),

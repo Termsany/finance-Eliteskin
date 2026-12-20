@@ -7,7 +7,7 @@ import { loadExpenses } from "@/lib/expenses-data";
 import { CATS } from "@/lib/expenses";
 import { getSetting, setSetting } from "@/lib/settings";
 import { riyadhToday } from "@/lib/riyadh-day";
-import { budgetAlerts, budgetOf, cleanMonth, goalCheck, monthTotal, parseStore, propose, track, yearLabel, type BudgetStore, type MonthBudget } from "@/lib/opex-budget";
+import { budgetAlerts, budgetOf, cleanMonth, goalCheck, monthTotal, yearSales, parseStore, propose, track, yearLabel, type BudgetStore, type MonthBudget } from "@/lib/opex-budget";
 
 /** Kept in app settings (no table): `opex_budget_plan`. The old single monthly budget per heading (`opex_budget`) stays the fallback. */
 const KEY = "opex_budget_plan";
@@ -34,7 +34,7 @@ export async function loadOpexBudget(from?: string | null) {
   // the year's budget as the goal check reads it: the saved one, else the old monthly one, else the proposal
   const yearBudget = saved || Object.keys(flat).length ? t.year : proposal ? months.reduce((s, m) => s + monthTotal(proposal.months[m]), 0) : 0;
   const extra = months.reduce((s, m) => s + inp.fixed.filter(f => `${m}-01` >= f.start_month.slice(0, 10) && (!f.end_month || `${m}-01` <= f.end_month.slice(0, 10))).reduce((a, f) => a + f.monthly_amount, 0), 0);
-  const curM = today.slice(0, 7), last12 = Array.from({ length: 12 }, (_, i) => addMonths(curM, i - 12)).reduce((s, m) => s + (x.sales[m] || 0), 0);
+  const curM = today.slice(0, 7), last12 = yearSales(x.sales, Array.from({ length: 12 }, (_, i) => addMonths(curM, i - 12)));
   const check = goalCheck({ goal: goal?.saved ? goal.plan.total : null, gm: (goal?.gm ?? 0) / 100, budget: yearBudget, extra, last12 });
   return {
     today, months, label: yearLabel(months), years: [cur[0], addMonths(cur[11], 1)],

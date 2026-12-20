@@ -2,7 +2,7 @@ import { query } from "@/lib/db";
 import { getSetting, setSetting } from "@/lib/settings";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 import { basisRange, loadCashBasis } from "@/lib/cash-basis";
-import { savedRun, vatDue } from "@/lib/forecast";
+import { offsetsApplied, savedRun, vatDue } from "@/lib/forecast";
 import { collectionPlan, receivedIn } from "@/lib/collections";
 import { computeBudget } from "@/lib/budget";
 import { budgetToday } from "@/lib/opex-budget-data";
@@ -126,7 +126,7 @@ export async function loadToday() {
       ahead: shown.slice(0, 4).map(r => ({ label: r.label, balance: r2(r.balance) })) },
     ar: { total: r2(fin.ar.total), overdue: r2(cp.totals.overdue), overdue_parties: cp.totals.overdue_parties,
       buckets: Object.fromEntries(Object.entries(fin.ar.buckets).map(([k, v]) => [k, r2(v as number)])) as Record<string, number> },
-    ap: { total: r2(fin.ap.total), offsets, net: r2(Math.max(0, fin.ap.total - offsets)), week: r2(apWeek.reduce((s, o) => s + o.unpaid, 0)),
+    ap: { total: r2(fin.ap.total), offsets, net: r2(Math.max(0, fin.ap.total - offsetsApplied(cash.basis.ap, cash.basis.offsets))), week: r2(apWeek.reduce((s, o) => s + o.unpaid, 0)),
       overdue: r2(fin.ap.open.filter(o => o.due < today).reduce((s, o) => s + o.unpaid, 0)),
       month: r2(fin.ap.open.filter(o => o.due > week && o.due <= addDays(today, 30)).reduce((s, o) => s + o.unpaid, 0)) },
     stock: { value: stock, cover: cogsAvg > 0 && stock > 0 ? Math.round(stock / cogsAvg * 10) / 10 : null, cogs_avg: r2(cogsAvg),

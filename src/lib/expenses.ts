@@ -91,7 +91,13 @@ export function analyze(all: XEntry[], from: string, to: string, today: string, 
   const prevOpex = all.filter(e => e.treatment === "opex" && e.date >= pf && e.date <= pt);
   const total = sum(opex), prev = sum(prevOpex), hasPrev = all.some(e => e.date < from);
   const months = monthsOf(from, to);
-  const salesIn = r2(months.reduce((s, m) => s + (sales[m] || 0), 0));
+  // sales are known by month: a month the range covers in part counts by its share of days
+  const part = (m: string) => {
+    const last = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
+    const a = from > `${m}-01` ? Number(from.slice(8, 10)) : 1, b = to.slice(0, 7) === m ? Number(to.slice(8, 10)) : last;
+    return Math.max(0, Math.min(1, (b - a + 1) / last));
+  };
+  const salesIn = r2(months.reduce((s, m) => s + (sales[m] || 0) * part(m), 0)), monthsEq = months.reduce((s, m) => s + part(m), 0);
 
   const byCat = CAT_KEYS.map(cat => {
     const xs = opex.filter(e => e.cat === cat), amount = sum(xs), before = sum(prevOpex.filter(e => e.cat === cat));
@@ -121,7 +127,7 @@ export function analyze(all: XEntry[], from: string, to: string, today: string, 
 
   return {
     total, prev, delta: hasPrev ? r2(total - prev) : null, delta_pct: hasPrev && prev ? r2((total - prev) / prev * 100) : null,
-    months: months.length, monthly_avg: r2(total / Math.max(1, months.length)), sales: salesIn, of_sales: salesIn ? r2(total / salesIn * 100) : null,
+    months: months.length, monthly_avg: r2(total / Math.max(1, monthsEq)), sales: salesIn, of_sales: salesIn ? r2(total / salesIn * 100) : null,
     n: opex.length, cogs, excluded, byCat, trend, vendors, recurring: rec, list, list_total: sum(list.filter(e => e.treatment === "opex")),
     alerts: alerts(all, range, from, to, today, total, rec.list),
   };
