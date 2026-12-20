@@ -129,6 +129,23 @@ export function aging(open: Array<{ unpaid: number; days_late: number }>) {
 /** One movement on the party's own account in Daftra's journal (its sub-account under customers or suppliers). */
 export type LedgerLine = { date: string; entry_id: number; entry_no: string; entity_type: string; description: string; debit: number; credit: number };
 
+/** The open line standing for a balance on the party's account that no open invoice carries. */
+export const NO_DOC = "رصيد بلا فاتورة";
+
+/**
+ * A party's open invoices brought to the balance on its own account in Daftra: anything the account holds against the party
+ * beyond what the invoices show open (a payment, return or debit note not applied to an invoice) comes off the oldest first;
+ * a balance beyond every open invoice is added as one line built by `extra`. A balance at or below zero leaves nothing open.
+ */
+export function alignToBalance<T extends { date: string; due: string; unpaid: number }>(open: T[], balance: number, extra: (amount: number) => T): T[] {
+  let over = r2(open.reduce((s, o) => s + o.unpaid, 0) - Math.max(0, balance));
+  const out = [...open].sort((a, b) => a.date.localeCompare(b.date) || a.due.localeCompare(b.due))
+    .map(o => { if (over <= 0) return o; const used = Math.min(over, o.unpaid); over = r2(over - used); return { ...o, unpaid: r2(o.unpaid - used) }; })
+    .filter(o => o.unpaid > 0);
+  if (over <= -0.01) out.push(extra(r2(-over)));
+  return out;
+}
+
 /** What a journal movement is, from the source Daftra records on its entry (and its wording when the source says nothing). */
 export function ledgerKind(type: string, text: string): "invoice" | "refund" | "payment" | "opening" {
   const t = `${type} ${text}`.toLowerCase();
@@ -170,18 +187,19 @@ export function ledgerStatement(kind: "client" | "supplier", entries: LedgerLine
   const offsets = base.lines.filter(l => l.kind === "offset");
   const all = [...lines, ...offsets.map(o => ({ ...o, balance: lines.filter(l => l.date <= o.date).at(-1)?.balance ?? 0 }))]
     .sort((a, b) => a.date.localeCompare(b.date) || (a.kind === "offset" ? 1 : 0) - (b.kind === "offset" ? 1 : 0));
-  // what the account holds against the party beyond what the invoices show open (a return or a payment not yet applied to
-  // an invoice) settles the oldest open invoices first, as the documents do with their own credit
-  let extra = r2(base.open.reduce((s, o) => s + o.unpaid, 0) - Math.max(0, balance)); const extra0 = Math.max(0, extra);
-  const open = [...base.open].sort((a, b) => a.date.localeCompare(b.date) || a.due.localeCompare(b.due))
-    .map(o => { if (extra <= 0) return o; const used = Math.min(extra, o.unpaid); extra = r2(extra - used); return { ...o, unpaid: r2(o.unpaid - used) }; })
-    .filter(o => o.unpaid > 0).sort((a, b) => b.days_late - a.days_late);
+  // the open invoices brought to the account's balance: what it holds against the party beyond them (a return or a payment
+  // not yet applied to an invoice) settles the oldest first; a balance beyond every open invoice (an opening balance or a
+  // manual entry) is one more open line, so «الرصيد» everywhere is the account's closing figure
+  const first = lines[0]?.date ?? today;
+  const baseOpen = r2(base.open.reduce((s, o) => s + o.unpaid, 0));
+  const open = alignToBalance(base.open, balance, amount => ({ id: 0, no: NO_DOC, date: first, due: today, unpaid: amount, days_late: 0 }))
+    .sort((a, b) => b.days_late - a.days_late);
+  const extra0 = Math.max(0, r2(baseOpen - Math.max(0, balance)));
   const openTotal = r2(open.reduce((s, o) => s + o.unpaid, 0));
-  void today;
   return {
     ...base, source: "ledger" as const, lines: all, open,
     totals: { ...base.totals, invoiced: r2(sums.invoice), refunds: r2(-sums.refund) || 0, paid: r2(-sums.payment) || 0, balance, open: openTotal,
-      overdue: r2(open.filter(o => o.days_late > 0).reduce((s, o) => s + o.unpaid, 0)), credit_applied: r2((base.totals.credit_applied || 0) + extra0 - Math.max(0, extra)),
+      overdue: r2(open.filter(o => o.days_late > 0).reduce((s, o) => s + o.unpaid, 0)), credit_applied: r2((base.totals.credit_applied || 0) + extra0),
       unallocated: r2(balance - openTotal), unbacked: 0 },
     unbacked: [],
     last_payment: lines.filter(l => l.kind === "payment" && l.note !== "رصيد افتتاحي دائن").at(-1)?.date ?? base.last_payment,
