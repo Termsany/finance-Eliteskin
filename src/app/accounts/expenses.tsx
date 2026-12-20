@@ -8,7 +8,7 @@ import { sar, mLabel, Card } from "./kit";
 import type { AccData } from "./AccountsHub";
 import { BudgetSection } from "./opex-budget";
 
-type Data = { today: string; books_start: string | null; entries: XEntry[]; sales: SalesByMonth; chosen: Record<number, CatKey>; spread: Record<number, number>; budget: Partial<Record<CatKey, number>>; plan: Record<string, Partial<Record<CatKey, number>>> };
+type Data = { today: string; books_start: string | null; source?: "ledger" | "vouchers"; entries: XEntry[]; sales: SalesByMonth; chosen: Record<number, CatKey>; spread: Record<number, number>; budget: Partial<Record<CatKey, number>>; plan: Record<string, Partial<Record<CatKey, number>>> };
 type Sort = "date" | "amount";
 
 const n = (x: number) => Math.round(x).toLocaleString("en-US");
@@ -17,7 +17,7 @@ const ALERT_CLS: Record<Alert["level"], [string, string]> = { danger: ["border-r
 const ALERT_ICON: Record<Alert["kind"], string> = { spike: "warn", duplicate: "repeat", new: "sparkle", missing: "clock", review: "edit" };
 const entryWord = (k: number) => k === 1 ? "قيد واحد" : k === 2 ? "قيدان" : k % 100 >= 3 && k % 100 <= 10 ? `${k} قيود` : `${k} قيداً`;
 
-/** Where the company's money goes — Daftra expenses only, grouped into headings the owner can read. */
+/** Where the company's money goes — Daftra's expense accounts as its income statement counts them, grouped into headings the owner can read. */
 export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: AccData; range: [string, string]; pickMonth: (m: string) => void; reload: () => void; subdomain: string }) {
   const toast = useToast();
   const [d, setD] = useState<Data | null>(null);
@@ -79,6 +79,9 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
   const left = k.sales > 0 ? per(k.net) : 0;
 
   return <div className="space-y-4">
+    {d.source === "vouchers" && <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
+      لم تصل القيود اليومية من دفترة في آخر مزامنة، فالأرقام هنا من سندات الصرف وحدها، وقد لا تطابق قائمة الدخل في دفترة (القيود اليدوية مثل الرواتب المستحقة وتسويات المخزون لا تظهر).
+    </div>}
     {/* ── the picture in one glance ── */}
     <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
       <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
