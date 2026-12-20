@@ -5,6 +5,8 @@ import { useToast } from "@/components/Toast";
 import type { StLine } from "@/lib/fin-books";
 import { sar, num } from "./kit";
 import { PromiseForm } from "./collection-plan";
+import { riyadhToday } from "@/lib/riyadh-day";
+import { compareBalance, ourBalanceOn, sar2, type Compare } from "@/lib/party-compare";
 
 export type PartyKind = "client" | "supplier";
 
@@ -65,7 +67,7 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
           <div className="flex flex-wrap gap-2">
             <a href={pdf} target="_blank" rel="noreferrer" className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white">كشف حساب PDF {isC ? "للعميل" : "للمورد"}</a>
             {isC && s.open.length > 0 && <button type="button" onClick={() => void copy()} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">انسخ رسالة تذكير</button>}
-            {isC && s.open.length > 0 && <button type="button" onClick={() => setPromise(new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10))} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">سجّل وعداً بالسداد</button>}
+            {isC && s.open.length > 0 && <button type="button" onClick={() => setPromise(riyadhToday())} className="rounded-full border border-[var(--navy)] px-3.5 py-2 text-xs font-bold text-[var(--navy)]">سجّل وعداً بالسداد</button>}
             {promise && <PromiseForm party={{ key: id ? `id:${Number(id)}` : `n:${name}`, party: name, party_id: id ?? null, amount: s.totals.overdue || s.totals.open,
               today: promise }} onClose={() => setPromise(null)} onSaved={() => undefined} />}
           </div>
@@ -85,7 +87,7 @@ export function StatementDrawer({ kind, name: asked, id, subdomain, onClose }: {
                 <td className="p-2 text-center font-bold tabular-nums">{num(l.balance, 2)}</td></tr>; })}
                 {!lines.length && <tr><td colSpan={5} className="p-4 text-center text-[var(--muted)]">لا توجد حركة</td></tr>}</tbody></table></div>
             {isC && <ReconcilePanel customer={name} appBalance={s.totals.open} />}
-            {!isC && <SupplierConfirm supplier={name} appBalance={s.totals.open} />}
+            {!isC && <SupplierConfirm supplier={name} appBalance={s.totals.open} lines={s.lines} />}
             {s.source === "ledger" && <div className="mt-1.5 text-[11px] text-[var(--muted)]">الحركة من قيود حساب {isC ? "العميل" : "المورد"} في دفترة نفسها — كل سطر وتاريخ والرصيد الختامي كما في كشف دفترة.</div>}
             {!isC && <div className="mt-1.5 text-[11px] text-[var(--muted)]">المدفوعات من دفترة. المقاصة المسوّاة تظهر للعلم فقط ولا تؤثر في الرصيد — ويتم الخصم الفعلي عبر إشعار دفترة.</div>}
           </div>
@@ -109,7 +111,7 @@ function ReconcilePanel({ customer, appBalance }: { customer: string; appBalance
     if (!on || r) return;
     fetch(`/api/admin/finance/reconcile?name=${encodeURIComponent(customer)}`, { cache: "no-store" }).then(async x => { const j = await x.json().catch(() => null); if (x.ok && j) setR(j); else setErr(j?.error || "تعذر التحميل"); }).catch(() => setErr("تعذر التحميل"));
   }, [on, r, customer]);
-  const d = Number(dft.replace(/,/g, "")); const diff = dft && Number.isFinite(d) && r ? Math.round((r.balance - d) * 100) / 100 : null;
+  const d = Number(dft.replace(/,/g, "")); const cmp = dft && Number.isFinite(d) && r ? compareBalance(r.balance, d) : null;
   const row = (l: string, v: string, cls = "") => <div className="flex items-center justify-between gap-2 py-1"><span className="text-[var(--muted)]">{l}</span><b className={`tabular-nums ${cls}`}>{v}</b></div>;
   return <div className="mt-3 rounded-2xl border border-dashed border-[var(--border)] p-3 text-[12.5px]">
     <button type="button" onClick={() => setOn(!on)} className="flex w-full items-center justify-between text-sm font-bold"><span>مراجعة الربط مع دفترة</span><span className="text-[var(--muted)]">{on ? "▲" : "▼"}</span></button>
@@ -128,9 +130,8 @@ function ReconcilePanel({ customer, appBalance }: { customer: string; appBalance
         </div>
         <label className="flex flex-wrap items-center gap-2"><span className="text-[var(--muted)]">رصيد نهاية المدة في كشف دفترة:</span>
           <input value={dft} onChange={e => setDft(e.target.value)} inputMode="decimal" dir="ltr" placeholder="مثلاً 57641.25" className="w-32 rounded-lg border border-[var(--border)] px-2 py-1.5" /></label>
-        {diff !== null && (Math.abs(diff) < 1
-          ? <div className="rounded-xl bg-emerald-50 p-2 text-emerald-900">✓ مطابق لدفترة.</div>
-          : <div className="rounded-xl bg-amber-50 p-2 text-amber-900">الفرق {sar(Math.abs(diff))} — البرنامج {diff > 0 ? "أعلى" : "أقل"} من دفترة. {diff > 0 ? "غالباً بسبب مرتجع/إشعار دائن أو دفعة لم تصل." : "غالباً بسبب فاتورة لم تصل أو دفعة محسوبة بالزيادة."}</div>)}
+        {cmp && <div className="text-[11px] text-[var(--muted)]">المقارنة مع رصيد البرنامج الحالي (اليوم)؛ أدخل رصيد كشف دفترة حتى اليوم نفسه.</div>}
+        {cmp && <MatchNote c={cmp} other="دفترة" hint={cmp.diff > 0 ? "غالباً بسبب مرتجع/إشعار دائن أو دفعة لم تصل." : "غالباً بسبب فاتورة لم تصل أو دفعة محسوبة بالزيادة."} />}
         {r.hints.map((h, i) => <div key={i} className="rounded-xl bg-amber-50 p-2 text-amber-900">{h}</div>)}
         {r.other_docs.length > 0 && <div><div className="mb-1 font-bold">مستندات أخرى للعميل من دفترة</div>
           {r.other_docs.map(o => <div key={o.id} className="flex justify-between gap-2 py-0.5"><span dir="ltr">{o.no || o.id}</span><span>{o.date || "—"}</span><span>نوع {o.type}{o.draft ? " · مسودة" : ""}</span><b className="tabular-nums">{sar(o.total)}</b></div>)}</div>}
@@ -142,10 +143,10 @@ function ReconcilePanel({ customer, appBalance }: { customer: string; appBalance
 }
 
 /** Supplier statement confirmation: the balance on the supplier's own statement, kept with its date, against the app's balance. */
-function SupplierConfirm({ supplier, appBalance }: { supplier: string; appBalance: number }) {
+function SupplierConfirm({ supplier, appBalance, lines }: { supplier: string; appBalance: number; lines: StLine[] }) {
   const toast = useToast();
   const [c, setC] = useState<{ balance: number; date: string } | null>(null);
-  const [bal, setBal] = useState(""); const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [bal, setBal] = useState(""); const [date, setDate] = useState(riyadhToday());
   useEffect(() => {
     fetch(`/api/admin/finance/supplier-confirm?name=${encodeURIComponent(supplier)}`, { cache: "no-store" }).then(r => r.json()).then(j => { if (j?.confirm) { setC(j.confirm); setBal(String(j.confirm.balance)); setDate(j.confirm.date); } }).catch(() => {});
   }, [supplier]);
@@ -155,7 +156,8 @@ function SupplierConfirm({ supplier, appBalance }: { supplier: string; appBalanc
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
     setC(j.confirm); if (clear) setBal(""); toast(clear ? "حُذف التأكيد" : "حُفظ رصيد المورد", "success");
   }
-  const diff = c ? Math.round((appBalance - c.balance) * 100) / 100 : null;
+  // our balance on the statement's own date when something moved after it; else today's balance is that day's balance
+  const on = c ? ourBalanceOn(lines, c.date, appBalance) : null, cmp = c && on ? compareBalance(on.ours, c.balance) : null;
   return <div className="mt-3 rounded-2xl border border-dashed border-[var(--border)] p-3 text-[12.5px]">
     <div className="mb-2 text-sm font-bold">مطابقة كشف المورد</div>
     <p className="mb-2 text-[11.5px] text-[var(--muted)]">اطلب من المورد كشف حسابه، وأدخل الرصيد الذي يطالبك به وتاريخه. يُحفظ للمراجعة الدورية.</p>
@@ -165,8 +167,19 @@ function SupplierConfirm({ supplier, appBalance }: { supplier: string; appBalanc
       <button type="button" disabled={!bal.trim()} onClick={() => void save()} className="rounded-full bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-40">احفظ</button>
       {c && <button type="button" onClick={() => void save(true)} className="rounded-full border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted)]">احذف</button>}
     </div>
-    {c && diff !== null && (Math.abs(diff) < 1
-      ? <div className="mt-2 rounded-xl bg-emerald-50 p-2 text-emerald-900">✓ مطابق لكشف المورد في {c.date}.</div>
-      : <div className="mt-2 rounded-xl bg-amber-50 p-2 text-amber-900">الفرق {sar(Math.abs(diff))} — رصيدنا {diff > 0 ? "أعلى" : "أقل"} مما يطالب به المورد (كشفه في {c.date}). {diff > 0 ? "قد تكون دفعة سجّلها المورد ولم تُسجَّل في دفترة، أو إشعار خصم منه." : "قد تكون فاتورة من المورد لم تُسجَّل في دفترة بعد."}</div>)}
+    {c && on && cmp && <>
+      <div className="mt-2 text-[11px] text-[var(--muted)]">{on.basis === "same_date" ? `قورن برصيدنا الحالي، ولا حركة بعد ${c.date}، فهو رصيدنا في التاريخ نفسه.` : `قورن برصيدنا في ${c.date} حسب الحركة (${sar2(on.ours)})، لا برصيدنا الحالي (${sar2(appBalance)})؛ بعد ذلك التاريخ ${on.moved_after} حركة.`}</div>
+      <MatchNote c={cmp} other={`كشف المورد في ${c.date}`} hint={cmp.diff > 0 ? "قد تكون دفعة سجّلها المورد ولم تُسجَّل في دفترة، أو إشعار خصم منه." : "قد تكون فاتورة من المورد لم تُسجَّل في دفترة بعد."} />
+    </>}
+  </div>;
+}
+
+/** Exact match, match within the stated tolerance, or a difference — in halalas, read out to screen readers. */
+function MatchNote({ c, other, hint }: { c: Compare; other: string; hint: string }) {
+  const cls = c.state === "exact" ? "bg-emerald-50 text-emerald-900" : c.state === "tolerance" ? "bg-sky-50 text-sky-900" : "bg-amber-50 text-amber-900";
+  return <div role="status" className={`mt-2 rounded-xl p-2 ${cls}`}>
+    {c.state === "exact" ? <>✓ مطابق تماماً لـ{other} (الفرق 0.00 ر.س).</>
+      : c.state === "tolerance" ? <>مطابق ضمن السماحية ({sar2(c.tolerance)}): الفرق {sar2(Math.abs(c.diff))} — رصيدنا {c.diff > 0 ? "أعلى" : "أقل"} من {other}.</>
+      : <>الفرق {sar2(Math.abs(c.diff))} — رصيدنا {c.diff > 0 ? "أعلى" : "أقل"} من {other}. {hint}</>}
   </div>;
 }
