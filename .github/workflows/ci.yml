@@ -1,15 +1,35 @@
 name: CI
 
-# Checks every pull request and work branch before it reaches main.
+# Checks every pull request and work branch before it reaches main. The deploy workflow also calls this
+# (workflow_call) for the commit being deployed, so nothing reaches the server without passing it.
 on:
   pull_request:
   push:
     branches-ignore: [main]
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # a throwaway PostgreSQL 16 for the backup/restore and settings tests (synthetic data only)
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_PG_ADMIN_URL: postgres://postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

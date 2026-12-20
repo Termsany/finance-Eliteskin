@@ -19,9 +19,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/migrations ./migrations
-COPY --from=builder --chown=nextjs:nodejs /app/scripts/migrate.mjs /app/scripts/import-legacy.mjs ./scripts/
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/migrate.mjs /app/scripts/import-legacy.mjs /app/scripts/restore-backup.mjs /app/scripts/docker-start.sh ./scripts/
 # writable dir for the daily backups volume (so the non-root user can write to it)
 RUN mkdir -p /app/backups && chown nextjs:nodejs /app/backups
 USER nextjs
 EXPOSE 3200
-CMD ["sh", "-c", "node scripts/migrate.mjs && node scripts/import-legacy.mjs; node server.js"]
+# migrations must succeed before the server starts; the server is exec'd (see scripts/docker-start.sh)
+CMD ["sh", "scripts/docker-start.sh"]

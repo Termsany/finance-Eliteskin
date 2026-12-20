@@ -144,10 +144,29 @@ function Briefing() {
   </div>;
 }
 
+type BackupStatus = { last_success: { at: string; file: string; bytes: number; rows: number } | null; last_failure: { at: string; stage: string; message: string } | null; files: number; newest: string | null };
+const STAGE: Record<string, string> = { prepare: "تجهيز المجلد", read: "قراءة البيانات", write: "كتابة الملف", verify: "التحقق من الملف", rename: "حفظ الملف", prune: "حذف النسخ القديمة" };
+const when = (iso: string) => new Date(iso).toLocaleString("ar-SA-u-nu-latn", { timeZone: "Asia/Riyadh", dateStyle: "medium", timeStyle: "short" });
+
 function Backup() {
+  const [st, setSt] = useState<BackupStatus | null>(null); const [err, setErr] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/admin/backup/status", { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
+      .then(j => { if (live) setSt(j); }).catch(() => { if (live) setErr(true); });
+    return () => { live = false; };
+  }, []);
+  const failedLast = !!st?.last_failure && (!st.last_success || st.last_failure.at > st.last_success.at);
   return <div className={box}>
     <div className="text-sm font-bold">نسخة احتياطية</div>
-    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">يأخذ البرنامج نسخة تلقائية يومياً على الخادم (آخر 14 يوماً)، وتشمل البيانات المسجّلة في البرنامج نفسه: المصروفات، والمقاصة والأسعار المتفق عليها، والإعدادات — أما بيانات دفترة فتُستعاد تلقائياً بالمزامنة. ويمكنك أيضاً تنزيل نسخة الآن والاحتفاظ بها لديك.</p>
+    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">يأخذ البرنامج نسخة كاملة تلقائياً كل يوم على الخادم (آخر 14 نسخة)، وتشمل البيانات المسجّلة في البرنامج نفسه: المصروفات، والمقاصة والأسعار المتفق عليها، والإعدادات — وهي النسخة التي تُستعاد منها البيانات كاملة. أما بيانات دفترة فتُستعاد تلقائياً بالمزامنة. ويمكنك أيضاً تنزيل نسخة الآن والاحتفاظ بها لديك؛ وهذه النسخة المنزَّلة لا تتضمن كلمة المرور ولا مفاتيح الربط.</p>
+    <div className="mt-2 text-xs leading-5" role="status" aria-live="polite">
+      {err && <span className="text-[var(--muted)]">تعذّرت قراءة حالة النسخ الاحتياطي.</span>}
+      {st && <>
+        <div>{st.last_success ? `آخر نسخة ناجحة: ${when(st.last_success.at)} · ${st.last_success.rows.toLocaleString("en")} سجلاً · ${(st.last_success.bytes / 1024).toFixed(0)} ك.ب` : "لم تُسجَّل نسخة يومية ناجحة بعد."}{` · النسخ المحفوظة: ${st.files}`}</div>
+        {st.last_failure && <div className={failedLast ? "font-bold text-[var(--danger)]" : "text-[var(--muted)]"}>{`آخر محاولة فاشلة: ${when(st.last_failure.at)} عند ${STAGE[st.last_failure.stage] || st.last_failure.stage}`}{failedLast ? " — النسخة اليومية الأخيرة لم تكتمل، وبقيت النسخ السابقة كما هي." : ""}</div>}
+      </>}
+    </div>
     <a href="/api/admin/backup" className={`mt-3 inline-block ${btn}`}>تنزيل نسخة احتياطية الآن</a>
   </div>;
 }

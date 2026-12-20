@@ -10,7 +10,8 @@ import { finSettings } from "@/lib/fin-settings";
 import { loadSupply } from "@/lib/supply-data";
 import { loadDeals } from "@/lib/deals-data";
 import { computeCommissions } from "@/lib/commission-data";
-import { getSetting, setSetting } from "@/lib/settings";
+import { getSetting } from "@/lib/settings";
+import { updateSettingJson } from "@/lib/settings-tx";
 import { bestAndWorst, change, goalFor, overdueAges } from "@/lib/partners-report";
 
 /** The owner's note for each month's report: month → text. */
@@ -19,10 +20,13 @@ export async function readNotes(): Promise<Record<string, string>> {
   try { const j = JSON.parse((await getSetting(NOTES)) || "{}"); return j && typeof j === "object" ? j : {}; } catch { return {}; }
 }
 export async function saveNote(m: string, text: string) {
-  const all = await readNotes(), t = text.trim().slice(0, 3000);
-  if (t) all[m] = t; else delete all[m];
-  for (const k of Object.keys(all).sort().slice(0, -36)) delete all[k];   // three years of notes
-  await setSetting(NOTES, JSON.stringify(all));
+  const t = text.trim().slice(0, 3000);
+  await updateSettingJson<Record<string, string>>(NOTES, cur => {
+    const all = cur && typeof cur === "object" && !Array.isArray(cur) ? { ...cur } : {};
+    if (t) all[m] = t; else delete all[m];
+    for (const k of Object.keys(all).sort().slice(0, -36)) delete all[k];   // three years of notes
+    return all;
+  });
 }
 
 /**

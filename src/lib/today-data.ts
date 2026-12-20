@@ -1,5 +1,6 @@
 import { query } from "@/lib/db";
 import { getSetting, setSetting } from "@/lib/settings";
+import { updateSettingJson } from "@/lib/settings-tx";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 import { basisRange, loadCashBasis } from "@/lib/cash-basis";
 import { savedRun, vatDue } from "@/lib/forecast";
@@ -27,7 +28,9 @@ async function readHidden(): Promise<Hidden> {
 /** «غداً» / «تم» / restore on one action of today's list; `id` null restores everything. */
 export async function setHidden(id: string | null, mode: "snooze" | "done" | "restore") {
   const today = riyadhToday();
-  await setSetting("today_hidden", JSON.stringify(id === null ? {} : hideAction(await readHidden(), id, mode, today)));
+  // «restore everything» replaces the list outright (also clears a corrupt one); a single action is a locked read-modify-write
+  if (id === null) { await setSetting("today_hidden", "{}"); return; }
+  await updateSettingJson<Hidden>("today_hidden", cur => hideAction(cur && typeof cur === "object" ? cur : {}, id, mode, today));
 }
 
 /** The samples page's own alerts, without holding the summary up when «الميدان» is slow to answer. */

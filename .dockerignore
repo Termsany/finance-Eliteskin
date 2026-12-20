@@ -5,3 +5,5 @@ data
 legacy
 .env
 *.log
+backups
+coverage
