@@ -4,7 +4,7 @@ import { toFixed, type AppExpense } from "@/lib/app-expenses";
 
 import { riyadhToday } from "@/lib/riyadh-day";
 import { linkedTotals, parseStore } from "@/lib/opex-budget";
-import { addDays, addMonths, r2 } from "@/lib/fmt";
+import { addDays, addMonths, r2, toHalalas } from "@/lib/fmt";
 import { alignToBalance, NO_DOC } from "@/lib/fin-books";
 import { ladder, neededMargin, type ProductPrefs } from "@/lib/pricing";
 export { riyadhToday };
@@ -251,6 +251,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   for (const d of sales) {
     const f = RS.f(d), mm = M.get(month(d.date));
     salesNet += d.net * f; salesTax += d.tax * f; salesTotal += d.total; if (!RS.byDoc(d)) refunds += d.refund;
+    if (!d.lines.length) lineNet += d.net * f;   // no lines: its cost cannot be known, so it counts against the cost coverage
     if (mm) { mm.sales += d.net * f; mm.invoices++; mm.vat_out += d.tax * f; }
     const c = client(d.party, d.city); c.net += d.net * f; c.n++; if (d.date > c.last) c.last = d.date;
     for (const l of d.lines) {
@@ -417,6 +418,14 @@ export function computeFinance(inp: Input, from0: string, to: string) {
 
   // ── month series
   const monthly = [...M.values()].map(m => ({ ...m, gross: m.sales - m.cogs, net: m.sales - m.cogs - m.opex + m.other }));
+  // the months as shown and exported: each money column in halalas adding up exactly to the period (largest remainder),
+  // and each month's gross and net worked from its own rounded lines, so every row and every column adds up
+  const MONEY = ["sales", "cogs", "opex", "other", "purchases", "collected", "vat_out", "vat_in"] as const;
+  const dist = Object.fromEntries(MONEY.map(k => [k, toHalalas(monthly.map(m => m[k]))])) as Record<(typeof MONEY)[number], number[]>;
+  const monthlyOut = monthly.map((m, i) => {
+    const o = { ...m }; for (const k of MONEY) o[k] = dist[k][i];
+    o.gross = r2(o.sales - o.cogs); o.net = r2(o.gross - o.opex + o.other); return o;
+  });
 
   // ── advisor baseline: last 12 complete months (sales are lumpy B2B — 6 months swings too much),
   //    trimmed to the first month the business has sales (stable regardless of the page filter)
@@ -541,11 +550,12 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     vat_return, fx: fxInfo,
     period: { from, to, months },
     kpi: { sales: r2(salesNet), sales_tax: r2(salesTax), sales_total: r2(salesTotal), refunds: r2(refunds), invoices: sales.length, clients: clients.size,
-      cogs: r2(cogs), gross: r2(gross), gross_margin: salesNet ? r2(gross / salesNet * 100) : null, opex: r2(opex), marketing: r2(marketing), net_before_marketing: r2(net + marketing), other_income: r2(other), net: r2(net), net_margin: salesNet ? r2(net / salesNet * 100) : null,
+      // gross and net from the rounded lines above them, so the summary adds up as printed (sales − cost = gross…)
+      cogs: r2(cogs), gross: r2(r2(salesNet) - r2(cogs)), gross_margin: salesNet ? r2(gross / salesNet * 100) : null, opex: r2(opex), marketing: r2(marketing), net_before_marketing: r2(net + marketing), other_income: r2(other), net: r2(r2(r2(salesNet) - r2(cogs)) - r2(opex) + r2(other)), net_margin: salesNet ? r2(net / salesNet * 100) : null,
       purchases: r2(purNet), purchases_tax: r2(purTax), purchases_total: r2(purTotal), purchase_invoices: purchases.length, collected: r2(collected),
       ar: ar.total, ar_overdue: ar.overdue, ap: ap.total, ap_overdue: ap.overdue,
       vat_out: r2(vatOut), vat_in: r2(vatIn), vat_payable: r2(vatOut - vatIn), cost_coverage: lineNet ? r2(knownNet / lineNet * 100) : 100 },
-    monthly: monthly.map(m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === "number" ? r2(v) : v]))),
+    monthly: monthlyOut,
     salesByProduct: [...prod.values()].map(p => ({ name: p.name, qty: r2(p.qty), net: r2(p.net), cogs: r2(p.cogs), gross: r2(p.net - p.cogs), margin: p.net > 0 && p.costKnown ? r2((p.net - p.cogs) / p.net * 100) : null, invoices: p.invoices.size, cost_known: p.costKnown })).sort((a, b) => b.net - a.net),
     salesByClient: [...clients.values()].map(c => ({ name: c.name, city: c.city, n: c.n, last: c.last, net: r2(c.net), share: salesNet ? r2(c.net / salesNet * 100) : 0 })).sort((a, b) => b.net - a.net),
     profit_lines,

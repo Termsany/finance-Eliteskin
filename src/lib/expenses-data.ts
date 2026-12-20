@@ -31,7 +31,7 @@ export async function loadExpenses(today = riyadhToday()) {
     getSetting("prepaid_spread"), getSetting("opex_budget"),
     query<LedgerLine>(`SELECT id::float8 id, entry_id::float8 entry_id, entry_date::text date, account_id::float8 account_id, debit::float8, credit::float8,
        description, entity_type, entity_id::float8 entity_id FROM daftra_journal_entries
-       WHERE ($1::date IS NULL OR entry_date >= $1) AND entry_date <= $2`, [st, today]).catch(() => ({ rows: [] as LedgerLine[] })),
+       WHERE ($1::date IS NULL OR entry_date >= $1) AND entry_date <= $2`, [st, today]),   // a failed read fails the page: it is not "no journal lines" (that would switch the source to the vouchers unseen)
   ]);
   const plan = parseStore(await getSetting("opex_budget_plan").catch(() => null)).months;
   const spread = parseSpread(spreadRaw);

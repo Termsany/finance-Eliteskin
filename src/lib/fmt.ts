@@ -18,6 +18,14 @@ export const VAT_RATE = 0.15;
 export const r0 = (n: number) => Math.round(n);
 export const r1 = (n: number) => Math.round(n * 10) / 10;
 export const r2 = (n: number) => Math.round(n * 100) / 100;
+/** Rounds parts to halalas so they add up exactly to their rounded sum: largest remainder first, earlier part on a tie. */
+export function toHalalas(raw: number[]): number[] {
+  const want = Math.round(raw.reduce((t, x) => t + x, 0) * 100);
+  const fl = raw.map(x => Math.floor(x * 100 + 1e-7)), left = want - fl.reduce((t, x) => t + x, 0);
+  const order = raw.map((x, i) => ({ i, f: x * 100 - fl[i] })).sort((a, b) => b.f - a.f || a.i - b.i);
+  for (let k = 0; k < Math.abs(left); k++) fl[order[k % order.length].i] += Math.sign(left);
+  return fl.map(c => c / 100);
+}
 export const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /* ── Date arithmetic (YYYY-MM) ── */
