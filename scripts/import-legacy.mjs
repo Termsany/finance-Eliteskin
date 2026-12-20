@@ -55,4 +55,5 @@ async function main() {
     console.log(`legacy import: ${n} expenses${s.daftraApikey ? ", Daftra connection" : ""}${s.anthropicKey ? ", AI key" : ""}`);
   } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
 }
-main().then(() => pool.end()).catch(async e => { console.error("legacy import failed (the app still starts)", e); await pool.end().catch(() => {}); });
+// a failure exits non-zero so the start script logs it clearly; the start script still starts the app
+main().then(() => pool.end()).catch(async e => { console.error("legacy import failed (the app still starts):", e?.message || e); await pool.end().catch(() => {}); process.exitCode = 1; });
