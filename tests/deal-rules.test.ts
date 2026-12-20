@@ -61,3 +61,21 @@ describe("clinic agreement rules", () => {
     expect(buildActions(base).find(x => x.id === "deal:1")!.title).toContain("تنتهي بعد 15 يوماً");
   });
 });
+
+describe("agreement value from the committed products", () => {
+  it("prices the quantities at Daftra's selling price and lists the unpriced", async () => {
+    const { itemsValue } = await import("@/lib/deals");
+    expect(itemsValue([{ product_id: 1, total_qty: 100 }, { product_id: 2, total_qty: 50 }, { product_id: 3, total_qty: 5 }], { 1: 1000, 2: 1000 }))
+      .toEqual({ value: 150000, unpriced: [3] });
+  });
+  it("accepts the jarw without approval once the products reach the floor, and computes the cash share on them", async () => {
+    const { ruleBase } = await import("@/lib/deals");
+    expect(dealRuleBreaks({ incentive_kind: "device", incentive_device: "jarw", items_value: 150000, sales_target: null })).toEqual([]);
+    expect(dealRuleBreaks({ incentive_kind: "device", incentive_device: "jarw", items_value: 149999, sales_target: 200000 })[0]).toContain("قيمة الأصناف بأسعار دفترة");
+    expect(dealRuleBreaks({ incentive_kind: "cash", cash_pct: 20, incentive_cost: 30000, items_value: 150000 })).toEqual([]);
+    expect(dealRuleBreaks({ incentive_kind: "cash", cash_pct: 20, incentive_cost: 25000, items_value: 150000 })).toHaveLength(1);
+    expect(ruleBase({ items_value: null, sales_target: 90000 })).toEqual({ value: 90000, from: "target" });
+    const form = { title: "ت", client_ids: [1], start_date: "2026-01-01", months: 6, items: [{ product_id: 1, total_qty: 10 }] };
+    expect(dealError({ ...form, incentive_kind: "cash", cash_pct: 10, incentive_cost: 15000, items_value: 150000 })).toBeNull();
+  });
+});

@@ -4,12 +4,12 @@ import { sendJson } from "@/lib/send-json";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { Card, Kpi, sar, num, C, Pill, MONTHS } from "./kit";
-import { CASH_PCTS, cashAmount, dealProfit, dealRuleBreaks, dealTotals, exceptionCompare, evenPlan, JARW_MIN_SALES, STATE_LABEL, type Deal, type DealAssessment, type DealItem, type DealState } from "@/lib/deals";
+import { CASH_PCTS, cashAmount, dealProfit, dealRuleBreaks, itemsValue, ruleBase, dealTotals, exceptionCompare, evenPlan, JARW_MIN_SALES, STATE_LABEL, type Deal, type DealAssessment, type DealItem, type DealState } from "@/lib/deals";
 
 type Row = { deal: Deal; items: DealItem[] } & DealAssessment;
 type Opt = { id: string; name: string };
 type ClientOpt = Opt & { names: string; invoices: number; last: string };
-type Choices = { clients: ClientOpt[]; products: Opt[]; incentive_kinds: Record<string, string>; reward_kinds: Record<string, string>; devices: Record<string, string> };
+type Choices = { clients: ClientOpt[]; products: Array<Opt & { price?: number }>; incentive_kinds: Record<string, string>; reward_kinds: Record<string, string>; devices: Record<string, string> };
 
 const dLabel = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 const dLabelY = (d: string) => `${dLabel(d)} ${d.slice(0, 4)}`;
@@ -186,17 +186,22 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
   const [rk, setRk] = useState<string>(d?.reward_kind || "none"), [rdesc, setRdesc] = useState(d?.reward_desc || ""), [rval, setRval] = useState(d?.reward_value ? String(d.reward_value) : "");
   const [target, setTarget] = useState(d?.sales_target ? String(d.sales_target) : "");
   const [device, setDevice] = useState<string>(d?.incentive_device || "other"), [pct, setPct] = useState<number>(d?.cash_pct || 10);
-  // a cash incentive follows the share of the committed sales until the owner types another amount
-  const [manual, setManual] = useState(() => !!d && d.incentive_kind === "cash" && !!d.cash_pct && Math.abs((d.incentive_cost || 0) - cashAmount(d.cash_pct, d.sales_target)) > 0.5);
-  const [approve, setApprove] = useState(!!d?.exception_at);
-  useEffect(() => { if (ik === "cash" && !manual) setIcost(String(cashAmount(pct, Number(target) || null) || "")); }, [ik, pct, target, manual]);
-  const breaks = dealRuleBreaks({ incentive_kind: ik, incentive_device: device, cash_pct: pct, incentive_cost: Number(icost) || 0, sales_target: Number(target) || null });
   const [notes, setNotes] = useState(d?.notes || "");
   const m = Math.max(1, Math.min(36, Number(months) || 1));
   const [items, setItems] = useState<FormItem[]>(() => (row?.items || []).map(it => {
     const ev = evenPlan(it.total_qty, d!.months), custom = it.plan.length === d!.months && it.plan.some((p, i) => p !== ev[i]);
     return { product_id: String(it.product_id), total_qty: String(it.total_qty), plan: (custom ? it.plan : ev).map(String), custom };
   }));
+  // the committed products at Daftra's selling price (before VAT): what the jarw rule and the cash share are measured on
+  const prices = useMemo(() => Object.fromEntries(choices.products.map(p => [Number(p.id), Number(p.price) || 0])) as Record<number, number>, [choices.products]);
+  const priceOf = (id: string) => prices[Number(id)] || 0;
+  const iv = itemsValue(items.filter(it => it.product_id).map(it => ({ product_id: Number(it.product_id), total_qty: Number(it.total_qty) || 0 })), prices);
+  const base = ruleBase({ items_value: iv.value || null, sales_target: Number(target) || null });
+  // a cash incentive follows the share until the owner types another amount
+  const [manual, setManual] = useState(() => !!d && d.incentive_kind === "cash" && !!d.cash_pct && Math.abs((d.incentive_cost || 0) - cashAmount(d.cash_pct, base.value)) > 0.5);
+  const [approve, setApprove] = useState(!!d?.exception_at);
+  useEffect(() => { if (ik === "cash" && !manual) setIcost(String(cashAmount(pct, base.value) || "")); }, [ik, pct, base.value, manual]);
+  const breaks = dealRuleBreaks({ incentive_kind: ik, incentive_device: device, cash_pct: pct, incentive_cost: Number(icost) || 0, sales_target: Number(target) || null, items_value: iv.value || null });
   const [saving, setSaving] = useState(false);
 
   // Keep each plan the length of the agreement; an untouched plan follows the total.
@@ -256,12 +261,13 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
               <input type="number" min="0" value={icost} onChange={e => { setIcost(e.target.value); if (ik === "cash") setManual(true); }} className={inp} /></div>
           </div>
           {ik === "device" && <div className="mt-2"><label className={lbl}>وصف الجهاز (اختياري)</label><input value={idesc} onChange={e => setIdesc(e.target.value)} className={inp} placeholder="مثال: الرقم التسلسلي" /></div>}
-          {ik === "device" && device === "jarw" && <p className="mt-2 text-[11px] text-[var(--muted)]">جهاز الجرو يُمنح لالتزام بمبيعات لا تقل عن {sar(JARW_MIN_SALES)} قبل الضريبة خلال مدة الاتفاقية.</p>}
+          {ik === "device" && device === "jarw" && <p className={`mt-2 text-[11px] ${base.value && base.value >= JARW_MIN_SALES ? "text-emerald-700" : "text-[var(--muted)]"}`}>
+            جهاز الجرو يُمنح دون موافقة إذا بلغت قيمة الاتفاقية {sar(JARW_MIN_SALES)} قبل الضريبة{base.value ? ` — ${base.from === "items" ? "قيمة الأصناف بأسعار دفترة" : "التزام المبيعات"} ${sar(base.value)}${base.value >= JARW_MIN_SALES ? "، فلا تحتاج موافقة" : ""}` : ""}.</p>}
           {ik === "cash" && <div className="mt-2">
-            <label className={lbl}>نسبة المبلغ من التزام قيمة المبيعات</label>
+            <label className={lbl}>نسبة المبلغ من {base.from === "target" ? "التزام قيمة المبيعات" : "قيمة الأصناف بأسعار دفترة"}</label>
             <div className="flex flex-wrap items-center gap-1.5">{CASH_PCTS.map(p => <button key={p} type="button" onClick={() => { setPct(p); setManual(false); }}
               className={`rounded-lg px-3 py-1.5 text-xs font-bold ring-1 ${pct === p ? "bg-[var(--navy)] text-white ring-[var(--navy)]" : "bg-[var(--card)] text-[var(--navy)] ring-[var(--border)]"}`}>{p}%</button>)}
-              <span className="text-[11px] text-[var(--muted)]">{Number(target) > 0 ? `${pct}% × ${sar(Number(target))} = ${sar(cashAmount(pct, Number(target)))}` : "حدّد التزام قيمة المبيعات أدناه ليُحسب المبلغ"}</span>
+              <span className="text-[11px] text-[var(--muted)]">{base.value ? `${pct}% × ${sar(base.value)} = ${sar(cashAmount(pct, base.value))}` : "أضف الأصناف وكمياتها أدناه (أو التزاماً بقيمة المبيعات) ليُحسب المبلغ"}</span>
               {manual && <button type="button" onClick={() => setManual(false)} className="text-[11px] font-bold text-[var(--navy)] hover:underline">إعادة المبلغ المحسوب</button>}</div>
           </div>}
         </div>
@@ -277,6 +283,9 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
               <div><label className={lbl}>الإجمالي</label><input type="number" min="0" value={it.total_qty} onChange={e => setItem(i, { total_qty: e.target.value })} className={inp} /></div>
               <button type="button" onClick={() => setItems(x => x.filter((_, j) => j !== i))} className="mb-2 text-red-700" aria-label="حذف الصنف"><Icon name="trash" size={15} /></button>
             </div>
+            {it.product_id && <p className={`mt-1 text-[11px] ${priceOf(it.product_id) ? "text-[var(--muted)]" : "text-amber-700"}`}>{priceOf(it.product_id)
+              ? <>سعر دفترة {sar(priceOf(it.product_id))} × {num(Number(it.total_qty) || 0)} = <b className="text-[var(--ink)]">{sar(priceOf(it.product_id) * (Number(it.total_qty) || 0))}</b></>
+              : "لا يوجد سعر بيع لهذا الصنف في دفترة، فلا يُحسب في قيمة الاتفاقية."}</p>}
             <div className="mt-2">
               <p className="mb-1 text-[11px] text-[var(--muted)]">التوزيع الشهري {it.custom ? "(معدّل)" : "(موزّع بالتساوي — يمكن تعديله)"}</p>
               <div className="flex flex-wrap gap-1.5">{it.plan.map((p, k) => <label key={k} className="flex items-center gap-1 text-[11px]"><span className="text-[var(--muted)]">ش{k + 1}</span>
@@ -285,8 +294,10 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
                 <p className="mt-1 text-[11px] text-amber-700">مجموع التوزيع ({num(it.plan.reduce((s, x) => s + (Number(x) || 0), 0))}) لا يساوي الإجمالي.</p>}
             </div>
           </div>)}</div>
+          {iv.value > 0 && <div className="mt-2 flex items-center justify-between rounded-xl bg-[var(--sky-light)] px-3 py-2 text-xs font-bold">
+            <span>إجمالي قيمة الأصناف بأسعار دفترة (قبل الضريبة)</span><span className="text-[var(--navy)]">{sar(iv.value)}</span></div>}
         </div>
-        <div><label className={lbl}>التزام بقيمة المبيعات خلال المدة (ر.س قبل الضريبة{(ik === "cash" || (ik === "device" && device === "jarw")) ? "" : " — اختياري"})</label><input type="number" min="0" value={target} onChange={e => setTarget(e.target.value)} className={inp} /></div>
+        <div><label className={lbl}>التزام بقيمة المبيعات خلال المدة (ر.س قبل الضريبة{(ik === "cash" || (ik === "device" && device === "jarw")) && !iv.value ? "" : " — اختياري"})</label><input type="number" min="0" value={target} onChange={e => setTarget(e.target.value)} className={inp} /></div>
 
         <div className="rounded-xl bg-[var(--bg)] p-3">
           <p className="mb-2 text-xs font-bold">المكافأة عند تحقق الالتزام (اختياري)</p>

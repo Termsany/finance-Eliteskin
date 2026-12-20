@@ -16,15 +16,32 @@ export const JARW_MIN_SALES = 150000;
 export const CASH_PCTS = [10, 15, 20] as const;
 export const cashAmount = (pct: number, target: number | null) => target && target > 0 ? Math.round(target * pct) / 100 : 0;
 
-type RuleIn = { incentive_kind: string; incentive_device?: string | null; cash_pct?: number | null; incentive_cost?: number | null; sales_target?: number | null };
+/**
+ * What the committed quantities are worth at Daftra's selling price (before VAT). A product with no price counts as
+ * nothing and is listed in `unpriced`, so the form can say so.
+ */
+export function itemsValue(items: Array<{ product_id: number; total_qty: number }>, prices: Record<number, number>) {
+  let value = 0; const unpriced: number[] = [];
+  for (const it of items) { const p = Number(prices[it.product_id]) || 0; if (p > 0) value += p * (Number(it.total_qty) || 0); else if (it.product_id) unpriced.push(it.product_id); }
+  return { value: r2(value), unpriced };
+}
+
+type RuleIn = { incentive_kind: string; incentive_device?: string | null; cash_pct?: number | null; incentive_cost?: number | null; sales_target?: number | null; items_value?: number | null };
+/** The value the rules are measured on: the committed products at Daftra's prices when there are any, else the sales commitment. */
+export function ruleBase(d: Pick<RuleIn, "sales_target" | "items_value">): { value: number | null; from: "items" | "target" | null } {
+  if (Number(d.items_value) > 0) return { value: Number(d.items_value), from: "items" };
+  if (Number(d.sales_target) > 0) return { value: Number(d.sales_target), from: "target" };
+  return { value: null, from: null };
+}
 /** The rules an agreement breaks (each needs the owner's approval); empty when it keeps them all. */
 export function dealRuleBreaks(d: RuleIn): string[] {
-  const out: string[] = [], target = Number(d.sales_target) > 0 ? Number(d.sales_target) : null;
-  if (d.incentive_kind === "device" && d.incentive_device === "jarw" && !(target !== null && target >= JARW_MIN_SALES))
-    out.push(`جهاز الجرو يتطلب التزاماً بمبيعات لا تقل عن ${JARW_MIN_SALES.toLocaleString("en-US")} ر.س قبل الضريبة${target ? ` (المسجّل ${target.toLocaleString("en-US")} ر.س)` : " (لم يُحدَّد التزام بقيمة المبيعات)"}.`);
-  if (d.incentive_kind === "cash" && d.cash_pct && target) {
-    const due = cashAmount(d.cash_pct, target), got = Number(d.incentive_cost) || 0;
-    if (Math.abs(got - due) > 0.5) out.push(`مبلغ الطبيب ${got.toLocaleString("en-US")} ر.س يخالف المحسوب بنسبة ${d.cash_pct}% من المبيعات (${due.toLocaleString("en-US")} ر.س).`);
+  const out: string[] = [], { value: base, from } = ruleBase(d), what = from === "items" ? "قيمة الأصناف بأسعار دفترة" : "التزام المبيعات";
+  const f = (x: number) => x.toLocaleString("en-US");
+  if (d.incentive_kind === "device" && d.incentive_device === "jarw" && !(base !== null && base >= JARW_MIN_SALES))
+    out.push(`جهاز الجرو يتطلب ألا تقل قيمة الاتفاقية عن ${f(JARW_MIN_SALES)} ر.س قبل الضريبة${base ? ` (${what} ${f(base)} ر.س)` : " (لم تُحدَّد أصناف ولا التزام بقيمة المبيعات)"}.`);
+  if (d.incentive_kind === "cash" && d.cash_pct && base) {
+    const due = cashAmount(d.cash_pct, base), got = Number(d.incentive_cost) || 0;
+    if (Math.abs(got - due) > 0.5) out.push(`مبلغ الطبيب ${f(got)} ر.س يخالف المحسوب بنسبة ${d.cash_pct}% من ${what} (${f(due)} ر.س).`);
   }
   return out;
 }

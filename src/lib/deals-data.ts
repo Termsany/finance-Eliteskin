@@ -1,6 +1,6 @@
 import { pool, query } from "@/lib/db";
 import { riyadhToday } from "@/lib/riyadh-day";
-import { addMonthsDate, assessDeal, CASH_PCTS, dealRuleBreaks, DEVICES, INCENTIVE_KINDS, REWARD_KINDS, type Deal, type DealItem, type DealLine } from "@/lib/deals";
+import { addMonthsDate, assessDeal, CASH_PCTS, dealRuleBreaks, DEVICES, INCENTIVE_KINDS, itemsValue, ruleBase, REWARD_KINDS, type Deal, type DealItem, type DealLine } from "@/lib/deals";
 
 /** A Daftra invoice line counts net of the returns made on its invoice (a fully returned invoice counts as nothing). */
 const FACTOR = `CASE WHEN i.payment_status = 3 OR (i.total > 0 AND i.refund >= i.total) THEN 0
@@ -43,7 +43,7 @@ export async function dealChoices() {
     `SELECT client_id::text id, (array_agg(client_name ORDER BY invoice_date DESC))[1] name,
             string_agg(DISTINCT client_name, ' | ') names, count(*)::int invoices, max(invoice_date)::text last
      FROM daftra_invoices WHERE client_id IS NOT NULL GROUP BY client_id ORDER BY count(*) DESC`)).rows;
-  const products = (await query("SELECT id::text, name FROM daftra_products WHERE active ORDER BY name")).rows;
+  const products = (await query("SELECT id::text, name, list_price::float8 price FROM daftra_products WHERE active ORDER BY name")).rows;
   return { clients, products, incentive_kinds: INCENTIVE_KINDS, reward_kinds: REWARD_KINDS, devices: DEVICES };
 }
 
@@ -51,10 +51,22 @@ export type DealInput = {
   title?: string; client_ids?: number[]; start_date?: string; months?: number; incentive_kind?: string; incentive_desc?: string; incentive_cost?: number;
   reward_kind?: string; reward_desc?: string; reward_value?: number; reward_paid?: boolean; sales_target?: number | null; status?: string; notes?: string;
   incentive_device?: string | null; cash_pct?: number | null; exception_ok?: boolean;
+  /** Set by the server (priceItems), never taken from the form. */
+  items_value?: number | null;
   items?: Array<{ product_id: number; total_qty: number; plan?: number[] }>;
 };
 
-/** Checks an agreement as sent by the form; returns the error to show, or null. */
+/** Puts the committed products' value at Daftra's selling prices on the agreement, replacing whatever the browser sent. */
+export async function priceItems<T extends DealInput | null>(b: T): Promise<T> {
+  if (!b) return b;
+  const items = (b.items || []).filter(i => Number(i.product_id) > 0);
+  const prices = items.length ? Object.fromEntries((await query<{ id: string; price: number }>(
+    "SELECT id::text, list_price::float8 price FROM daftra_products WHERE id = ANY($1::bigint[])", [items.map(i => Number(i.product_id))])).rows.map(r => [Number(r.id), Number(r.price) || 0])) : {};
+  b.items_value = itemsValue(items.map(i => ({ product_id: Number(i.product_id), total_qty: Number(i.total_qty) })), prices).value || null;
+  return b;
+}
+
+/** Checks an agreement as sent by the form (after priceItems); returns the error to show, or null. */
 export function dealError(b: DealInput | null): string | null {
   if (!b?.title?.trim()) return "يُرجى كتابة اسم الاتفاقية.";
   if (!b.client_ids?.length) return "يُرجى اختيار العيادة من عملاء دفترة.";
@@ -65,7 +77,7 @@ export function dealError(b: DealInput | null): string | null {
   if (b.incentive_kind === "device" && b.incentive_device && !(b.incentive_device in DEVICES)) return "الجهاز غير صحيح.";
   if (b.incentive_kind === "cash") {
     if (!CASH_PCTS.includes(Number(b.cash_pct) as typeof CASH_PCTS[number])) return "يُرجى اختيار نسبة المبلغ المالي: 10% أو 15% أو 20%.";
-    if (!(Number(b.sales_target) > 0)) return "المبلغ المالي يُحسب من التزام قيمة المبيعات: يُرجى تحديده.";
+    if (!ruleBase(b).value) return "المبلغ المالي يُحسب من قيمة الأصناف بأسعار دفترة أو من التزام قيمة المبيعات: يُرجى إضافة الأصناف أو تحديد الالتزام.";
   }
   const breaks = dealRuleBreaks(b as Parameters<typeof dealRuleBreaks>[0]);
   if (breaks.length && !b.exception_ok) return `${breaks.join(" ")} حفظ الاتفاقية يحتاج موافقتك الاستثنائية.`;
