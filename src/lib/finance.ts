@@ -5,6 +5,7 @@ import { toFixed, type AppExpense } from "@/lib/app-expenses";
 import { riyadhToday } from "@/lib/riyadh-day";
 import { linkedTotals, parseStore } from "@/lib/opex-budget";
 import { addDays, addMonths, r2 } from "@/lib/fmt";
+import { alignToBalance, NO_DOC } from "@/lib/fin-books";
 import { ladder, neededMargin, type ProductPrefs } from "@/lib/pricing";
 export { riyadhToday };
 
@@ -40,7 +41,12 @@ export function clampRange(inp: Pick<Input, "settings">, from: string, to: strin
   const st = inp.settings.books_start || "";
   return [st && from < st ? st : from, to];
 }
-export type Input = { sales: Doc[]; purchases: Doc[]; products: Product[]; payments: Payment[]; returns?: Payment[]; supplier_returns?: Payment[]; openings?: Array<{ id: number; name: string; amount: number; date: string }>; credits?: { sale: Credit[]; purchase: Credit[] }; entries: Entry[]; accounts: Account[]; overrides: Record<number, Treatment>; fixed: Fixed[]; settings: Settings; today: string };
+/**
+ * The balance on a party's own account in Daftra (debit − credit, as the journal mirror holds it): the account linked to a
+ * customer or supplier (`entity_id`), or an unlinked account a party is matched to by its exact name, as its statement does.
+ */
+export type LedgerBalance = { kind: "client" | "supplier" | null; entity_id: number | null; name: string; net: number };
+export type Input = { sales: Doc[]; purchases: Doc[]; products: Product[]; payments: Payment[]; returns?: Payment[]; supplier_returns?: Payment[]; openings?: Array<{ id: number; name: string; amount: number; date: string }>; ledger?: LedgerBalance[]; credits?: { sale: Credit[]; purchase: Credit[] }; entries: Entry[]; accounts: Account[]; overrides: Record<number, Treatment>; fixed: Fixed[]; settings: Settings; today: string };
 
 /* ───────────────────────── helpers ───────────────────────── */
 const month = (d: string) => d.slice(0, 7);
@@ -337,13 +343,24 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const creditByParty = unallocatedCredit(arDocs, [...inp.payments, ...(inp.returns || []), ...(inp.openings || []).filter(o => o.amount < 0).map(o => ({ amount: -o.amount, client_id: o.id }))]);   // returns not tied to an invoice count as credit, not cash
 
   // ── receivables / payables (as of today, all open documents). `credit` (by party) is netted oldest-invoice-first.
-  const ageBook = (docs: Doc[], credit?: Map<string, number>) => {
+  // each party's balance on its own account in Daftra, as its statement shows it (customer: debit − credit; supplier: credit − debit)
+  const norm = (x: string) => x.replace(/\s+/g, " ").trim();
+  const ledgerOf = (kind: "client" | "supplier") => {
+    const sign = kind === "client" ? 1 : -1, byId = new Map<number, { name: string; net: number }>(), named = new Map<string, number[]>();
+    for (const a of inp.ledger || []) {
+      if (a.kind === kind && a.entity_id != null) { const o = byId.get(a.entity_id); byId.set(a.entity_id, { name: o?.name || a.name, net: r2((o?.net || 0) + sign * a.net) }); }
+      else if (a.kind === null && a.entity_id == null && a.name.trim()) (named.get(norm(a.name)) || named.set(norm(a.name), []).get(norm(a.name))!).push(sign * a.net);
+    }
+    return { byId, get: (id: number | null, name: string) => (id != null ? byId.get(id)?.net : undefined) ?? (named.get(norm(name))?.length === 1 ? named.get(norm(name))![0] : undefined) };
+  };
+  const ageBook = (docs: Doc[], credit: Map<string, number> | undefined, kind: "client" | "supplier") => {
+    const ledger = ledgerOf(kind);
     const parties = new Map<string, { id: number | null; name: string; unpaid: number; overdue: number; n: number; oldestDue: number; b: Record<string, number> }>();
     const totals: Record<string, number> = Object.fromEntries(BUCKETS.map(b => [b, 0]));
     const open: Array<{ id: number; no: string; date: string; party: string; party_id: number | null; unpaid: number; due: string; days: number }> = [];
     // group each party's open invoices, then subtract their credit oldest-due first
     // Group by party_id when available, fall back to party name
-    const used = new Map<string, number>();
+    const used = new Map<string, number>(), ledgerLeft = new Map<string, number>();
     const byParty = new Map<string, { name: string; id: number | null; list: Array<{ d: Doc; due: string; days: number }> }>();
     for (const d of docs) {
       if (!(d.unpaid > 0) || !(d.payment_status === 0 || d.payment_status === 1)) continue;
@@ -353,31 +370,44 @@ export function computeFinance(inp: Input, from0: string, to: string) {
       if (!entry.list.some(x => x.d.date > d.date)) entry.name = d.party; // the name on the newest invoice
       entry.list.push({ d, due, days });
     }
+    // a party whose account carries a balance but no open document (an opening balance or a manual entry) is owed all the same
+    for (const [id, a] of ledger.byId) if (a.net >= 0.01 && !byParty.has(`id:${id}`)) byParty.set(`id:${id}`, { name: a.name, id, list: [] });
     for (const [key, { name, id, list }] of byParty) {
       list.sort((a, b) => a.d.date.localeCompare(b.d.date) || a.due.localeCompare(b.due));   // oldest invoice date first
       let c = credit?.get(key) || 0; const c0 = c;
-      const note = () => used.set(key, r2(c0 - c));
+      let items: Array<{ id: number; no: string; date: string; due: string; days: number; unpaid: number }> = [];
       for (const { d, due, days } of list) {
         let u = d.unpaid;
         if (c > 0) { const used = Math.min(c, u); u = r2(u - used); c = r2(c - used); }
-        note();
-        if (!(u > 0)) continue;   // fully covered by the customer's credit
-        const bk = bucket(days);
-        totals[bk] += u; open.push({ id: d.id, no: d.no, date: d.date, party: name, party_id: id, unpaid: u, due, days });
+        if (u > 0) items.push({ id: d.id, no: d.no, date: d.date, due, days, unpaid: u });   // else fully covered by the party's credit
+      }
+      used.set(key, r2(c0 - c));
+      // the party's own account in Daftra has the last word, as on its statement: what it holds beyond the open invoices
+      // (a payment, return or debit note not applied to one) comes off the oldest; a balance beyond them is one more line
+      const bal = ledger.get(id, name);
+      if (bal !== undefined) {
+        items = alignToBalance(items, bal, amount => ({ id: 0, no: NO_DOC, date: items[0]?.date ?? inp.today, due: inp.today, days: 0, unpaid: amount }));
+        ledgerLeft.set(key, r2(Math.max(0, -bal)));
+      }
+      for (const it of items) {
+        const u = it.unpaid, days = it.days, bk = bucket(days);
+        totals[bk] += u; open.push({ id: it.id, no: it.no, date: it.date, party: name, party_id: id, unpaid: u, due: it.due, days });
         // one line per customer id: two customers sharing a name stay apart
         const p = parties.get(key) || { id, name, unpaid: 0, overdue: 0, n: 0, oldestDue: 0, b: Object.fromEntries(BUCKETS.map(b => [b, 0])) };
         p.unpaid += u; p.n++; p.b[bk] += u; if (days > 0) p.overdue += u; p.oldestDue = Math.max(p.oldestDue, days); parties.set(key, p);
       }
     }
     const total = Object.values(totals).reduce((s, v) => s + v, 0);
-    // credit beyond every open item: the party is in credit (a customer who paid ahead, a supplier who owes a return back)
-    const credit_left = [...(credit || new Map<string, number>())].map(([k, c]) => ({ key: k, amount: r2(c - (used.get(k) || 0)) })).filter(x => x.amount >= 0.01);
+    // credit beyond every open item: the party is in credit (a customer who paid ahead, a supplier who owes a return back);
+    // where the party's account is known, its credit balance there
+    const credit_left = [...(credit || new Map<string, number>())].filter(([k]) => !ledgerLeft.has(k)).map(([k, c]) => ({ key: k, amount: r2(c - (used.get(k) || 0)) }))
+      .concat([...ledgerLeft].map(([key, amount]) => ({ key, amount }))).filter(x => x.amount >= 0.01);
     return { credit_left, total: r2(total), overdue: r2(total - totals.current), buckets: totals, parties: [...parties.values()].map(p => ({ ...p, unpaid: r2(p.unpaid), overdue: r2(p.overdue), b: Object.fromEntries(Object.entries(p.b).map(([k, v]) => [k, r2(v as number)])) as typeof p.b })).sort((a, b) => b.unpaid - a.unpaid), open: open.sort((a, b) => b.days - a.days) };
   };
   // a supplier's returns not tied to a purchase are owed back by them: off their oldest open purchases, as in their statement
   const supCredit = new Map<string, number>();
   for (const r of inp.supplier_returns || []) if (r.client_id != null && r.amount > 0) supCredit.set(`id:${Number(r.client_id)}`, r2((supCredit.get(`id:${Number(r.client_id)}`) || 0) + r.amount));
-  const ar = ageBook(arDocs, creditByParty), ap = ageBook(inp.purchases, supCredit);
+  const ar = ageBook(arDocs, creditByParty, "client"), ap = ageBook(inp.purchases, supCredit, "supplier");
 
   // ── month series
   const monthly = [...M.values()].map(m => ({ ...m, gross: m.sales - m.cogs, net: m.sales - m.cogs - m.opex + m.other }));
@@ -613,7 +643,7 @@ export async function loadInput(today: string): Promise<Input> {
     const by = new Map<number, Line[]>(); for (const l of lines.rows as Array<Line & { doc: string }>) { const k = Number(l.doc); (by.get(k) || by.set(k, []).get(k)!).push({ product_id: l.product_id === null ? null : Number(l.product_id), item: l.item, quantity: l.quantity, net: l.net, tax: l.tax }); }
     return (head.rows as Array<Omit<Doc, "lines">>).map(d => ({ ...d, id: Number(d.id), party_id: d.party_id === null ? null : Number(d.party_id), lines: by.get(Number(d.id)) || [] }));
   };
-  const [sales, purchases, products, payments, entries, accounts, overrides, fixed, settings, returns, credits, supReturns, openings] = await Promise.all([
+  const [sales, purchases, products, payments, entries, accounts, overrides, fixed, settings, returns, credits, supReturns, openings, ledger] = await Promise.all([
     docs("daftra_invoices", "daftra_invoice_items", "invoice_id", "client", "client_city", "branch"),
     docs("daftra_purchases", "daftra_purchase_items", "purchase_id", "supplier", "''", "''"),
     query("SELECT id, name, code, list_price::float8, buy_price::float8, average_cost::float8, min_price::float8, stock::float8, active FROM daftra_products"),
@@ -628,6 +658,12 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT pay_date::text date, amount::float8, supplier_id client_id FROM daftra_supplier_standalone_returns").catch(() => ({ rows: [] })),
     query(`SELECT p.id, p.name, p.opening::float8 amount, coalesce(p.opening_date, (SELECT min(invoice_date) FROM daftra_invoices i WHERE i.client_id = p.id), current_date)::text date
       FROM daftra_parties p WHERE p.kind='client' AND p.opening <> 0`).catch(() => ({ rows: [] })),
+    // each customer's and supplier's own account in Daftra, with its balance (and unlinked accounts, matched to a party by name)
+    query(`SELECT CASE WHEN a.entity_type ~* '(client|customer|عميل)' THEN 'client' WHEN a.entity_type ~* '(supplier|vendor|مورد)' THEN 'supplier' END kind,
+        CASE WHEN coalesce(a.entity_type, '') = '' THEN NULL ELSE a.entity_id END entity_id, a.name, sum(j.debit - j.credit)::float8 net
+      FROM daftra_accounts a JOIN daftra_journal_entries j ON j.account_id = a.id
+      WHERE a.entity_type ~* '(client|customer|عميل|supplier|vendor|مورد)' OR a.entity_id IS NULL OR coalesce(a.entity_type, '') = ''
+      GROUP BY a.id, a.entity_type, a.entity_id, a.name`).catch(() => ({ rows: [] })),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
   const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; crates?: string | null; spread?: string | null; obudget?: string | null }) | undefined);
@@ -636,6 +672,7 @@ export async function loadInput(today: string): Promise<Input> {
     products: (products.rows as Product[]).map(p => ({ ...p, id: Number(p.id) })),
     payments: payments.rows as Payment[], returns: returns.rows as Payment[], supplier_returns: supReturns.rows as Payment[],
     openings: (openings.rows as Array<{ id: string; name: string; amount: number; date: string }>).map(o => ({ ...o, id: Number(o.id) })),
+    ledger: (ledger.rows as Array<{ kind: "client" | "supplier" | null; entity_id: string | null; name: string; net: number }>).map(a => ({ ...a, entity_id: a.entity_id === null ? null : Number(a.entity_id) })),
     // Only actual Daftra entries in P&L — app_expenses are for forecasting/planning, not actual opex
     // a payment the owner marked as covering several months (prepaid rent, insurance…) counts a part in each of them
     entries: spreadEntries((entries.rows as Entry[]).map(e => ({ ...e, id: Number(e.id), account_id: e.account_id === null ? null : Number(e.account_id) })), spread),
