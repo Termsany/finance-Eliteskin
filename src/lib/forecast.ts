@@ -4,7 +4,7 @@ import { addMonths, monthLabel, r0, VAT_RATE } from "@/lib/fmt";
  * The cash forecast — the ONLY cash projection in the app. Month by month for this month and the next six:
  *  in:  open customer invoices from Daftra (the collection rate of them, on their due date; overdue ones over this month and next)
  *       + the forecast sales, collected with VAT `lag_in` months after the sale
- *  out: open supplier invoices from Daftra less the open offsets each supplier still owes us
+ *  out: open supplier invoices from Daftra (open offsets are not deducted: Daftra records them when the supplier does)
  *       + the goods behind the forecast sales: sales × (1 − gross margin) with VAT, `lag_out` months after the sale
  *       + the expected expenses: the usual monthly expenses + what the owner recorded in the app for that month
  *         (the same figure as break-even: finance `planning`); this month only what is not yet in Daftra
@@ -32,7 +32,7 @@ export type CashBasis = {
   /** open promises to pay by party key: the amount still to come and its date (today or later) */
   promised?: Record<string, Array<{ amount: number; date: string }>>;
   ap: Array<{ key: string; party: string; unpaid: number; due: string }>;
-  /** open offsets by supplier key (`id:…` or `n:name`, as on the suppliers page) */
+  /** open offsets by supplier key (`id:…` or `n:name`, as on the suppliers page) — for information only, never deducted */
   offsets: Record<string, number>;
   collect: number;              // share of the open customer invoices that gets collected (0–1)
   lag_in: number; lag_out: number;
@@ -59,12 +59,6 @@ export const forecastMonths = (today: string, n = MONTHS_AHEAD) => Array.from({ 
 /** The month a month's VAT is paid: the month after its filing period (calendar quarters when quarterly). */
 export const vatDue = (m: string, filing: CashBasis["vat_filing"]) => filing === "monthly" ? addMonths(m, 1) : addMonths(m, 3 - ((Number(m.slice(5, 7)) - 1) % 3));
 
-/** Open offsets that can really come off: each supplier's are capped at what that supplier is owed. */
-export function offsetsApplied(ap: Array<{ key: string; unpaid: number }>, offsets: Record<string, number>) {
-  const owed: Record<string, number> = {};
-  for (const x of ap) owed[x.key] = (owed[x.key] || 0) + x.unpaid;
-  return Object.entries(offsets).reduce((s, [k, v]) => s + Math.max(0, Math.min(v, owed[k] || 0)), 0);
-}
 
 export function defaultOpts(b: CashBasis, saved?: Partial<Saved> | null): Opts {
   return { collect: b.collect, gm: b.gm, usual_opex: saved?.opex ?? b.usual_opex };
@@ -118,12 +112,9 @@ export function forecast(b: CashBasis, o: Opts, sales: Record<string, number>, i
       const v = left * rate; if (v > 0) { coll[0] += v / 2; if (H > 1) coll[1] += v / 2; }
     } else { const t = at(a.due.slice(0, 7)); if (t < H) coll[t] += left * rate; }
   }
-  // open supplier invoices, net of the offsets the supplier still owes us
-  const credit = { ...b.offsets };
-  for (const x of [...b.ap].sort((p, q) => p.due.localeCompare(q.due))) {
-    let pay = x.unpaid; const c = credit[x.key] || 0;
-    if (c > 0) { const used = Math.min(c, pay); credit[x.key] = c - used; pay -= used; }
-    if (!(pay > 0)) continue;
+  // open supplier invoices as Daftra holds them: offsets are deducted there when the supplier records them, never here
+  for (const x of b.ap) {
+    const pay = x.unpaid; if (!(pay > 0)) continue;
     const t = x.due < b.today ? 0 : at(x.due.slice(0, 7)); if (t < H) sup[t] += pay;
   }
   // forecast sales: collection, the goods behind them, and their VAT

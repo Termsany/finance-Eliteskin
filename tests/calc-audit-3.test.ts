@@ -63,14 +63,15 @@ describe("calculation audit: third round", () => {
     expect(rows.map(r => r.state)).toEqual(["kept", "broken"]);
   });
 
-  it("tells the owner to pay what is left after the collected offsets only", () => {
+  it("asks for a deduction of the collected offsets only, without changing what is owed", () => {
     const party: PartyLine = { key: "id:1", party: "مورد أ", party_id: 1, dup: false, age: { d30: 0, d60: 0, d90: 0, over: 0 }, total: 10000, overdue: 0, selected: 0, after: 0, oldest: 0, next_due: null, rows: [] };
     const row = (id: number, open: number, status: OffsetRow["status"]): OffsetRow => ({ id, supplier: "مورد أ", supplier_id: 1, client: "عيادة", order_date: "2026-11-01", ref: "", status,
       collected_at: null, settled_at: null, settled_amount: null, short_closed: false, note: "", items: [], amount: open, open, short: 0, age: 5, late: false });
     const r = netSuppliers([party], [row(1, 2000, "collected"), row(2, 3000, "printed")]);
     const ask = supplierAlerts(Object.values(r.lines), []).find(a => a.kind === "ask")!;
-    expect(ask.text).toContain("8,000");
-    expect(ask.text).not.toContain("5,000");
+    expect(ask.amount).toBe(2000);
+    expect(ask.text).not.toContain("8,000");
+    expect(r.lines["id:1"]).toMatchObject({ daftra: 10000, offset: 5000, collected: 2000 });
   });
 
   it("gives the products view the same total as the others when a rep spent on promo and sold nothing", () => {

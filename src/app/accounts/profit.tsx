@@ -150,7 +150,7 @@ function Waterfall({ steps, byCat, go }: { steps: ReturnType<typeof waterfall>; 
 /* ─── where the money is now ─── */
 function MoneyNow({ money, go }: { money: ReturnType<typeof moneyNow>; go: (t: Tab) => void }) {
   const to: Partial<Record<string, Tab>> = { ar: "clients", ap: "suppliers", stock: "products", vat: "vat" };
-  return <Card title="أين أموالك الآن" hint="لقطة لليوم، لا تتأثر بالفترة المختارة: ما تملكه نقداً ولدى العملاء وفي المخزون بالتكلفة، ناقص ما عليك للموردين بعد المقاصة والضريبة المستحقة.">
+  return <Card title="أين أموالك الآن" hint="لقطة لليوم، لا تتأثر بالفترة المختارة: ما تملكه نقداً ولدى العملاء وفي المخزون بالتكلفة، ناقص ما عليك للموردين كما في دفترة والضريبة المستحقة.">
     <div className="space-y-1">{money.items.map(i => <button key={i.key} type="button" disabled={!to[i.key]} onClick={() => to[i.key] && go(to[i.key]!)}
       className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-right text-[13px] enabled:hover:bg-[var(--bg)]">
       <span className="min-w-0"><span className="font-semibold">{i.label}</span><span className="block text-[11px] text-[var(--muted)]">{i.note}</span></span>

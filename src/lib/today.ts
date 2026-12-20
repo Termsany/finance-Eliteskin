@@ -235,7 +235,7 @@ export type TodayText = {
   today: string;
   cash: { total: number | null; verdict: string };
   ar: { total: number; overdue: number; overdue_parties: number };
-  ap: { net: number; week: number };
+  ap: { total: number; week: number };
   collect: { yesterday: number; due_today: number; done: number };
   month: { sales: number; net: number; sales_target: number | null };
   actions: Action[];
@@ -245,7 +245,7 @@ export function briefingText(x: TodayText) {
   const p: string[] = [`☀️ صباح الخير — ملخص ${x.today}`];
   if (x.cash.total !== null) p.push(`• الرصيد اليوم: ${k(x.cash.total)} ر.س (${x.cash.verdict})`);
   p.push(`• لك لدى العملاء: ${k(x.ar.total)} ر.س${x.ar.overdue > 0 ? ` · متأخر ${k(x.ar.overdue)} ر.س لدى ${x.ar.overdue_parties} عميل` : ""}`);
-  p.push(`• عليك للموردين بعد المقاصة: ${k(x.ap.net)} ر.س${x.ap.week > 0 ? ` · منها ${k(x.ap.week)} ر.س هذا الأسبوع` : ""}`);
+  p.push(`• عليك للموردين: ${k(x.ap.total)} ر.س${x.ap.week > 0 ? ` · منها ${k(x.ap.week)} ر.س هذا الأسبوع` : ""}`);
   p.push(`• التحصيل: أمس ${k(x.collect.yesterday)} ر.س · المطلوب اليوم ${k(x.collect.due_today)} ر.س · منذ بداية الشهر ${k(x.collect.done)} ر.س`);
   p.push(`• الشهر: مبيعات ${k(x.month.sales)} ر.س${x.month.sales_target && x.month.sales_target > 0 ? ` (${Math.round(x.month.sales / x.month.sales_target * 100)}% من الهدف)` : ""} · صافي الربح ${k(x.month.net)} ر.س`);
   if (x.actions.length) p.push(`\n🔔 قائمة اليوم:\n${x.actions.map(a => `- ${a.title}`).join("\n")}`);

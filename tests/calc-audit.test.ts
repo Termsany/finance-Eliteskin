@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ query: vi.fn(), pool: { connect: vi.fn() } }));
 import { computeFinance, type Input, type Doc } from "@/lib/finance";
-import { defaultOpts, forecast, offsetsApplied, type CashBasis } from "@/lib/forecast";
+import { defaultOpts, forecast, type CashBasis } from "@/lib/forecast";
 import { promiseRows, type PayPromise } from "@/lib/promises";
 import { prevRange } from "@/lib/fin-ai";
 import { spreadEntries } from "@/lib/period-tools";
@@ -29,12 +29,6 @@ describe("calculation audit", () => {
     const earlier = forecast(b, defaultOpts(b), {}, [{ ...loan, month: "2026-11" }]).shown;
     expect(earlier[0]).toMatchObject({ inject: 0, installment: 10000 });   // the money is already in the balance; the first instalment is December's
     expect(earlier[6].balance).toBe(30000);
-  });
-
-  it("caps each supplier's offsets at what that supplier is owed", () => {
-    const ap = [{ key: "id:1", unpaid: 100 }, { key: "id:2", unpaid: 10 }];
-    expect(offsetsApplied(ap, { "id:2": 50 })).toBe(10);
-    expect(offsetsApplied(ap, { "id:1": 30, "id:2": 5, "n:x": 40 })).toBe(35);
   });
 
   it("compares a whole month with the whole month before it", () => {

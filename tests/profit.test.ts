@@ -34,12 +34,12 @@ describe("why profit changed", () => {
 });
 
 describe("where the money is", () => {
-  it("adds cash, receivables and stock, less suppliers after offsets and VAT", () => {
+  it("adds cash, receivables and stock, less suppliers (offsets for information only) and VAT", () => {
     const r = moneyNow({ cash: 40000, ar: 90000, ar_overdue: 30000, stock: 50000, ap: 70000, offsets: 10000, vat: 8000 });
     expect(r.have).toBe(180000);
-    expect(r.owe).toBe(68000);
-    expect(r.net).toBe(112000);
-    expect(r.quick).toBe(-28000);                                               // today's cash alone does not cover what is owed
-    expect(moneyNow({ cash: null, ar: 0, ar_overdue: 0, stock: 0, ap: 5000, offsets: 9000, vat: -100 }).owe).toBe(0);
+    expect(r.owe).toBe(78000);
+    expect(r.net).toBe(102000);
+    expect(r.quick).toBe(-38000);                                               // today's cash alone does not cover what is owed
+    expect(moneyNow({ cash: null, ar: 0, ar_overdue: 0, stock: 0, ap: 5000, offsets: 9000, vat: -100 }).owe).toBe(5000);
   });
 });
