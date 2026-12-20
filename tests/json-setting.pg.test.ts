@@ -2,14 +2,19 @@
  * Against a real, isolated PostgreSQL (set TEST_DATABASE_URL, e.g. a throwaway local database with the app_settings table);
  * skipped otherwise. Proves that concurrent read-modify-write saves don't lose each other and a corrupt value is never replaced.
  */
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
-describe.skipIf(!url)("json settings on PostgreSQL", async () => {
-  process.env.DATABASE_URL = url;
-  const { pool, query } = await import("@/lib/db");
-  const { readJsonSetting, updateJsonSetting, withSettings, SettingReadError } = await import("@/lib/json-setting");
-  await query("CREATE TABLE IF NOT EXISTS app_settings (key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+type Db = typeof import("@/lib/db");
+type Js = typeof import("@/lib/json-setting");
+describe.skipIf(!url)("json settings on PostgreSQL", () => {
+  let pool: Db["pool"], query: Db["query"], readJsonSetting: Js["readJsonSetting"], updateJsonSetting: Js["updateJsonSetting"], withSettings: Js["withSettings"], SettingReadError: Js["SettingReadError"];
+  beforeAll(async () => {
+    process.env.DATABASE_URL = url;
+    ({ pool, query } = await import("@/lib/db"));
+    ({ readJsonSetting, updateJsonSetting, withSettings, SettingReadError } = await import("@/lib/json-setting"));
+    await query("CREATE TABLE IF NOT EXISTS app_settings (key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+  });
   afterAll(async () => { await query("DELETE FROM app_settings WHERE key LIKE 'test_%'"); await pool.end(); });
 
   it("40 concurrent supplier saves all survive", async () => {
