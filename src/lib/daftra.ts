@@ -141,7 +141,7 @@ const RETURN_TYPES = new Set(["5", "6"]);
  * Returns with their lines (read in full only when new or changed). A document Daftra won't give in detail is skipped and
  * logged: the finance engine then keeps the older treatment (the invoice's refund share) for that customer or supplier.
  */
-async function syncReturns(kind: "sale" | "purchase", list: string, key: string, docs: Json[]) {
+async function syncReturns(kind: "sale" | "purchase", list: string, key: string, docs: Json[], listed: number) {
   const known = new Map((await query<{ id: string; modified: string }>("SELECT id, modified FROM daftra_returns WHERE kind=$1", [kind])).rows.map(r => [Number(r.id), r.modified]));
   for (const x of docs) {
     const id = num(x.id), modified = String(x.modified || "");
@@ -168,7 +168,8 @@ async function syncReturns(kind: "sale" | "purchase", list: string, key: string,
     } catch (e) { console.warn(`daftra returns ${kind} ${id}:`, e instanceof Error ? e.message : e); }
   }
   // a return Daftra no longer lists (deleted, or turned into a draft) leaves the books
-  if (docs.length || !known.size) await query("DELETE FROM daftra_returns WHERE kind=$1 AND NOT (id = ANY($2::bigint[]))", [kind, docs.map(x => num(x.id))]);
+  // (`listed`: Daftra did answer with documents, so an empty list of returns is real and the last one goes too)
+  if (docs.length || !known.size || listed > 0) await query("DELETE FROM daftra_returns WHERE kind=$1 AND NOT (id = ANY($2::bigint[]))", [kind, docs.map(x => num(x.id))]);
   await query("DELETE FROM daftra_return_items i WHERE i.kind=$1 AND NOT EXISTS (SELECT 1 FROM daftra_returns r WHERE r.kind=i.kind AND r.id=i.doc_id)", [kind]);
 }
 
@@ -184,7 +185,7 @@ async function syncDocs(kind: "sale" | "purchase") {
       x[`${pf}_id`] ? num(x[`${pf}_id`]) : null, String(x[`${pf}_business_name`] || [x[`${pf}_first_name`], x[`${pf}_last_name`]].filter(Boolean).join(" ") || "").trim(),
       num(x.summary_total), String(x.draft) === "1", JSON.stringify(x)]), `WHERE kind='${kind}'`);
   docTypes[kind] = tally(all, x => `${String(x.type ?? "?")}${String(x.draft) === "1" ? " (draft)" : ""}`, x => num(x.summary_total));
-  await syncReturns(kind, T.list, T.key, all.filter(x => RETURN_TYPES.has(String(x.type)) && String(x.draft) !== "1"));
+  await syncReturns(kind, T.list, T.key, all.filter(x => RETURN_TYPES.has(String(x.type)) && String(x.draft) !== "1"), all.length);
   const listed = all.filter(isPlain)
     .map(x => ({ id: num(x.id), modified: String(x.modified || ""), date: isoDate(x.date) }));
   const known = new Map((await query<{ id: string; modified: string }>(`SELECT id, modified FROM ${T.table}`)).rows.map(r => [Number(r.id), r.modified] as [number, string]));

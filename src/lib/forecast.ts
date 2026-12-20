@@ -59,6 +59,13 @@ export const forecastMonths = (today: string, n = MONTHS_AHEAD) => Array.from({ 
 /** The month a month's VAT is paid: the month after its filing period (calendar quarters when quarterly). */
 export const vatDue = (m: string, filing: CashBasis["vat_filing"]) => filing === "monthly" ? addMonths(m, 1) : addMonths(m, 3 - ((Number(m.slice(5, 7)) - 1) % 3));
 
+/** Open offsets that can really come off: each supplier's are capped at what that supplier is owed. */
+export function offsetsApplied(ap: Array<{ key: string; unpaid: number }>, offsets: Record<string, number>) {
+  const owed: Record<string, number> = {};
+  for (const x of ap) owed[x.key] = (owed[x.key] || 0) + x.unpaid;
+  return Object.entries(offsets).reduce((s, [k, v]) => s + Math.max(0, Math.min(v, owed[k] || 0)), 0);
+}
+
 export function defaultOpts(b: CashBasis, saved?: Partial<Saved> | null): Opts {
   return { collect: b.collect, gm: b.gm, usual_opex: saved?.opex ?? b.usual_opex };
 }
@@ -133,9 +140,10 @@ export function forecast(b: CashBasis, o: Opts, sales: Record<string, number>, i
   for (const [due, v] of Object.entries(periods)) { const t = Math.max(0, at(due)); if (t < H && v > 0) vat[t] += v; }
   ms.forEach((m, t) => { exp[t] = expensesOf(b, o, m); });
   for (const x of injections) {
-    const t0 = at(x.month); if (t0 < 0 || t0 >= H || !(x.amount > 0)) continue;
-    inj[t0] += x.amount;
-    if (x.kind === "loan") { const a = x.amount * annuity(x.rate, x.n); for (let t = t0 + x.grace + 1; t <= t0 + x.grace + x.n && t < H; t++) inst[t] += a; }
+    const t0 = at(x.month); if (t0 >= H || !(x.amount > 0)) continue;
+    // money that came in an earlier month is already in the balance; a loan's instalments still fall due
+    if (t0 >= 0) inj[t0] += x.amount;
+    if (x.kind === "loan") { const a = x.amount * annuity(x.rate, x.n); for (let t = Math.max(0, t0 + x.grace + 1); t <= t0 + x.grace + x.n && t < H; t++) inst[t] += a; }
   }
   let bal = b.opening;
   const rows: FcRow[] = ms.map((m, t) => {

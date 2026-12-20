@@ -5,6 +5,8 @@ import { addMonths, monthEnd, monthLabel, prevMonth, r2 } from "@/lib/fmt";
 import { collectionPlan } from "@/lib/collections";
 import { loadRealProfit } from "@/lib/profitability-data";
 import { loadGoal } from "@/lib/goal-data";
+import { fiscalMonths } from "@/lib/goal";
+import { finSettings } from "@/lib/fin-settings";
 import { loadSupply } from "@/lib/supply-data";
 import { computeCommissions } from "@/lib/commission-data";
 import { getSetting, setSetting } from "@/lib/settings";
@@ -29,14 +31,14 @@ export async function saveNote(m: string, text: string) {
 export async function loadPartnersReport(m: string) {
   const today = riyadhToday(), cur = today.slice(0, 7);
   const end = m === cur ? today : monthEnd(m), pm = prevMonth(m), ly = addMonths(m, -12);
-  const inp = await loadInput(today);
+  const inp = await loadInput(today), fy = Number((await finSettings())?.fiscal_year_start) || 1;
   const fin = computeFinance(inp, `${m}-01`, end), prev = computeFinance(inp, `${pm}-01`, monthEnd(pm)), last = computeFinance(inp, `${ly}-01`, monthEnd(ly));
   const trend = computeFinance(inp, `${addMonths(m, -5)}-01`, end).monthly as Array<{ m: string; sales: number; net: number }>;
   const basis = computeFinance(inp, ...basisRange(today));
   const cash = await loadCashBasis({ inp, fin: basis });
   const [real, goal, supply, comm, notes] = await Promise.all([
     loadRealProfit(inp, fin).catch(() => null),
-    loadGoal(inp, today, null).catch(() => null),
+    loadGoal(inp, today, fiscalMonths(`${m}-01`, fy)[0]).catch(() => null),
     loadSupply({ inp, fin: basis, cash, deals: [] }).catch(() => null),
     computeCommissions(inp, [m]).catch(() => null),
     readNotes(),
