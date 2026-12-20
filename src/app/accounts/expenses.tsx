@@ -76,15 +76,20 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
     <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
       <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-[var(--muted)]">مصروفات التشغيل في الفترة · من دفترة · بدون تكلفة المبيعات</div>
-          <div className="mt-1 text-[30px] font-bold leading-none tabular-nums text-[var(--navy)] sm:text-[34px]">{n(a.total)} <span className="text-[14px] font-medium text-[var(--muted)]">ر.س</span></div>
+          <div className="text-[13px] font-semibold text-[var(--muted)]">إجمالي المصروفات في الفترة · من دفترة</div>
+          <div className="mt-1 text-[30px] font-bold leading-none tabular-nums text-[var(--navy)] sm:text-[34px]">{n(a.spent)} <span className="text-[14px] font-medium text-[var(--muted)]">ر.س</span></div>
+          <div className="mt-2.5 flex flex-wrap gap-2 text-[12.5px]">
+            <span className="rounded-full bg-[var(--sky-light)] px-3 py-1 text-[var(--navy)]">مصروفات التشغيل <b className="tabular-nums">{sar(a.total)}</b></span>
+            <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-[var(--ink-soft)] ring-1 ring-[var(--border)]">تكلفة المبيعات والعينات <b className="tabular-nums">{sar(a.cogs)}</b></span>
+          </div>
           <div className="mt-3.5 flex h-3.5 gap-0.5 overflow-hidden rounded-lg bg-[var(--bg)]">{a.byCat.filter(c => c.amount > 0).map(c =>
             <button key={c.cat} type="button" title={`${CATS[c.cat].label}: ${sar(c.amount)} (${c.share}%)`} aria-label={`${CATS[c.cat].label}: ${sar(c.amount)}`} onClick={() => focus({ cat: c.cat })}
-              className={`h-full transition hover:brightness-110 ${f.cat && f.cat !== c.cat ? "opacity-30" : ""}`} style={{ flex: c.amount, background: CATS[c.cat].color }} />)}</div>
+              className={`h-full transition hover:brightness-110 ${f.cat && f.cat !== c.cat ? "opacity-30" : ""}`} style={{ flex: c.amount, background: CATS[c.cat].color }} />)}
+            {a.cogs > 0 && <span title={`تكلفة المبيعات والعينات: ${sar(a.cogs)}`} className="h-full bg-[#d9d3c7]" style={{ flex: a.cogs }} />}</div>
           <div className="mt-3 flex flex-wrap gap-2 text-[12px] font-semibold">
-            {a.delta !== null && <span className={`rounded-full px-3 py-1 ${up ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800"}`}>{up ? "▲" : "▼"} {sar(Math.abs(a.delta))}{a.delta_pct !== null ? ` (${Math.abs(a.delta_pct).toFixed(0)}%)` : ""} عن الفترة السابقة</span>}
-            {a.of_sales !== null && <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-[var(--ink-soft)] ring-1 ring-[var(--border)]">{a.of_sales.toFixed(1)}% من المبيعات</span>}
-            {a.months > 1 && <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-[var(--ink-soft)] ring-1 ring-[var(--border)]">متوسط الشهر {sar(a.monthly_avg)}</span>}
+            {a.delta !== null && <span className={`rounded-full px-3 py-1 ${up ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800"}`}>{up ? "▲" : "▼"} {sar(Math.abs(a.delta))}{a.delta_pct !== null ? ` (${Math.abs(a.delta_pct).toFixed(0)}%)` : ""} في مصروفات التشغيل عن الفترة السابقة</span>}
+            {a.of_sales !== null && <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-[var(--ink-soft)] ring-1 ring-[var(--border)]">مصروفات التشغيل {a.of_sales.toFixed(1)}% من المبيعات</span>}
+            {a.months > 1 && <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-[var(--ink-soft)] ring-1 ring-[var(--border)]">متوسط التشغيل الشهري {sar(a.monthly_avg)}</span>}
             <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-[var(--muted)] ring-1 ring-[var(--border)]">{entryWord(a.n)}</span>
           </div>
         </div>
