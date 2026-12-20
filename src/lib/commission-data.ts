@@ -1,9 +1,9 @@
-import type { PoolClient } from "pg";
 import { query } from "@/lib/db";
 import { finSettings } from "@/lib/fin-settings";
 import { addMonths, monthEnd, r2 } from "@/lib/fmt";
 import { computeFinance, type Input, type ProfitLine } from "@/lib/finance";
 import { getSetting, setSetting } from "@/lib/settings";
+import { parseStatus } from "@/lib/target-sync";
 import { fiscalMonths } from "@/lib/goal";
 import { cleanSettings, commissions, effectiveRates, periodOf, repSales, tiersOf, type CommPay, type CommSettings } from "@/lib/commission";
 
@@ -23,19 +23,8 @@ export async function productOwners(): Promise<Record<string, string>> {
   return Object.fromEntries(r.rows.map(o => [`p${o.product_id}`, o.rep]));
 }
 
-/* ─── targets copied from «الميدان» ─── */
-export type CrmTarget = { month: string; product_id: string; product_name: string; daftra_product_id: number | null; rep_name: string | null; target: number };
-/** Replaces the copied targets of the months «الميدان» was asked for (on the samples sync). */
-export async function saveTargets(c: PoolClient, from: string, to: string, rows: CrmTarget[]) {
-  await c.query("DELETE FROM field_targets WHERE month BETWEEN $1 AND $2", [from, to]);
-  for (let i = 0; i < rows.length; i += 500) {
-    const part = rows.slice(i, i + 500), vals: unknown[] = [];
-    const ph = part.map((r, j) => { vals.push(r.month, r.product_id, r.product_name || "", r.daftra_product_id, r.rep_name, r.target);
-      return `(${Array.from({ length: 6 }, (_, k) => `$${j * 6 + k + 1}`).join(",")})`; });
-    await c.query(`INSERT INTO field_targets(month, crm_product_id, product_name, daftra_product_id, rep_name, target) VALUES ${ph.join(",")}
-      ON CONFLICT (month, crm_product_id) DO UPDATE SET product_name=EXCLUDED.product_name, daftra_product_id=EXCLUDED.daftra_product_id, rep_name=EXCLUDED.rep_name, target=EXCLUDED.target, synced_at=now()`, vals);
-  }
-}
+/* ─── targets copied from «الميدان» (see target-sync.ts) ─── */
+export type { CrmTarget } from "@/lib/target-sync";
 /** The months to ask «الميدان» for: last fiscal year to the end of next. */
 export const targetSpan = (today: string) => ({ from: addMonths(today.slice(0, 7), -14), to: addMonths(today.slice(0, 7), 13) });
 
@@ -90,12 +79,14 @@ export async function loadCommissions(inp: Input, yearStart?: string | null) {
   const c = await computeCommissions(inp, months);
   await refreshRates(inp, c.owners).catch(() => undefined);
   const synced = await query<{ at: string | null; n: number }>("SELECT max(synced_at)::text at, count(*)::int n FROM field_targets").catch(() => ({ rows: [{ at: null, n: 0 }] }));
+  // the last copy attempt: commissions are never shown as current when the targets could not be copied
+  const status = parseStatus(await getSetting("field_targets_status"));
   const reps = [...new Set([...Object.values(c.owners), ...c.periods.flatMap(p => p.rows.map(r => r.rep))])].sort((a, b) => a.localeCompare(b, "ar"));
   return {
     today: inp.today, months, fy, settings: c.settings, periods: c.periods,
     total: { target: r2(c.periods.reduce((t, p) => t + p.target, 0)), sales: r2(c.periods.reduce((t, p) => t + p.sales, 0)), commission: r2(c.periods.reduce((t, p) => t + p.commission, 0)) },
     reps: reps.map(r => ({ name: r, own: !!c.settings.reps[r], tiers: tiersOf(c.settings, r) })),
-    targets: { at: synced.rows[0]?.at ?? null, rows: synced.rows[0]?.n ?? 0 },
+    targets: { at: synced.rows[0]?.at ?? null, rows: synced.rows[0]?.n ?? 0, status },
     years: [cur[0], addMonths(cur[0], -12)],
   };
 }

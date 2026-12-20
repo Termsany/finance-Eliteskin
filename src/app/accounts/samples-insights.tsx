@@ -10,9 +10,11 @@ type Cell = { units: number; cost: number; sold: number; pct: number | null };
 type Status = "pending" | "new" | "up" | "flat" | "down" | "none";
 type Summary = { by_status: Record<Status, { count: number; cost: number }>; measured: { count: number; cost: number; before: number; after: number; gain: number; roi: number | null } };
 type Line = { key: string; label: string; sales: number; promo: number; samples_cost: number; total: number; total_pct: number | null };
+import type { SourceStatus } from "@/lib/target-sync";
 export type Insights = {
   today: string; month: string; months: string[];
   sync: { ok: boolean; at: string | null; rows?: number; error?: string };
+  sources: { samples: SourceStatus | null; custody: SourceStatus | null; targets: SourceStatus | null };
   targets: { sample_pct: number; promo_pct: number };
   by_product: { rows: Array<{ product_id: number; name: string; cells: Record<string, Cell>; units: number; cost: number; sold: number; pct: number | null }>; unmapped: Array<{ name: string; units: number }> };
   ratios: Array<{ month: string; sales: number; promo: number; samples_cost: number; total: number; promo_pct: number | null; samples_pct: number | null; total_pct: number | null }>;
@@ -70,6 +72,20 @@ export function MonthBar({ month, months, onMonth, data, sync, syncing }: { mont
       <Icon name="repeat" size={14} />{syncing ? "جارٍ التحديث…" : "تحديث من «الميدان»"}</button>
     <span className="text-[11px] text-[var(--muted)]">{at ? `آخر تحديث لعينات الزيارات: ${at}` : "لم تُحدَّث عينات الزيارات بعد."}</span>
     {data && !data.sync.ok && data.sync.error && <span className="text-[11px] font-bold text-red-700">{data.sync.error}</span>}
+    {data?.sources && <SourceStrip s={data.sources} />}
+  </div>;
+}
+
+const when = (t: string | null | undefined) => t ? new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" }) : "لم ينجح بعد";
+/** Each source copied from «الميدان» on its own: worked or failed, its last good copy, and the span that copy covers. */
+export function SourceStrip({ s }: { s: Insights["sources"] }) {
+  const rows: Array<[string, Insights["sources"]["samples"]]> = [["عينات الزيارات", s.samples], ["العهدة", s.custody], ["الأهداف", s.targets]];
+  return <div className="flex w-full flex-wrap gap-2 text-[11px]">
+    {rows.map(([label, x]) => <span key={label} title={x?.error || ""}
+      className={`rounded-full px-2.5 py-1 ring-1 ${!x ? "bg-[var(--bg)] text-[var(--muted)] ring-[var(--border)]" : x.ok ? "bg-emerald-50 text-emerald-800 ring-emerald-200" : "bg-red-50 font-bold text-red-800 ring-red-200"}`}>
+      {label}: {!x ? "لا حالة مسجلة" : x.ok ? `محدّث ${when(x.at)}` : `فشل آخر نسخ ${when(x.at)} · المعتمد نسخة ${when(x.last_ok)}`}
+      {x?.from ? ` · ${x.from.slice(0, 7)}${x.to ? `…${x.to.slice(0, 7)}` : ""}` : ""}
+    </span>)}
   </div>;
 }
 

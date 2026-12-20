@@ -49,13 +49,18 @@ export function CommissionsTab() {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="text-[12.5px] text-[var(--muted)]">
         العمولة {d.settings.period === "month" ? "شهرية" : "ربع سنوية"} على المبيعات {d.settings.basis === "invoiced" ? "المفوترة (صافي المرتجعات، بلا ضريبة)" : "المحصّلة (بلا ضريبة)"} ·
-        الأهداف من «الميدان» {d.targets.at ? `(آخر نسخ ${d.targets.at.slice(0, 16).replace("T", " ")})` : ""}
+        الأهداف من «الميدان» {d.targets.at ? `(آخر نسخ ناجح ${(d.targets.status?.last_ok || d.targets.at).slice(0, 16).replace("T", " ")})` : ""}
       </div>
       <div className="flex gap-1 rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]">
         {d.years.map(y => <button key={y} type="button" onClick={() => setFrom(y)} className={`rounded-lg px-3 py-1 text-[12px] font-bold ${d.months[0] === y ? "bg-white text-[var(--navy)] shadow-sm" : "text-[var(--muted)]"}`}>{y.slice(5) === "01" ? y.slice(0, 4) : `${y.slice(0, 4)}/${Number(y.slice(0, 4)) + 1}`}</button>)}
       </div>
     </div>
 
+    {d.targets.status && !d.targets.status.ok && <p className="rounded-xl bg-red-50 px-4 py-3 text-[13px] font-bold text-red-800 ring-1 ring-red-200">
+      تعذر نسخ أهداف المناديب من «الميدان» في آخر محاولة ({d.targets.status.at.slice(0, 16).replace("T", " ")}): {d.targets.status.error}. العمولة أدناه محسوبة على آخر نسخة ناجحة
+      {d.targets.status.last_ok ? ` (${d.targets.status.last_ok.slice(0, 16).replace("T", " ")})` : ""} وليست محدّثة.</p>}
+    {d.targets.status?.ok && (d.targets.status.changes || []).some(x => x.frozen) && <p className="rounded-xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900 ring-1 ring-amber-200">
+      تغيّرت أهداف في أشهر مقفلة ولم تُطبَّق تلقائيًا: {(d.targets.status.changes || []).filter(x => x.frozen).slice(0, 6).map(x => `${x.rep} ${x.month}: ${x.before} ← ${x.after}`).join(" · ")}. لتطبيقها افتح الشهر ثم حدّث من «الميدان».</p>}
     {!d.targets.rows && <p className="rounded-xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900 ring-1 ring-amber-200">لم تُنسخ أهداف المناديب من «الميدان» بعد. تُنسخ مع تحديث العينات (تبويب «العينات والدعاية»)، وبدونها لا تُحسب نسبة الإنجاز ولا العمولة.</p>}
 
     {/* the tiers: one set for every rep, or a rep's own */}

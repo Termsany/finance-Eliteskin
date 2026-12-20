@@ -7,7 +7,8 @@ import { addDays, nextMonth } from "@/lib/fmt";
 import { alerts, lastMonths, margins, productMonths, promoRoi, ratioBreakdown, ratios, reconcile, repStock, sampleRoi,
   type Held, type Promo, type Sample, type SaleLine, type SProduct, type SRep } from "@/lib/sample-insights";
 import { PROMO_LABELS, type PromoType } from "@/lib/samples";
-import { saveTargets, targetSpan, type CrmTarget } from "@/lib/commission-data";
+import { targetSpan } from "@/lib/commission-data";
+import { fetchTargets, nextStatus, parseStatus, replaceTargets, type SourceStatus, type TargetChange } from "@/lib/target-sync";
 
 const MONTH = /^20\d\d-(0[1-9]|1[0-2])$/;
 export const OUTSIDE_PURPOSES: Record<string, string> = { conference: "مؤتمر أو معرض", gift: "هدية", doctor_request: "طلب طبيب", marketing: "مواد تسويقية", other: "أخرى" };
@@ -27,23 +28,47 @@ export async function crmGet<T>(path: string): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+/** Each source's last copy: whether it worked, when it last worked, and the span it covers. */
+export async function fieldSyncStatus() {
+  const [samples, custody, targets] = await Promise.all(["field_samples_status", "field_custody_status", "field_targets_status"].map(k => getSetting(k)));
+  return { samples: parseStatus(samples), custody: parseStatus(custody), targets: parseStatus(targets) };
+}
+async function tryTwice<T>(f: () => Promise<T>): Promise<{ ok: true; v: T } | { ok: false; error: string }> {
+  let error = "";
+  for (let a = 0; a < 2; a++) { try { return { ok: true, v: await f() }; } catch (e) { error = e instanceof Error ? e.message : String(e); } }
+  return { ok: false, error };
+}
+const okCustody = (d: unknown): d is CrmCustody => !!d && typeof d === "object" && Array.isArray((d as CrmCustody).balances) && Array.isArray((d as CrmCustody).moves) && Array.isArray((d as CrmCustody).owners);
+
+export type SyncResult = { ok: boolean; at: string | null; rows?: number; error?: string;
+  sources?: { custody: SourceStatus | null; targets: SourceStatus | null }; changes?: TargetChange[] };
+
 /**
  * Copies the last 18 months of visit samples from «الميدان» (replacing that span) and matches each of its products to a
- * Daftra product through the Daftra item names mapped there. Skipped when done in the last 30 minutes, unless forced.
+ * Daftra product through the Daftra item names mapped there; with them the custody and the sales targets. Each source
+ * keeps its own status: one that fails keeps its last good copy whole and is reported as failed, never as current.
+ * Skipped when done in the last 30 minutes with every source copied, unless forced.
  */
-export async function syncFieldSamples(force = false): Promise<{ ok: boolean; at: string | null; rows?: number; error?: string }> {
+export async function syncFieldSamples(force = false): Promise<SyncResult> {
   const last = await getSetting("field_samples_sync");
+  const prev = await fieldSyncStatus();
   if (!crmConfigured()) return { ok: false, at: last, error: "الربط مع «الميدان» غير مُعد على الخادم (CRM_BASE_URL و SHARED_API_KEY)." };
-  if (!force && last && Date.now() - Date.parse(last) < 30 * 60_000) return { ok: true, at: last };
+  if (!force && last && Date.now() - Date.parse(last) < 30 * 60_000 && prev.custody?.ok !== false && prev.targets?.ok !== false) return { ok: true, at: last };
+  const now = new Date().toISOString();
   const today = riyadhToday(), from = `${lastMonths(today.slice(0, 7), 18)[0]}-01`;
   let data: { rows: CrmRow[]; products: CrmProduct[] };
   try { data = await crmGet(`/api/shared/field-samples?from=${from}&to=${today}`); }
-  catch (e) { return { ok: false, at: last, error: e instanceof Error ? e.message : "تعذر الاتصال بـ«الميدان»" }; }
+  catch (e) {
+    const error = e instanceof Error ? e.message : "تعذر الاتصال بـ«الميدان»";
+    await setSetting("field_samples_status", JSON.stringify(nextStatus(prev.samples, now, { ok: false, error })));
+    return { ok: false, at: last, error };
+  }
   // the reps' custody (handovers, balances, product owners); kept as last copied if «الميدان» can't answer
-  const custody = await crmGet<CrmCustody>(`/api/shared/custody?from=${from}`).catch(() => null);
-  // the sales targets the commissions are paid by; kept as last copied if «الميدان» can't answer (or is older than the route)
+  const cu = await tryTwice(async () => { const d = await crmGet<unknown>(`/api/shared/custody?from=${from}`); if (!okCustody(d)) throw new Error("ردّ العهدة بشكل غير متوقع"); return d; });
+  // the sales targets the commissions are paid by, in chunks «الميدان» accepts; all or nothing
   const span = targetSpan(today);
-  const targets = await crmGet<{ targets: CrmTarget[] }>(`/api/shared/targets?from=${span.from}&to=${span.to}`).catch(() => null);
+  const tg = await fetchTargets(p => crmGet<unknown>(p), span);
+  let changes: TargetChange[] = [];
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
@@ -68,14 +93,37 @@ export async function syncFieldSamples(force = false): Promise<{ ok: boolean; at
         ON CONFLICT (crm_product_id) DO UPDATE SET crm_name=$2, items=$3, product_id = CASE WHEN sample_product_map.manual THEN sample_product_map.product_id ELSE $4 END, updated_at=now()`,
         [p.id, p.name, items, auto]);
     }
-    if (custody) await saveCustody(c, custody, from);
-    if (targets && Array.isArray(targets.targets)) await saveTargets(c, span.from, span.to, targets.targets);
+    if (cu.ok) await saveCustody(c, cu.v, from);
+    if (tg.ok) {
+      // months closed here keep their targets (and so their commissions); what changed in them is only reported
+      const frozen = new Set((await c.query<{ month: string }>("SELECT month FROM closed_months WHERE month BETWEEN $1 AND $2", [span.from, span.to])).rows.map(r => r.month));
+      changes = await replaceTargets(c, span, tg.rows, frozen);
+    }
     await c.query("COMMIT");
-  } catch (e) { await c.query("ROLLBACK"); return { ok: false, at: last, error: e instanceof Error ? e.message : "تعذر حفظ العينات" }; }
+  } catch (e) {
+    await c.query("ROLLBACK");
+    const error = e instanceof Error ? e.message : "تعذر حفظ العينات";
+    await Promise.all([
+      setSetting("field_samples_status", JSON.stringify(nextStatus(prev.samples, now, { ok: false, error }))),
+      setSetting("field_custody_status", JSON.stringify(nextStatus(prev.custody, now, { ok: false, error }))),
+      setSetting("field_targets_status", JSON.stringify(nextStatus(prev.targets, now, { ok: false, error }))),
+    ]);
+    return { ok: false, at: last, error };
+  }
   finally { c.release(); }
-  const at = new Date().toISOString();
-  await setSetting("field_samples_sync", at);
-  return { ok: true, at, rows: data.rows.length };
+  const st = {
+    samples: nextStatus(prev.samples, now, { ok: true, from, to: today, rows: data.rows.length }),
+    custody: nextStatus(prev.custody, now, cu.ok ? { ok: true, from, rows: cu.v.moves.length } : { ok: false, error: cu.error }),
+    targets: nextStatus(prev.targets, now, tg.ok ? { ok: true, from: span.from, to: span.to, rows: tg.rows.length, changes } : { ok: false, error: tg.error }),
+  };
+  await Promise.all([
+    setSetting("field_samples_sync", now),
+    setSetting("field_samples_status", JSON.stringify(st.samples)),
+    setSetting("field_custody_status", JSON.stringify(st.custody)),
+    setSetting("field_targets_status", JSON.stringify(st.targets)),
+  ]);
+  const warn = [!cu.ok && `العهدة: ${cu.error}`, !tg.ok && `الأهداف: ${tg.error}`].filter(Boolean).join(" · ");
+  return { ok: true, at: now, rows: data.rows.length, ...(warn ? { error: warn } : {}), sources: { custody: st.custody, targets: st.targets }, changes };
 }
 
 /** Custody copied from «الميدان»: handovers since `from`, the product owners (each also set as that rep's product here), and the balances. */
@@ -161,7 +209,7 @@ export async function loadSampleInputs(today: string) {
 export async function loadInsights(monthIn: string) {
   const today = riyadhToday(), month = MONTH.test(monthIn) && monthIn <= today.slice(0, 7) ? monthIn : today.slice(0, 7);
   const sync = await syncFieldSamples(false);
-  const d = await loadSampleInputs(today);
+  const [d, sources] = await Promise.all([loadSampleInputs(today), fieldSyncStatus()]);
   const months = lastMonths(month, 12), from = `${months[0]}-01`, to = addDays(`${nextMonth(month)}-01`, -1);
   const byProduct = productMonths(d.products, d.samples, d.sales, months);
   const stock = repStock(d.issues, d.samples, d.products);
@@ -172,7 +220,7 @@ export async function loadInsights(monthIn: string) {
       "SELECT to_char(entry_date, 'YYYY-MM') month, account_id, sum(debit - credit) amount FROM daftra_journal_entries WHERE entry_date BETWEEN $1 AND $2 GROUP BY 1, 2", [from, to]).catch(() => ({ rows: [] })),
   ]);
   return {
-    today, month, months, sync, targets: { sample_pct: d.sample_pct, promo_pct: d.promo_pct },
+    today, month, months, sync, sources, targets: { sample_pct: d.sample_pct, promo_pct: d.promo_pct },
     products: d.products.filter(p => byProduct.rows.some(r => r.product_id === p.id)).map(p => ({ id: p.id, name: p.name })),
     by_product: byProduct,
     ratios: ratios(months, d.sales, d.samples, d.promos),
