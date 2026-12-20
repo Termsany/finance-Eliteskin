@@ -16,12 +16,17 @@ export function rateCustomer(docs: RateDoc[], pays: RatePay[]): Rating {
   const byId = new Map(docs.map(d => [d.id, d]));
   const sorted = [...docs].sort((a, b) => a.date.localeCompare(b.date));
   // allocate each payment to an invoice date: linked one, else oldest open first
-  const open = sorted.map(d => ({ date: d.date, left: d.total }));
+  const open = sorted.map(d => ({ id: d.id, date: d.date, left: d.total })), openById = new Map(open.map(o => [o.id, o]));
   let wDays = 0, wAmt = 0, paidInvoices = 0;
   const settle = (invDate: string, payDate: string, amount: number) => { const d = days(invDate, payDate); if (d >= 0) { wDays += d * amount; wAmt += amount; } };
   for (const p of [...pays].sort((a, b) => a.date.localeCompare(b.date))) {
     let amt = p.amount;
-    if (p.invoice_id && byId.has(p.invoice_id)) { settle(byId.get(p.invoice_id)!.date, p.date, amt); paidInvoices++; continue; }
+    if (p.invoice_id && byId.has(p.invoice_id)) {
+      // a linked payment settles its own invoice, so a later unlinked one doesn't settle it again
+      const o = openById.get(p.invoice_id)!, was = o.left;
+      settle(o.date, p.date, amt); o.left = Math.max(0, o.left - amt); if (was > 0.01 && o.left <= 0.01) paidInvoices++;
+      continue;
+    }
     for (const o of open) { if (amt <= 0) break; if (o.left <= 0) continue; const take = Math.min(o.left, amt); settle(o.date, p.date, take); o.left -= take; amt -= take; if (o.left <= 0.01) paidInvoices++; }
   }
   if (wAmt <= 0) return { avg_days: null, paid_invoices: 0, label: "جديد", suggested_credit: null };

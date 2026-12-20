@@ -68,7 +68,9 @@ export function learnLift(months: Array<{ m: string; sales: number }>): Record<S
   const out: Record<Season, number | null> = { ramadan: null, adha: null, yearend: null };
   if (rows.length < 6) return out;
   const idx = rows.map((x, i) => {
-    const win = rows.slice(Math.max(0, i - 6), i + 6), avg = win.reduce((t, y) => t + y.sales, 0) / win.length;
+    // the yardstick is an ordinary month: the window's months outside every season (all of them when none is)
+    const win = rows.slice(Math.max(0, i - 6), i + 6), plain = win.filter(y => { const f = seasonFrac(y.m); return KEYS.every(k => f[k] < 0.2); });
+    const of = plain.length >= 3 ? plain : win, avg = of.reduce((t, y) => t + y.sales, 0) / of.length;
     return { f: seasonFrac(x.m), v: x.sales / avg - 1 };
   });
   for (const s of KEYS) {
@@ -105,7 +107,7 @@ export function splitGoal(total: number, months: string[], gm: number, opex: num
     const s = sales * w[i] / sum, f = seasonFrac(m);
     return { m, weight: r2(w[i] / sum * months.length), sales: r2(s), profit: r2(s * g - ex[i]), seasons: KEYS.filter(k => f[k] >= 0.25), ...(own ? { opex: r2(ex[i]) } : {}) };
   });
-  return { from: months[0], months, total: r2(total), gm: r2(g), opex: r2(own ? allEx / months.length : opex), lift, split, sales: r2(sales) };
+  return { from: months[0], months, total: r2(total), gm: Math.round(g * 1e4) / 1e4, opex: r2(own ? allEx / months.length : opex), lift, split, sales: r2(sales) };
 }
 
 /** The proposed goal: the profit of the last 12 closed months (or their average × 12 when fewer), grown by `growth` (0.1 = 10%). */

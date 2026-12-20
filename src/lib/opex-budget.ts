@@ -171,6 +171,12 @@ export function budgetAlerts(t: Track) {
  * Whether the budget fits the year's profit goal: the sales the goal needs with these expenses (+ the app's expected expenses)
  * at the usual gross margin, against the last twelve months' sales.
  */
+/** The last 12 months' sales; with a shorter history, the months there are scaled to a year (0 with none). */
+export function yearSales(sales: Record<string, number>, months: string[]) {
+  const first = Object.keys(sales).filter(m => sales[m] !== 0).sort()[0];
+  const have = first ? months.filter(m => m >= first) : [];
+  return have.length ? r2(have.reduce((s, m) => s + (sales[m] || 0), 0) * months.length / have.length) : 0;
+}
 export function goalCheck(x: { goal: number | null; gm: number; budget: number; extra: number; last12: number }) {
   if (x.goal === null || !(x.gm > 0)) return null;
   const needed = r2((x.goal + x.budget + x.extra) / x.gm);
