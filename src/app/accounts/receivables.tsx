@@ -44,19 +44,6 @@ function Kpi({ label, value, text, sub, tone, onClick }: { label: string; value:
 const rowLabel = (r: Row) => r.status === "overdue" ? `متأخرة ${r.days} يوماً` : r.days === 0 ? "تستحق اليوم" : `بعد ${-r.days} يوماً`;
 const ROW_CLS: Record<Row["status"], string> = { overdue: "bg-red-50 text-red-700", week: "bg-amber-50 text-amber-800", month: "bg-emerald-50 text-emerald-700" };
 
-/** Progress ring: `value` of `total`, drawn clockwise from the top. */
-function Ring({ pct, label, sub }: { pct: number; label: string; sub: string }) {
-  const R = 40, L = 2 * Math.PI * R, p = Math.max(0, Math.min(100, pct));
-  return <div className="flex items-center gap-3">
-    <svg viewBox="0 0 100 100" className="h-24 w-24 shrink-0 -rotate-90">
-      <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,.14)" strokeWidth="9" />
-      <circle cx="50" cy="50" r={R} fill="none" stroke="#5eead4" strokeWidth="9" strokeLinecap="round" strokeDasharray={L} strokeDashoffset={L * (1 - p / 100)} style={{ transition: "stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)" }} />
-      <text x="50" y="50" textAnchor="middle" dominantBaseline="central" transform="rotate(90 50 50)" fill="#fff" fontSize="21" fontWeight="800">{Math.round(p)}%</text>
-    </svg>
-    <div className="min-w-0"><div className="text-[13px] font-bold text-white">{label}</div><div className="mt-0.5 text-[11.5px] leading-5 text-white/70">{sub}</div></div>
-  </div>;
-}
-
 /** The one page for money owed: what is due, how late it is, and who to act on first — customers or suppliers. */
 export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; d: AccData; subdomain: string; open: Open; x: (s: string) => string }) {
   const toast = useToast();
