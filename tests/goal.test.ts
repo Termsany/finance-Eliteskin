@@ -67,3 +67,33 @@ describe("goal alerts", async () => {
     expect(buildActions({ ...base, goal: { missing: false, target: 30000, expected: 5000, actual: 4000, day: 6 } })).toHaveLength(0);  // too early in the month
   });
 });
+
+describe("goal rounding and margin (item 4)", () => {
+  const months = fiscalMonths("2027-01-01", 1), none = { ramadan: 0, adha: 0, yearend: 0 };
+  const sumC = (xs: number[]) => xs.reduce((t, x) => t + Math.round(x * 100), 0);
+  it("goal 1000, margin 40%, opex 100/month: sales 5500 and the months add up to the halala", () => {
+    const p = splitGoal(1000, months, 0.4, 100, none);
+    expect(p.sales).toBe(5500);
+    expect(sumC(p.split.map(x => x.sales ?? NaN))).toBe(550000);
+    expect(sumC(p.split.map(x => x.profit))).toBe(100000);
+    expect(p.split.every(x => Math.abs(x.profit - 83.33) <= 0.011)).toBe(true);
+    // the adjustment made to reach the totals is reported, not hidden
+    expect(p.rounding).toEqual({ sales: 0.04, profit: 0.04 });
+    expect(p.feasible).toBe(true);
+  });
+  it("reports no adjustment when none was needed", () => {
+    expect(splitGoal(120000, months, 0.4, 20000, none).rounding).toEqual({ sales: 0, profit: 0 });
+  });
+  it("a margin of zero or below cannot give the sales needed: marked, not shown as 0 sales being enough", () => {
+    for (const gm of [0, -0.1]) {
+      const p = splitGoal(1000, months, gm, 100, none);
+      expect(p.feasible).toBe(false);
+      expect(p.sales).toBeNull();
+      expect(p.split.every(x => x.sales === null)).toBe(true);
+    }
+  });
+  it("progress does not compare against a sales target that cannot be computed", () => {
+    const g = goalProgress(splitGoal(1000, months, 0, 100, none), [], "2027-02-14");
+    expect(g.month!.sales_target).toBeNull();
+  });
+});

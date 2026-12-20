@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { sendJson } from "@/lib/send-json";
-import { SEASONS, splitGoal, type Lift, type Season } from "@/lib/goal";
+import { planFeasible, SEASONS, splitGoal, type Lift, type Season } from "@/lib/goal";
 import type { GoalData } from "@/lib/goal-data";
 import { sar, short, mLabel, Hint } from "./kit";
 
+const NO_SALES = "تعذّر حساب المبيعات المطلوبة";
 const SEASON_TONE: Record<Season, string> = { ramadan: "bg-emerald-50 text-emerald-800", adha: "bg-amber-50 text-amber-800", yearend: "bg-sky-50 text-sky-800" };
 const yearLabel = (ms: string[]) => ms[0].slice(0, 4) === ms[11].slice(0, 4) ? `سنة ${ms[0].slice(0, 4)}` : `${mLabel(ms[0], true)} – ${mLabel(ms[11], true)}`;
 
@@ -27,7 +28,7 @@ export function GoalCard({ stamp }: { stamp: string }) {
   useEffect(() => { void load(); }, [load, stamp]);
 
   const liftNum = useMemo(() => Object.fromEntries((Object.keys(SEASONS) as Season[]).map(s => [s, (Number(lift[s]) || 0) / 100])) as Lift, [lift]);
-  const preview = useMemo(() => d && edit ? splitGoal(Number(total.replace(/,/g, "")) || 0, d.months, d.gm / 100, d.opex, liftNum, d.opex_by) : null, [d, edit, total, liftNum]);
+  const preview = useMemo(() => d && edit ? splitGoal(Math.round(Number(total.replace(/,/g, "")) || 0), d.months, d.gm / 100, d.opex, liftNum, d.opex_by) : null, [d, edit, total, liftNum]);
   if (!d) return null;
   const plan = preview ?? d.plan, p = d.progress, cur = d.today.slice(0, 7);
   const max = Math.max(1, ...plan.split.map(x => Math.abs(x.profit)), ...p.rows.map(r => Math.abs(r.actual_profit ?? 0)));
@@ -56,9 +57,9 @@ export function GoalCard({ stamp }: { stamp: string }) {
         <Box k={p.gap < 0 ? "متأخر عن الخطة" : "متقدم على الخطة"} v={sar(Math.abs(p.gap))} tone={p.gap < 0 ? "text-red-700" : "text-emerald-700"} />
       </> : <>
         <Box k="تبدأ السنة" v={mLabel(d.months[0], true)} sub="يظهر الفعلي مقابل الهدف بعد أول شهر" />
-        <Box k="هدف أول شهر" v={sar(d.plan.split[0].profit)} sub={`بمبيعات ${sar(d.plan.split[0].sales)}`} />
+        <Box k="هدف أول شهر" v={sar(d.plan.split[0].profit)} sub={planFeasible(d.plan) ? `بمبيعات ${sar(d.plan.split[0].sales, 2)}` : NO_SALES} />
       </>}
-      <Box k="المتبقي للسنة" v={sar(Math.max(0, p.left))} sub={`مبيعات السنة اللازمة ${sar(d.plan.sales)}`} />
+      <Box k="المتبقي للسنة" v={sar(Math.max(0, p.left))} sub={planFeasible(d.plan) ? `مبيعات السنة اللازمة ${sar(d.plan.sales, 2)}` : NO_SALES} />
     </div>}
 
     {edit && <div className="mb-4 rounded-xl bg-[var(--bg)] p-4">
@@ -82,11 +83,13 @@ export function GoalCard({ stamp }: { stamp: string }) {
       </div>
     </div>}
 
+    {!planFeasible(plan) && <p role="alert" className="mb-3 rounded-xl bg-red-50 px-3.5 py-2.5 text-[12.5px] leading-6 text-red-800">{NO_SALES}: هامش مجمل الربح ({Math.round(plan.gm * 1000) / 10}%) صفر أو سالب، فلا تكفي أي مبيعات لبلوغ الهدف. راجع التسعير أو التكلفة قبل اعتماد الهدف.</p>}
+    {(plan.rounding?.profit || plan.rounding?.sales) ? <p className="mb-2 text-[11.5px] text-[var(--muted)]">تسوية تقريب: وُزِّعت {sar(Math.abs(plan.rounding.profit), 2)} من الربح{plan.rounding.sales ? ` و${sar(Math.abs(plan.rounding.sales), 2)} من المبيعات` : ""} هللةً هللةً على الأشهر ذات الكسور الأكبر، ليطابق مجموع الأشهر هدف السنة ومبيعاتها بالهللة.</p> : null}
     {/* month by month: the target profit, and the actual once the month has started */}
     <div className="grid grid-cols-12 items-end gap-1.5" style={{ height: 150 }}>
       {plan.split.map(m => {
         const a = p.rows.find(r => r.m === m.m)?.actual_profit ?? null, h = (v: number) => `${Math.max(2, Math.abs(v) / max * 100)}%`;
-        return <div key={m.m} className="flex h-full flex-col justify-end gap-0.5" title={`${mLabel(m.m, true)}: هدف الربح ${sar(m.profit)} · المبيعات اللازمة ${sar(m.sales)}${a !== null ? ` · الفعلي ${sar(a)}` : ""}`}>
+        return <div key={m.m} className="flex h-full flex-col justify-end gap-0.5" title={`${mLabel(m.m, true)}: هدف الربح ${sar(m.profit, 2)} · المبيعات اللازمة ${m.sales === null || !planFeasible(plan) ? "تعذّر حسابها" : sar(m.sales, 2)}${a !== null ? ` · الفعلي ${sar(a)}` : ""}`}>
           <div className="flex h-full items-end justify-center gap-[3px]">
             <div className="w-2.5 rounded-t" style={{ height: h(m.profit), background: m.profit < 0 ? "#e7b8b3" : "var(--sky-border)" }} />
             {a !== null && !edit && <div className="w-2.5 rounded-t" style={{ height: h(a), background: a < 0 ? "#b42318" : a >= m.profit ? "#2e8a5c" : "#c2620e" }} />}

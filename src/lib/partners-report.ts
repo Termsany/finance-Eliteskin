@@ -28,7 +28,7 @@ export function overdueAges(open: Array<{ unpaid: number; days: number }>): Age 
 }
 
 /** The goal for the month and the year so far, from the goal's progress rows (null: no goal covers the month). */
-export function goalFor(m: string, rows: Array<{ m: string; profit: number; sales: number; actual_profit: number | null; actual_sales: number | null }>, total: number) {
+export function goalFor(m: string, rows: Array<{ m: string; profit: number; sales: number | null; actual_profit: number | null; actual_sales: number | null }>, total: number) {
   const i = rows.findIndex(r => r.m === m); if (i < 0) return null;
   const upto = rows.slice(0, i + 1), done = upto.reduce((t, r) => t + (r.actual_profit ?? 0), 0), target = upto.reduce((t, r) => t + r.profit, 0);
   return { month: { target: rows[i].profit, sales_target: rows[i].sales, actual: rows[i].actual_profit },
