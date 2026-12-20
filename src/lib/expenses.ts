@@ -117,6 +117,19 @@ export function analyze(all: XEntry[], from: string, to: string, today: string, 
     return row;
   });
 
+  // each heading month by month (operating expenses only, whatever the list is narrowed to); a month well above the heading's usual is marked
+  const table = (() => {
+    const rows = CAT_KEYS.map(cat => {
+      const amounts = trendMonths.map(m => sum(all.filter(e => e.treatment === "opex" && e.cat === cat && month(e.date) === m)));
+      const cells = amounts.map((amount, i) => {
+        const others = amounts.filter((v, j) => j !== i && v > 0), usual = median(others);
+        return { m: trendMonths[i], amount, high: others.length >= 3 && amount > usual * 1.5 && amount - usual >= 100 };
+      });
+      return { cat, cells, total: r2(amounts.reduce((x, y) => x + y, 0)) };
+    }).filter(r => r.cells.some(c => c.amount !== 0)).sort((x, y) => y.total - x.total);
+    return { months: trendMonths, rows, totals: trendMonths.map((_, i) => r2(rows.reduce((x, r) => x + r.cells[i].amount, 0))) };
+  })();
+
   const vend = new Map<string, { vendor: string; amount: number; n: number; cats: Set<CatKey> }>();
   for (const e of opex) { if (!e.vendor) continue; const v = vend.get(e.vendor) || vend.set(e.vendor, { vendor: e.vendor, amount: 0, n: 0, cats: new Set() }).get(e.vendor)!; v.amount += e.amount; v.n++; v.cats.add(e.cat); }
   const vendors = [...vend.values()].map(v => ({ vendor: v.vendor, amount: r2(v.amount), n: v.n, share: total ? r2(v.amount / total * 100) : 0, cats: [...v.cats] })).sort((a, b) => b.amount - a.amount);
@@ -138,12 +151,13 @@ export function analyze(all: XEntry[], from: string, to: string, today: string, 
 
   const rec = recurring(all, today);
   const cogs = sum(range.filter(e => e.treatment === "cogs")), excluded = sum(range.filter(e => e.treatment === "exclude"));
-  const list = range.filter(e => match(e, f)).sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+  // the page follows operating expenses: cost of sales and left-out entries are listed only when their own account is opened
+  const list = range.filter(e => match(e, f) && (e.treatment === "opex" || f.account !== undefined)).sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
 
   return {
     total, prev, delta: hasPrev ? r2(total - prev) : null, delta_pct: hasPrev && prev ? r2((total - prev) / prev * 100) : null,
     months: months.length, monthly_avg: r2(total / Math.max(1, monthsEq)), sales: salesIn, of_sales: salesIn ? r2(total / salesIn * 100) : null,
-    n: opex.length, cogs, excluded, byCat, spent: spentTotal, accounts, excluded_accounts: excludedAccounts, trend, vendors, recurring: rec, list, list_total: sum(list.filter(e => e.treatment === "opex")),
+    n: opex.length, cogs, excluded, byCat, table, spent: spentTotal, accounts, cogs_accounts: accounts.filter(x => x.treatment === "cogs"), excluded_accounts: excludedAccounts, trend, vendors, recurring: rec, list, list_total: sum(list.filter(e => e.treatment === "opex")),
     alerts: alerts(all, range, from, to, today, total, rec.list),
   };
 }
