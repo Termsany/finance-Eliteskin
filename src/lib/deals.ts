@@ -9,6 +9,25 @@ import { daysBetween as days, r2, r3 } from "@/lib/fmt";
 export const INCENTIVE_KINDS = { device: "جهاز", cash: "مبلغ مالي", free_goods: "بضاعة مجانية", discount: "خصم", other: "أخرى" } as const;
 export const REWARD_KINDS = { none: "لا يوجد", credit_note: "إشعار دائن", cash: "مبلغ مالي", free_goods: "بضاعة مجانية", other: "أخرى" } as const;
 export type IncentiveKind = keyof typeof INCENTIVE_KINDS;
+/** The devices given as an incentive; the «الجرو» is given only for sales of at least JARW_MIN_SALES over the agreement. */
+export const DEVICES = { jarw: "الجرو", other: "جهاز آخر" } as const;
+export const JARW_MIN_SALES = 150000;
+/** A cash incentive is this share of the committed sales. */
+export const CASH_PCTS = [10, 15, 20] as const;
+export const cashAmount = (pct: number, target: number | null) => target && target > 0 ? Math.round(target * pct) / 100 : 0;
+
+type RuleIn = { incentive_kind: string; incentive_device?: string | null; cash_pct?: number | null; incentive_cost?: number | null; sales_target?: number | null };
+/** The rules an agreement breaks (each needs the owner's approval); empty when it keeps them all. */
+export function dealRuleBreaks(d: RuleIn): string[] {
+  const out: string[] = [], target = Number(d.sales_target) > 0 ? Number(d.sales_target) : null;
+  if (d.incentive_kind === "device" && d.incentive_device === "jarw" && !(target !== null && target >= JARW_MIN_SALES))
+    out.push(`جهاز الجرو يتطلب التزاماً بمبيعات لا تقل عن ${JARW_MIN_SALES.toLocaleString("en-US")} ر.س قبل الضريبة${target ? ` (المسجّل ${target.toLocaleString("en-US")} ر.س)` : " (لم يُحدَّد التزام بقيمة المبيعات)"}.`);
+  if (d.incentive_kind === "cash" && d.cash_pct && target) {
+    const due = cashAmount(d.cash_pct, target), got = Number(d.incentive_cost) || 0;
+    if (Math.abs(got - due) > 0.5) out.push(`مبلغ الطبيب ${got.toLocaleString("en-US")} ر.س يخالف المحسوب بنسبة ${d.cash_pct}% من المبيعات (${due.toLocaleString("en-US")} ر.س).`);
+  }
+  return out;
+}
 export type RewardKind = keyof typeof REWARD_KINDS;
 
 export type Deal = {
@@ -16,6 +35,7 @@ export type Deal = {
   incentive_kind: IncentiveKind; incentive_desc: string; incentive_cost: number;
   reward_kind: RewardKind; reward_desc: string; reward_value: number; reward_paid: boolean;
   sales_target: number | null; status: "active" | "closed" | "cancelled"; notes: string;
+  incentive_device?: string | null; cash_pct?: number | null; exception_at?: string | null;
 };
 export type DealItem = { product_id: number; product_name: string; total_qty: number; plan: number[] };
 /** One invoice line of the clinic (quantities and amounts already net of returns). */
@@ -121,3 +141,46 @@ export function assessDeal(deal: Deal, items: DealItem[], lines: DealLine[], cos
   };
 }
 export type DealAssessment = ReturnType<typeof assessDeal>;
+
+/**
+ * Totals over every agreement not cancelled: the clinics' sales during their agreements, what the incentives and the rewards
+ * earned cost, and the profit left: the gross profit on those sales less that cost.
+ */
+export function dealTotals(rows: Array<{ deal: Pick<Deal, "status">; sales: number; gross_profit: number; cost_now: number }>) {
+  const live = rows.filter(r => r.deal.status !== "cancelled");
+  const sales = r2(live.reduce((s, r) => s + r.sales, 0)), gross = r2(live.reduce((s, r) => s + r.gross_profit, 0)), cost = r2(live.reduce((s, r) => s + r.cost_now, 0));
+  return { count: live.length, sales, gross, cost, profit: r2(gross - cost) };
+}
+
+/** What one agreement leaves: the gross profit on the clinic's sales during it, less the incentive and the reward earned. */
+export const dealProfit = (r: { gross_profit: number; cost_now: number }) => r2(r.gross_profit - r.cost_now);
+
+type CompareRow = { deal: Pick<Deal, "status" | "exception_at">; sales: number; gross_profit: number; cost_now: number; achieved: boolean; phase: string };
+/** The agreements approved as exceptions against the others: how many, their sales, cost and profit, and how many met their commitment. */
+export function exceptionCompare(rows: CompareRow[]) {
+  const live = rows.filter(r => r.deal.status !== "cancelled");
+  const side = (xs: CompareRow[]) => {
+    const t = dealTotals(xs), ended = xs.filter(r => r.phase === "ended" || r.achieved);
+    return { ...t, achieved: xs.filter(r => r.achieved).length, ended: ended.length,
+      achieved_pct: ended.length ? Math.round(ended.filter(r => r.achieved).length / ended.length * 100) : null,
+      profit_per_deal: xs.length ? r2(t.profit / xs.length) : null };
+  };
+  return { exception: side(live.filter(r => !!r.deal.exception_at)), normal: side(live.filter(r => !r.deal.exception_at)) };
+}
+
+export const DEAL_ALERT_DAYS = 15;
+/** The daily summary shows the agreements' alerts once every DEAL_ALERT_DAYS days (all of that day), not every day. */
+export const dealAlertDue = (last: string | null, today: string) => !last || last === today || days(last, today) >= DEAL_ALERT_DAYS;
+
+type AlertRow = { deal: Pick<Deal, "id" | "title" | "client_name">; state: DealState; phase: string; achieved: boolean; progress: number; cost_max: number; end_date: string;
+  products: Array<{ pct: number }>; sales_pct: number | null };
+/** Agreements to follow up: behind their plan, or ending within 30 days without the commitment met. */
+export function dealAlerts(rows: AlertRow[], today: string) {
+  return rows.flatMap(r => {
+    if (r.phase !== "running" || r.achieved || r.state === "cancelled" || r.state === "closed") return [];
+    const left = days(today, r.end_date), done = Math.min(...[...r.products.map(p => p.pct), ...(r.sales_pct === null ? [] : [r.sales_pct])], 100);
+    const base = { id: r.deal.id, title: r.deal.title || r.deal.client_name, progress: r.progress, at_stake: r.cost_max };
+    if (left <= 30) return [{ ...base, ending: Math.max(0, left), done: r2(done) }];
+    return r.state === "behind" ? [base] : [];
+  }).sort((a, b) => ("ending" in a ? 0 : 1) - ("ending" in b ? 0 : 1) || b.at_stake - a.at_stake);
+}

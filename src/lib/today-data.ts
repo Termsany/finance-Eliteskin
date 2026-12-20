@@ -7,6 +7,7 @@ import { collectionPlan, receivedIn } from "@/lib/collections";
 import { computeBudget } from "@/lib/budget";
 import { budgetToday } from "@/lib/opex-budget-data";
 import { loadDeals } from "@/lib/deals-data";
+import { dealAlertDue, dealAlerts } from "@/lib/deals";
 import { loadSupply } from "@/lib/supply-data";
 import { loadInsights } from "@/lib/samples-data";
 import { addDays, addMonths, monthEnd, monthLabel, r2 } from "@/lib/fmt";
@@ -57,6 +58,10 @@ export async function loadToday() {
     productOwners().catch(() => ({} as Record<string, string>)),
     computeCommissions(inp, [addMonths(cur, -1), cur]).catch(() => null), refreshRates(inp).catch(() => null)]);
   const opexBudget = await budgetToday(today).catch(() => null);
+  // the agreements' alerts come once every 15 days (for the whole of that day), not every day
+  const dealsLast = await getSetting("deals_alert_last").catch(() => null), dealList = dealAlerts(deals, today);
+  const dealsShown = dealList.length && dealAlertDue(dealsLast, today) ? dealList : [];
+  if (dealsShown.length && dealsLast !== today) await setSetting("deals_alert_last", today).catch(() => {});
 
   // ── where the money is today
   const run = savedRun(cash.basis, cash.saved, cash.actual), below = cash.balance.total === null ? null : run.run.below(run.floor);
@@ -86,7 +91,7 @@ export async function loadToday() {
     order: pending ? { total: supply.order.total, count: supply.order.count, cash_ok: supply.cash?.ok ?? null, pay_month: supply.cash?.month ?? null } : null,
     cash_below: below ? { label: below.label, balance: below.balance, floor: run.floor, months_away: shown.findIndex(r => r.m === below.m) } : null,
     below_cost: { lines: mon.price_guard.below_cost, loss: mon.price_guard.real_loss },
-    deals: deals.filter(d => d.state === "behind").map(d => ({ id: d.deal.id, title: d.deal.title || d.deal.client_name, progress: d.progress, at_stake: d.cost_max })),
+    deals: dealsShown,
     samples,
     vat: vatNow > 0 ? { amount: r2(vatNow), label: monthLabel(cur), this_month: true } : vatNext > 0 ? { amount: r2(vatNext), label: monthLabel(next), this_month: false } : null,
     sync_error: sync?.ok === false ? sync.message || "" : null,

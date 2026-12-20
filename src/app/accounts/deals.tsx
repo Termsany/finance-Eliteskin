@@ -4,12 +4,12 @@ import { sendJson } from "@/lib/send-json";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { Card, Kpi, sar, num, C, Pill, MONTHS } from "./kit";
-import { evenPlan, STATE_LABEL, type Deal, type DealAssessment, type DealItem, type DealState } from "@/lib/deals";
+import { CASH_PCTS, cashAmount, dealProfit, dealRuleBreaks, dealTotals, exceptionCompare, evenPlan, JARW_MIN_SALES, STATE_LABEL, type Deal, type DealAssessment, type DealItem, type DealState } from "@/lib/deals";
 
 type Row = { deal: Deal; items: DealItem[] } & DealAssessment;
 type Opt = { id: string; name: string };
 type ClientOpt = Opt & { names: string; invoices: number; last: string };
-type Choices = { clients: ClientOpt[]; products: Opt[]; incentive_kinds: Record<string, string>; reward_kinds: Record<string, string> };
+type Choices = { clients: ClientOpt[]; products: Opt[]; incentive_kinds: Record<string, string>; reward_kinds: Record<string, string>; devices: Record<string, string> };
 
 const dLabel = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 const dLabelY = (d: string) => `${dLabel(d)} ${d.slice(0, 4)}`;
@@ -34,21 +34,24 @@ export function DealsTab() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [choices, setChoices] = useState<Choices | null>(null);
   const [form, setForm] = useState<Row | "new" | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(false), [sort, setSort] = useState<"date" | "profit">("date");
   const load = useCallback(async () => {
     const j = await fetch("/api/admin/deals?choices=1", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
     setRows(j?.rows || []);
-    if (j?.clients) setChoices({ clients: j.clients, products: j.products, incentive_kinds: j.incentive_kinds, reward_kinds: j.reward_kinds });
+    if (j?.clients) setChoices({ clients: j.clients, products: j.products, incentive_kinds: j.incentive_kinds, reward_kinds: j.reward_kinds, devices: j.devices || {} });
   }, []);
   useEffect(() => { void load(); }, [load]);
 
   const live = (rows || []).filter(r => ["upcoming", "on_track", "behind"].includes(r.state));
-  const list = (rows || []).filter(r => showAll || ["upcoming", "on_track", "behind"].includes(r.state) || r.reward_due);
+  const list = (rows || []).filter(r => showAll || ["upcoming", "on_track", "behind"].includes(r.state) || r.reward_due)
+    .sort((a, b) => sort === "profit" ? dealProfit(b) - dealProfit(a) : 0);
+  const cmp = exceptionCompare(rows || []);
   const k = {
     active: live.length, behind: live.filter(r => r.state === "behind").length,
     sales: live.reduce((s, r) => s + r.sales, 0), uplift: live.reduce((s, r) => s + r.uplift, 0),
-    cost: live.reduce((s, r) => s + r.cost_max, 0), due: (rows || []).filter(r => r.reward_due).reduce((s, r) => s + r.deal.reward_value, 0),
+    due: (rows || []).filter(r => r.reward_due).reduce((s, r) => s + r.deal.reward_value, 0),
   };
+  const tot = dealTotals(rows || []);
 
   async function patch(id: number, body: Record<string, unknown>, msg: string) {
     const r = await sendJson(`/api/admin/deals/${id}`, body, "PATCH");
@@ -64,17 +67,34 @@ export function DealsTab() {
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" onClick={() => setForm("new")} disabled={!choices} className="flex items-center gap-1.5 rounded-xl bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"><Icon name="new-visit" size={14} />اتفاقية جديدة</button>
       <label className="flex items-center gap-1.5 text-xs font-bold text-[var(--muted)]"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} />عرض الاتفاقيات المنتهية والملغاة</label>
+      <label className="flex items-center gap-1.5 text-xs font-bold text-[var(--muted)]">الترتيب
+        <select value={sort} onChange={e => setSort(e.target.value as "date" | "profit")} className="rounded-lg border border-[var(--border)] bg-[var(--card)] px-2 py-1 text-xs">
+          <option value="date">الأحدث أولاً</option><option value="profit">الأعلى ربحاً بعد تكلفة الحافز</option></select></label>
     </div>
     <div className="rounded-xl bg-[var(--sky-light)] p-3 text-xs leading-6">
       سجّل الحافز المقدَّم للعيادة (جهاز أو مبلغ مالي) والكميات التي تلتزم بشرائها خلال مدة الاتفاقية. تُحتسب مشتريات العيادة الفعلية تلقائياً من فواتيرها في دفترة بعد خصم المرتجعات،
       وتُقارن بالخطة شهراً بشهر. ويُقارَن صافي المبيعات خلال الاتفاقية بمتوسط المدة نفسها قبلها لقياس الزيادة الفعلية مقابل تكلفة الحافز.
     </div>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-3 sm:grid-cols-2">
       <Kpi label="الاتفاقيات السارية" value={num(k.active)} sub={k.behind ? `${k.behind} متأخرة عن الخطة` : "جميعها على المسار"} icon="signature" color={k.behind ? C.amber : C.teal} tone={k.behind ? "bad" : undefined} />
-      <Kpi label="مبيعات العيادات خلال الاتفاقيات" value={sar(k.sales)} sub="صافٍ قبل الضريبة" icon="sales" color={C.blue} />
-      <Kpi label="الزيادة عن متوسط ما قبل الاتفاقية" value={sar(k.uplift)} icon="trophy" color={k.uplift >= 0 ? C.green : C.red} tone={k.uplift >= 0 ? "good" : "bad"} />
-      <Kpi label="تكلفة الحوافز والمكافآت" value={sar(k.cost)} sub={k.due ? `مكافآت مستحقة لم تُصرف: ${sar(k.due)}` : "تشمل المكافأة عند تحقق الالتزام"} icon="gift" color={C.violet} />
+      <Kpi label="الزيادة عن متوسط ما قبل الاتفاقية" value={sar(k.uplift)} sub="الاتفاقيات السارية" icon="trophy" color={k.uplift >= 0 ? C.green : C.red} tone={k.uplift >= 0 ? "good" : "bad"} />
     </div>
+    <div className="grid gap-3 sm:grid-cols-3">
+      <Kpi label="إجمالي مبيعات العيادات خلال الاتفاقيات" value={sar(tot.sales)} sub={`${num(tot.count)} اتفاقية غير ملغاة · صافٍ قبل الضريبة`} icon="sales" color={C.blue} />
+      <Kpi label="إجمالي تكلفة الحوافز والمكافآت" value={sar(tot.cost)} sub={k.due ? `منها مكافآت مستحقة لم تُصرف: ${sar(k.due)}` : "الحوافز والمكافآت المستحقة فقط"} icon="gift" color={C.violet} />
+      <Kpi label="إجمالي الربح من الاتفاقيات" value={sar(tot.profit)} sub={`مجمل الربح ${sar(tot.gross)} − التكلفة`} icon="trophy" color={tot.profit >= 0 ? C.green : C.red} tone={tot.profit >= 0 ? "good" : "bad"} />
+    </div>
+    {cmp.exception.count > 0 && <Card>
+      <p className="mb-2 text-sm font-bold text-[var(--navy)]">الاتفاقيات الاستثنائية مقارنةً بالعادية</p>
+      <div className="overflow-x-auto"><table className="w-full text-xs">
+        <thead><tr className="border-b border-[var(--border)] text-[11px] text-[var(--muted)]">{["", "العدد", "المبيعات", "تكلفة الحوافز والمكافآت", "الربح بعد التكلفة", "متوسط الربح للاتفاقية", "حققت التزامها"].map(h => <th key={h} className={th}>{h}</th>)}</tr></thead>
+        <tbody>{([["بموافقة استثنائية", cmp.exception], ["عادية", cmp.normal]] as const).map(([l, s]) => <tr key={l} className="border-b border-[var(--border)] last:border-0">
+          <td className={td}><b>{l}</b></td><td className={td}>{num(s.count)}</td><td className={td}>{sar(s.sales)}</td><td className={td}>{sar(s.cost)}</td>
+          <td className={`${td} font-bold ${s.profit >= 0 ? "text-emerald-700" : "text-red-700"}`}>{sar(s.profit)}</td><td className={td}>{s.profit_per_deal === null ? "—" : sar(s.profit_per_deal)}</td>
+          <td className={td}>{s.achieved_pct === null ? "لم تنتهِ أي منها بعد" : `${num(s.achieved)} من ${num(s.ended)} (${num(s.achieved_pct)}%)`}</td></tr>)}</tbody>
+      </table></div>
+      <p className="mt-2 text-[11px] text-[var(--muted)]">الاستثنائية: {(rows || []).filter(r => r.deal.exception_at && r.deal.status !== "cancelled").map(r => r.deal.title).join("، ")}</p>
+    </Card>}
     {!rows ? <div className="h-40 animate-pulse rounded-2xl bg-[var(--bg)]" /> : list.length === 0
       ? <Card><p className="py-8 text-center text-sm text-[var(--muted)]">{rows.length ? "لا توجد اتفاقيات سارية. فعّل «عرض الاتفاقيات المنتهية والملغاة» لعرض السابقة." : "لا توجد اتفاقيات بعد. أضف أول اتفاقية من زر «اتفاقية جديدة»."}</p></Card>
       : list.map(r => <DealCard key={r.deal.id} r={r} choices={choices} onEdit={() => setForm(r)} onDelete={() => void remove(r.deal)} onPatch={(b, m) => void patch(r.deal.id, b, m)} />)}
@@ -85,7 +105,7 @@ export function DealsTab() {
 function DealCard({ r, choices, onEdit, onDelete, onPatch }: { r: Row; choices: Choices | null; onEdit: () => void; onDelete: () => void; onPatch: (b: Record<string, unknown>, msg: string) => void }) {
   const [open, setOpen] = useState(r.state === "behind");
   const d = r.deal;
-  const incentive = `${choices?.incentive_kinds[d.incentive_kind] || d.incentive_kind}${d.incentive_desc ? `: ${d.incentive_desc}` : ""}`;
+  const incentive = `${choices?.incentive_kinds[d.incentive_kind] || d.incentive_kind}${d.incentive_kind === "device" && d.incentive_device ? ` ${choices?.devices[d.incentive_device] || ""}` : ""}${d.incentive_kind === "cash" && d.cash_pct ? ` (${num(d.cash_pct)}% من المبيعات)` : ""}${d.incentive_desc ? `: ${d.incentive_desc}` : ""}`;
   const reward = d.reward_kind !== "none" ? `${choices?.reward_kinds[d.reward_kind] || d.reward_kind}${d.reward_value ? ` بقيمة ${sar(d.reward_value)}` : ""}${d.reward_desc ? ` — ${d.reward_desc}` : ""}` : "";
   const btn = "rounded-lg px-2.5 py-1 text-[11px] font-bold text-[var(--navy)] hover:bg-[var(--sky-light)]";
   return <Card>
@@ -93,7 +113,8 @@ function DealCard({ r, choices, onEdit, onDelete, onPatch }: { r: Row; choices: 
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-[var(--navy)]">{d.title}</h3><Pill text={STATE_LABEL[r.state]} cls={STATE_CLS[r.state]} />
           {r.reward_due && <Pill text="المكافأة مستحقة" cls="bg-violet-50 text-violet-700 ring-violet-200" />}
-          {d.reward_paid && <Pill text="صُرفت المكافأة" cls="bg-slate-100 text-slate-600 ring-slate-200" />}</div>
+          {d.reward_paid && <Pill text="صُرفت المكافأة" cls="bg-slate-100 text-slate-600 ring-slate-200" />}
+          {d.exception_at && <Pill text={`بموافقة استثنائية · ${dLabelY(d.exception_at.slice(0, 10))}`} cls="bg-amber-50 text-amber-800 ring-amber-200" />}</div>
         <p className="mt-0.5 text-xs text-[var(--muted)]">{d.client_name || "—"} · من {dLabelY(d.start_date)} إلى {dLabelY(r.end_date)} ({d.months} {d.months > 2 && d.months < 11 ? "أشهر" : "شهراً"}){r.current >= 0 ? ` · الشهر ${r.current + 1} حالياً` : ""}</p>
         <p className="mt-1 text-xs"><b>الحافز:</b> {incentive}{d.incentive_cost ? ` (التكلفة ${sar(d.incentive_cost)})` : ""}{reward && <> · <b>المكافأة عند تحقق الالتزام:</b> {reward}</>}</p>
       </div>
@@ -122,10 +143,11 @@ function DealCard({ r, choices, onEdit, onDelete, onPatch }: { r: Row; choices: 
       </div>}
     </div>
 
-    <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-5">
+    <div className="mt-3 grid gap-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
       {([["مبيعات العيادة خلال الاتفاقية", sar(r.sales)], ["المتوسط الشهري قبلها", sar(r.baseline_monthly)], ["الزيادة في المبيعات", sar(r.uplift)],
-        ["ربح الزيادة (بهامش " + num(r.margin_pct) + "%)", sar(r.uplift_profit)], ["العائد بعد تكلفة الحافز والمكافأة", sar(r.net_return)]] as Array<[string, string]>).map(([l, v], i) =>
-        <div key={l} className="rounded-xl bg-[var(--bg)] p-2.5"><div className="text-[10.5px] text-[var(--muted)]">{l}</div><div className={`font-bold ${i === 4 ? (r.net_return >= 0 ? "text-emerald-700" : "text-red-700") : ""}`}>{v}</div></div>)}
+        ["ربح الزيادة (بهامش " + num(r.margin_pct) + "%)", sar(r.uplift_profit)], ["العائد بعد تكلفة الحافز والمكافأة", sar(r.net_return)],
+        ["الربح بعد تكلفة الحافز", sar(dealProfit(r))]] as Array<[string, string]>).map(([l, v], i) =>
+        <div key={l} className="rounded-xl bg-[var(--bg)] p-2.5"><div className="text-[10.5px] text-[var(--muted)]">{l}</div><div className={`font-bold ${i === 4 ? (r.net_return >= 0 ? "text-emerald-700" : "text-red-700") : i === 5 ? (dealProfit(r) >= 0 ? "text-emerald-700" : "text-red-700") : ""}`}>{v}</div></div>)}
     </div>
 
     <button type="button" onClick={() => setOpen(o => !o)} className="mt-3 text-xs font-bold text-[var(--navy)] hover:underline">{open ? "إخفاء التفاصيل الشهرية" : "عرض التفاصيل شهراً بشهر"}</button>
@@ -163,6 +185,12 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
   const [ik, setIk] = useState<string>(d?.incentive_kind || "device"), [idesc, setIdesc] = useState(d?.incentive_desc || ""), [icost, setIcost] = useState(d?.incentive_cost ? String(d.incentive_cost) : "");
   const [rk, setRk] = useState<string>(d?.reward_kind || "none"), [rdesc, setRdesc] = useState(d?.reward_desc || ""), [rval, setRval] = useState(d?.reward_value ? String(d.reward_value) : "");
   const [target, setTarget] = useState(d?.sales_target ? String(d.sales_target) : "");
+  const [device, setDevice] = useState<string>(d?.incentive_device || "other"), [pct, setPct] = useState<number>(d?.cash_pct || 10);
+  // a cash incentive follows the share of the committed sales until the owner types another amount
+  const [manual, setManual] = useState(() => !!d && d.incentive_kind === "cash" && !!d.cash_pct && Math.abs((d.incentive_cost || 0) - cashAmount(d.cash_pct, d.sales_target)) > 0.5);
+  const [approve, setApprove] = useState(!!d?.exception_at);
+  useEffect(() => { if (ik === "cash" && !manual) setIcost(String(cashAmount(pct, Number(target) || null) || "")); }, [ik, pct, target, manual]);
+  const breaks = dealRuleBreaks({ incentive_kind: ik, incentive_device: device, cash_pct: pct, incentive_cost: Number(icost) || 0, sales_target: Number(target) || null });
   const [notes, setNotes] = useState(d?.notes || "");
   const m = Math.max(1, Math.min(36, Number(months) || 1));
   const [items, setItems] = useState<FormItem[]>(() => (row?.items || []).map(it => {
@@ -186,6 +214,7 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
     setSaving(true);
     const body = {
       title, client_ids: clients.map(Number), start_date: start, months: m, incentive_kind: ik, incentive_desc: idesc, incentive_cost: Number(icost) || 0,
+      incentive_device: ik === "device" ? device : null, cash_pct: ik === "cash" ? pct : null, exception_ok: breaks.length > 0 && approve,
       reward_kind: rk, reward_desc: rdesc, reward_value: rk === "none" ? 0 : Number(rval) || 0, sales_target: Number(target) > 0 ? Number(target) : null, notes,
       status: d?.status || "active", reward_paid: d?.reward_paid || false,
       items: items.filter(it => it.product_id).map(it => ({ product_id: Number(it.product_id), total_qty: Number(it.total_qty), ...(it.custom ? { plan: it.plan.map(Number) } : {}) })),
@@ -221,9 +250,20 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
           <p className="mb-2 text-xs font-bold">الحافز المقدَّم للعيادة</p>
           <div className="grid gap-3 sm:grid-cols-3">
             <div><label className={lbl}>النوع</label><select value={ik} onChange={e => setIk(e.target.value)} className={inp}>{Object.entries(choices.incentive_kinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-            <div><label className={lbl}>الوصف</label><input value={idesc} onChange={e => setIdesc(e.target.value)} className={inp} placeholder="مثال: جهاز GROW" /></div>
-            <div><label className={lbl}>التكلفة على الشركة (ر.س)</label><input type="number" min="0" value={icost} onChange={e => setIcost(e.target.value)} className={inp} /></div>
+            {ik === "device" ? <div><label className={lbl}>الجهاز</label><select value={device} onChange={e => setDevice(e.target.value)} className={inp}>{Object.entries(choices.devices).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+              : <div><label className={lbl}>الوصف</label><input value={idesc} onChange={e => setIdesc(e.target.value)} className={inp} placeholder="مثال: دفعة مقدمة" /></div>}
+            <div><label className={lbl}>{ik === "cash" ? "مبلغ الطبيب (ر.س)" : "التكلفة على الشركة (ر.س)"}</label>
+              <input type="number" min="0" value={icost} onChange={e => { setIcost(e.target.value); if (ik === "cash") setManual(true); }} className={inp} /></div>
           </div>
+          {ik === "device" && <div className="mt-2"><label className={lbl}>وصف الجهاز (اختياري)</label><input value={idesc} onChange={e => setIdesc(e.target.value)} className={inp} placeholder="مثال: الرقم التسلسلي" /></div>}
+          {ik === "device" && device === "jarw" && <p className="mt-2 text-[11px] text-[var(--muted)]">جهاز الجرو يُمنح لالتزام بمبيعات لا تقل عن {sar(JARW_MIN_SALES)} قبل الضريبة خلال مدة الاتفاقية.</p>}
+          {ik === "cash" && <div className="mt-2">
+            <label className={lbl}>نسبة المبلغ من التزام قيمة المبيعات</label>
+            <div className="flex flex-wrap items-center gap-1.5">{CASH_PCTS.map(p => <button key={p} type="button" onClick={() => { setPct(p); setManual(false); }}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold ring-1 ${pct === p ? "bg-[var(--navy)] text-white ring-[var(--navy)]" : "bg-[var(--card)] text-[var(--navy)] ring-[var(--border)]"}`}>{p}%</button>)}
+              <span className="text-[11px] text-[var(--muted)]">{Number(target) > 0 ? `${pct}% × ${sar(Number(target))} = ${sar(cashAmount(pct, Number(target)))}` : "حدّد التزام قيمة المبيعات أدناه ليُحسب المبلغ"}</span>
+              {manual && <button type="button" onClick={() => setManual(false)} className="text-[11px] font-bold text-[var(--navy)] hover:underline">إعادة المبلغ المحسوب</button>}</div>
+          </div>}
         </div>
 
         <div>
@@ -246,7 +286,7 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
             </div>
           </div>)}</div>
         </div>
-        <div><label className={lbl}>التزام بقيمة المبيعات خلال المدة (ر.س قبل الضريبة — اختياري)</label><input type="number" min="0" value={target} onChange={e => setTarget(e.target.value)} className={inp} /></div>
+        <div><label className={lbl}>التزام بقيمة المبيعات خلال المدة (ر.س قبل الضريبة{(ik === "cash" || (ik === "device" && device === "jarw")) ? "" : " — اختياري"})</label><input type="number" min="0" value={target} onChange={e => setTarget(e.target.value)} className={inp} /></div>
 
         <div className="rounded-xl bg-[var(--bg)] p-3">
           <p className="mb-2 text-xs font-bold">المكافأة عند تحقق الالتزام (اختياري)</p>
@@ -260,9 +300,14 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
         </div>
         <div><label className={lbl}>ملاحظات (اختياري)</label><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} className={inp} placeholder="مثال: السداد خلال 30 يوماً من تاريخ الفاتورة" /></div>
       </div>
+      {breaks.length > 0 && <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs leading-6 text-amber-900 ring-1 ring-amber-200">
+        <p className="font-bold">هذه الاتفاقية تحتاج موافقتك الاستثنائية</p>
+        <ul className="list-disc pr-5">{breaks.map(b => <li key={b}>{b}</li>)}</ul>
+        <label className="mt-1 flex items-center gap-1.5 font-bold"><input type="checkbox" checked={approve} onChange={e => setApprove(e.target.checked)} />أوافق على الاستثناء</label>
+      </div>}
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-xs font-bold text-[var(--muted)]">إلغاء</button>
-        <button type="button" disabled={saving} onClick={() => void save()} className="rounded-xl bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? "جارٍ الحفظ…" : "حفظ"}</button>
+        <button type="button" disabled={saving || (breaks.length > 0 && !approve)} onClick={() => void save()} className="rounded-xl bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? "جارٍ الحفظ…" : "حفظ"}</button>
       </div>
     </div>
   </div>;

@@ -28,7 +28,7 @@ export type ActionsIn = {
   /** the first forecast month under the safe floor */
   cash_below: { label: string; balance: number; floor: number; months_away: number } | null;
   below_cost: { lines: number; loss: number };
-  deals: Array<{ id: number; title: string; progress: number; at_stake: number }>;
+  deals: Array<{ id: number; title: string; progress: number; at_stake: number; ending?: number; done?: number }>;
   samples: Array<{ level: Level; title: string }>;
   vat: { amount: number; label: string; this_month: boolean } | null;
   sync_error: string | null;
@@ -94,8 +94,10 @@ export function buildActions(x: ActionsIn): Action[] {
   if (x.below_cost.lines > 0)
     out.push({ id: "below-cost", level: "danger", title: `${x.below_cost.lines} سطر بيع بأقل من التكلفة هذا الشهر`, text: `خسارة فعلية ${k(x.below_cost.loss)} ر.س.`, amount: r2(x.below_cost.loss), tab: "products", cta: "افتح حارس الأسعار" });
 
-  for (const d of x.deals.slice(0, 2))
-    out.push({ id: `deal:${d.id}`, level: "warn", title: `اتفاقية ${d.title} متأخرة عن الخطة`, text: `المنفَّذ ${Math.round(d.progress)}% مما يُفترض حتى اليوم.`, amount: d.at_stake > 0 ? r2(d.at_stake) : null, tab: "deals", cta: "افتح الاتفاقية" });
+  for (const d of x.deals.slice(0, 3))
+    out.push(d.ending !== undefined ? { id: `deal:${d.id}`, level: "warn", title: `اتفاقية ${d.title} تنتهي ${d.ending ? `بعد ${d.ending} يوماً` : "اليوم"} ولم يتحقق التزامها`,
+      text: `المنفَّذ ${Math.round(d.done ?? 0)}% من الالتزام.`, amount: d.at_stake > 0 ? r2(d.at_stake) : null, tab: "deals", cta: "افتح الاتفاقية" }
+      : { id: `deal:${d.id}`, level: "warn", title: `اتفاقية ${d.title} متأخرة عن الخطة`, text: `المنفَّذ ${Math.round(d.progress)}% مما يُفترض حتى اليوم.`, amount: d.at_stake > 0 ? r2(d.at_stake) : null, tab: "deals", cta: "افتح الاتفاقية" });
 
   const sm = x.samples.filter(s => s.level !== "info");
   if (sm.length)

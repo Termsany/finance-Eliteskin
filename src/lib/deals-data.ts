@@ -1,6 +1,6 @@
 import { pool, query } from "@/lib/db";
 import { riyadhToday } from "@/lib/riyadh-day";
-import { addMonthsDate, assessDeal, INCENTIVE_KINDS, REWARD_KINDS, type Deal, type DealItem, type DealLine } from "@/lib/deals";
+import { addMonthsDate, assessDeal, CASH_PCTS, dealRuleBreaks, DEVICES, INCENTIVE_KINDS, REWARD_KINDS, type Deal, type DealItem, type DealLine } from "@/lib/deals";
 
 /** A Daftra invoice line counts net of the returns made on its invoice (a fully returned invoice counts as nothing). */
 const FACTOR = `CASE WHEN i.payment_status = 3 OR (i.total > 0 AND i.refund >= i.total) THEN 0
@@ -12,9 +12,9 @@ const n = (v: unknown) => Number(v) || 0;
 export async function loadDeals(today = riyadhToday()) {
   const deals = (await query<Record<string, unknown>>(
     `SELECT id, title, client_ids, client_name, start_date::text, months, incentive_kind, incentive_desc, incentive_cost, reward_kind, reward_desc,
-            reward_value, reward_paid, sales_target, status, notes FROM clinic_deals ORDER BY start_date DESC, id DESC`)).rows.map(r => ({
+            reward_value, reward_paid, sales_target, status, notes, incentive_device, cash_pct, exception_at::text FROM clinic_deals ORDER BY start_date DESC, id DESC`)).rows.map(r => ({
     ...r, id: n(r.id), months: n(r.months), client_ids: ((r.client_ids as string[]) || []).map(Number), incentive_cost: n(r.incentive_cost),
-    reward_value: n(r.reward_value), sales_target: r.sales_target == null ? null : n(r.sales_target),
+    reward_value: n(r.reward_value), sales_target: r.sales_target == null ? null : n(r.sales_target), cash_pct: r.cash_pct == null ? null : n(r.cash_pct),
   })) as Deal[];
   if (!deals.length) return [];
   const items = (await query<{ deal_id: number; product_id: string; product_name: string | null; total_qty: string; plan: string[] }>(
@@ -44,12 +44,13 @@ export async function dealChoices() {
             string_agg(DISTINCT client_name, ' | ') names, count(*)::int invoices, max(invoice_date)::text last
      FROM daftra_invoices WHERE client_id IS NOT NULL GROUP BY client_id ORDER BY count(*) DESC`)).rows;
   const products = (await query("SELECT id::text, name FROM daftra_products WHERE active ORDER BY name")).rows;
-  return { clients, products, incentive_kinds: INCENTIVE_KINDS, reward_kinds: REWARD_KINDS };
+  return { clients, products, incentive_kinds: INCENTIVE_KINDS, reward_kinds: REWARD_KINDS, devices: DEVICES };
 }
 
 export type DealInput = {
   title?: string; client_ids?: number[]; start_date?: string; months?: number; incentive_kind?: string; incentive_desc?: string; incentive_cost?: number;
   reward_kind?: string; reward_desc?: string; reward_value?: number; reward_paid?: boolean; sales_target?: number | null; status?: string; notes?: string;
+  incentive_device?: string | null; cash_pct?: number | null; exception_ok?: boolean;
   items?: Array<{ product_id: number; total_qty: number; plan?: number[] }>;
 };
 
@@ -61,6 +62,13 @@ export function dealError(b: DealInput | null): string | null {
   if (!(Number(b.months) >= 1 && Number(b.months) <= 36)) return "مدة الاتفاقية بين شهر و36 شهراً.";
   if (!b.incentive_kind || !(b.incentive_kind in INCENTIVE_KINDS)) return "يُرجى اختيار نوع الحافز.";
   if (b.reward_kind && !(b.reward_kind in REWARD_KINDS)) return "نوع المكافأة غير صحيح.";
+  if (b.incentive_kind === "device" && b.incentive_device && !(b.incentive_device in DEVICES)) return "الجهاز غير صحيح.";
+  if (b.incentive_kind === "cash") {
+    if (!CASH_PCTS.includes(Number(b.cash_pct) as typeof CASH_PCTS[number])) return "يُرجى اختيار نسبة المبلغ المالي: 10% أو 15% أو 20%.";
+    if (!(Number(b.sales_target) > 0)) return "المبلغ المالي يُحسب من التزام قيمة المبيعات: يُرجى تحديده.";
+  }
+  const breaks = dealRuleBreaks(b as Parameters<typeof dealRuleBreaks>[0]);
+  if (breaks.length && !b.exception_ok) return `${breaks.join(" ")} حفظ الاتفاقية يحتاج موافقتك الاستثنائية.`;
   const items = b.items || [];
   if (!items.length && !(Number(b.sales_target) > 0)) return "يُرجى إضافة صنف واحد على الأقل بالكمية الملتزم بها، أو تحديد التزام بقيمة المبيعات.";
   if (items.some(i => !i.product_id || !(Number(i.total_qty) > 0))) return "يُرجى إدخال الكمية الملتزم بها لكل صنف.";
@@ -78,19 +86,25 @@ export async function saveDeal(b: DealInput, id?: number) {
   const vals = [b.title!.trim().slice(0, 200), ids, name, b.start_date, Number(b.months), b.incentive_kind, (b.incentive_desc || "").trim().slice(0, 300),
     Math.max(0, Number(b.incentive_cost) || 0), b.reward_kind || "none", (b.reward_desc || "").trim().slice(0, 300), Math.max(0, Number(b.reward_value) || 0),
     !!b.reward_paid, Number(b.sales_target) > 0 ? Number(b.sales_target) : null,
-    ["active", "closed", "cancelled"].includes(b.status || "") ? b.status : "active", (b.notes || "").trim().slice(0, 1000)];
+    ["active", "closed", "cancelled"].includes(b.status || "") ? b.status : "active", (b.notes || "").trim().slice(0, 1000),
+    b.incentive_kind === "device" && b.incentive_device && b.incentive_device in DEVICES ? b.incentive_device : null,
+    b.incentive_kind === "cash" ? Number(b.cash_pct) : null,
+    // an agreement that breaks a rule keeps the date the owner approved it (the first time); one that keeps them has none
+    dealRuleBreaks(b as Parameters<typeof dealRuleBreaks>[0]).length > 0];
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
     let dealId = id;
     if (dealId) {
       const r = await c.query(`UPDATE clinic_deals SET title=$1, client_ids=$2, client_name=$3, start_date=$4, months=$5, incentive_kind=$6, incentive_desc=$7,
-        incentive_cost=$8, reward_kind=$9, reward_desc=$10, reward_value=$11, reward_paid=$12, sales_target=$13, status=$14, notes=$15 WHERE id=$16`, [...vals, dealId]);
+        incentive_cost=$8, reward_kind=$9, reward_desc=$10, reward_value=$11, reward_paid=$12, sales_target=$13, status=$14, notes=$15,
+        incentive_device=$16, cash_pct=$17, exception_at=CASE WHEN $18 THEN COALESCE(exception_at, now()) END WHERE id=$19`, [...vals, dealId]);
       if (!r.rowCount) throw new Error("الاتفاقية غير موجودة.");
       await c.query("DELETE FROM clinic_deal_items WHERE deal_id=$1", [dealId]);
     } else {
       dealId = (await c.query<{ id: number }>(`INSERT INTO clinic_deals(title, client_ids, client_name, start_date, months, incentive_kind, incentive_desc,
-        incentive_cost, reward_kind, reward_desc, reward_value, reward_paid, sales_target, status, notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, vals)).rows[0].id;
+        incentive_cost, reward_kind, reward_desc, reward_value, reward_paid, sales_target, status, notes, incentive_device, cash_pct, exception_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,CASE WHEN $18 THEN now() END) RETURNING id`, vals)).rows[0].id;
     }
     for (const it of b.items || [])
       await c.query("INSERT INTO clinic_deal_items(deal_id, product_id, total_qty, plan) VALUES($1,$2,$3,$4)",
