@@ -1,6 +1,7 @@
 import { computeFinance, type Input } from "@/lib/finance";
 import { finSettings } from "@/lib/fin-settings";
-import { getSetting, setSetting } from "@/lib/settings";
+import { getSetting } from "@/lib/settings";
+import { withSettings } from "@/lib/json-setting";
 import { addMonth, fiscalMonths, goalProgress, learnLift, nextSeasons, proposeGoal, splitGoal, SEASONS, type GoalPlan, type Lift, type Season } from "@/lib/goal";
 
 /** Saved goals by their first month (`YYYY-MM`), and the owner's estimate of each season's lift where the history can't tell. */
@@ -72,19 +73,27 @@ export async function loadGoal(inp: Input, today: string, startMonth?: string | 
 }
 export type GoalData = Awaited<ReturnType<typeof loadGoal>>;
 
-/** Save (or with total null, remove) the goal for the year starting `from`, split by the seasons as they stand now. */
-export async function saveGoal(inp: Input, today: string, from: string, total: number | null, own: Partial<Lift>) {
+/**
+ * Save the goal for the year starting `from` (total in riyals, a finite number ≥ 0 — the route refuses anything else), split by
+ * the seasons as they stand now (`d`: the goal screen for that year), with the owner's estimates for the seasons the history can't
+ * tell. The goal and the estimates are written together in one transaction, after a strict read: a failed read or corrupt JSON
+ * throws and nothing is written.
+ */
+export async function saveGoal(from: string, total: number, own: Partial<Lift>, d: Pick<GoalData, "months" | "gm" | "opex" | "lift">, today: string) {
+  if (!Number.isFinite(total) || total < 0) throw new RangeError("goal total must be a finite number ≥ 0");
   const clean: Partial<Lift> = {};
-  for (const s of Object.keys(SEASONS) as Season[]) { const v = Number(own[s]); if (own[s] !== undefined && Number.isFinite(v)) clean[s] = Math.max(-0.5, Math.min(2, v)); }
-  await setSetting(LIFT, JSON.stringify({ ...(await read<Partial<Lift>>(LIFT, {})), ...clean }));
-  const saved = await read<Saved>(GOALS, {});
-  if (total === null) delete saved[from];
-  else {
-    const d = await loadGoal(inp, today, from);
-    const lift = Object.fromEntries(d.lift.map(l => [l.season, l.learned ? l.value : clean[l.season] ?? l.value])) as Lift;
-    saved[from] = { ...splitGoal(total, d.months, d.gm / 100, d.opex, lift), saved_at: today };
-  }
-  await setSetting(GOALS, JSON.stringify(saved));
+  for (const s of Object.keys(SEASONS) as Season[]) { const v = own[s]; if (typeof v === "number" && Number.isFinite(v)) clean[s] = Math.max(-0.5, Math.min(2, v)); }
+  const lift = Object.fromEntries(d.lift.map(l => [l.season, l.learned ? l.value : clean[l.season] ?? l.value])) as Lift;
+  const plan = { ...splitGoal(total, d.months, d.gm / 100, d.opex, lift), saved_at: today };
+  await withSettings(async tx => {
+    const ownSaved = await tx.read<Partial<Lift>>(LIFT, {}), saved = await tx.read<Saved>(GOALS, {});
+    await tx.write(LIFT, { ...ownSaved, ...clean });
+    await tx.write(GOALS, { ...saved, [from]: plan });
+  });
+}
+/** Remove the goal of the year starting `from`. The season estimates are left as they are. */
+export async function removeGoal(from: string) {
+  await withSettings(async tx => { const saved = { ...(await tx.read<Saved>(GOALS, {})) }; delete saved[from]; await tx.write(GOALS, saved); });
 }
 
 /**
