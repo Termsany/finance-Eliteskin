@@ -26,11 +26,11 @@ describe("cash forecast", () => {
     expect(r[2]).toMatchObject({ collections: 115000, vat: 6000 });                      // 15% VAT on the 40% margin, paid next month
   });
 
-  it("takes off what was already sold this month, and nets open supplier invoices against open offsets", () => {
+  it("takes off what was already sold this month, and pays supplier invoices in full: open offsets are for information only", () => {
     const b = basis({ usual_opex: 0, sold_this_month: 30000, ap: [{ key: "id:7", party: "مورد", unpaid: 20000, due: "2026-11-20" }], offsets: { "id:7": 5000 } });
     const r = forecast(b, defaultOpts(b), { "2026-12": 50000 }, []).shown;
     expect(r[0].sales).toBe(20000);
-    expect(r[0].suppliers).toBe(15000);
+    expect(r[0].suppliers).toBe(20000);
   });
 
   it("pays quarterly VAT the month after the quarter", () => {

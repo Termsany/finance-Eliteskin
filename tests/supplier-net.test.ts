@@ -10,10 +10,10 @@ const row = (supplier: string, supplier_id: number | null, open: number, p: Part
   order_date: "2026-11-01", ref: "", status: "printed", collected_at: null, settled_at: null, settled_amount: null, short_closed: false, note: "", items: [],
   amount: open, open, short: 0, age: 5, late: false, ...p });
 
-describe("suppliers after offsets", () => {
+describe("open offsets beside the Daftra balance", () => {
   const parties = [party("id:1", "مورد أ", 1, 50000, 20000), party("id:2", "مورد ب", 2, 3000)];
 
-  it("subtracts each supplier's open offsets from its Daftra balance", () => {
+  it("shows each supplier's open offsets without taking them off its Daftra balance", () => {
     const rows = [
       row("مورد أ القديم", 1, 4000, { status: "collected" }),      // linked by number, though the typed name differs
       row("مورد أ", null, 1000),                                    // not linked, but the name matches a Daftra supplier
@@ -22,19 +22,18 @@ describe("suppliers after offsets", () => {
       row("مورد أ", 1, 0, { status: "settled" }),                   // settled: already in Daftra's balance
     ];
     const r = netSuppliers(parties, rows);
-    expect(r.lines["id:1"]).toMatchObject({ daftra: 50000, offset: 5000, collected: 4000, net: 45000, orders: 2 });
-    expect(r.lines["id:2"].net).toBe(-2000);
+    expect(r.lines["id:1"]).toMatchObject({ daftra: 50000, offset: 5000, collected: 4000, orders: 2 });
+    expect(r.lines["id:2"]).toMatchObject({ daftra: 3000, offset: 5000 });
     expect(r.only_offset.map(l => l.supplier)).toEqual(["مورد ج"]);
-    expect(r.totals).toMatchObject({ daftra: 53000, offset: 10700, net: 45000, owes_us: 2700, collected: 4000 });
+    expect(r.totals).toMatchObject({ daftra: 53000, offset: 10700, collected: 4000 });
   });
 
-  it("says what to act on: unlinked names first, then asking for a deduction before paying", () => {
+  it("says what to act on: unlinked names first, then asking for a deduction", () => {
     const r = netSuppliers(parties, [row("مورد أ", 1, 4000, { status: "collected", late: true }), row("مورد ب", 2, 5000)]);
     const a = supplierAlerts(Object.values(r.lines), ["مورد س"]);
     expect(a[0].kind).toBe("unlinked");
     expect(a.find(x => x.kind === "ask")?.title).toContain("4,000");
-    expect(a.find(x => x.kind === "ask")?.text).toContain("46,000");
     expect(a.find(x => x.kind === "late")?.key).toBe("id:1");
-    expect(a.find(x => x.kind === "owes")?.amount).toBe(2000);
+    expect(a.some(x => (x.kind as string) === "owes")).toBe(false);
   });
 });

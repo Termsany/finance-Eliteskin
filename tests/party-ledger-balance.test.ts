@@ -53,12 +53,12 @@ describe("party balances follow the party's own account in Daftra", () => {
     expect(f.ar.credit_left).toEqual([{ key: "id:9", amount: 100 }]);
   });
 
-  it("nets offsets from the corrected balance, so an offset settled in Daftra is not deducted twice", () => {
+  it("shows open offsets beside the corrected balance without deducting them", () => {
     const f = computeFinance(base({ purchases, ledger }), "2026-12-01", "2026-12-20");
     const plan = monthlyPlan(f.ap.open.map(o => ({ ...o })), "2026-12-20", "2026-12");
     const net = netSuppliers(plan.parties, [{ id: 1, supplier: "مورد أ", supplier_id: 2, client: "عميل", order_date: "2026-12-01", ref: "", status: "collected",
       collected_at: null, settled_at: null, settled_amount: null, short_closed: false, note: "", items: [], amount: 100, open: 100, short: 0, age: 19, late: false }]);
-    expect(net.lines["id:2"]).toMatchObject({ daftra: 1100, offset: 100, net: 1000 });
+    expect(net.lines["id:2"]).toMatchObject({ daftra: 1100, offset: 100 });
   });
 });
 

@@ -72,13 +72,13 @@ describe("the summary's figures", () => {
   it("writes the morning report from the same figures and list", () => {
     const actions = buildActions({ ...base, below_cost: { lines: 1, loss: 50 } });
     const b = briefingText({ today: "2026-12-04", cash: { total: 120000, verdict: "آمن حتى يونيو 2027" }, ar: { total: 88000, overdue: 53000, overdue_parties: 6 },
-      ap: { net: 40000, week: 12000 }, collect: { yesterday: 5000, due_today: 2000, done: 30000 }, month: { sales: 50000, net: -8000, sales_target: 200000 }, actions });
+      ap: { total: 40000, week: 12000 }, collect: { yesterday: 5000, due_today: 2000, done: 30000 }, month: { sales: 50000, net: -8000, sales_target: 200000 }, actions });
     expect(b.title).toBe("ملخص 2026-12-04");
     expect(b.text).toContain("الرصيد اليوم: 120,000 ر.س (آمن حتى يونيو 2027)");
     expect(b.text).toContain("متأخر 53,000 ر.س لدى 6 عميل");
     expect(b.text).toContain("(25% من الهدف)");
     expect(b.text).toContain("- 1 سطر بيع بأقل من التكلفة هذا الشهر");
-    expect(briefingText({ today: "2026-12-04", cash: { total: null, verdict: "" }, ar: { total: 0, overdue: 0, overdue_parties: 0 }, ap: { net: 0, week: 0 },
+    expect(briefingText({ today: "2026-12-04", cash: { total: null, verdict: "" }, ar: { total: 0, overdue: 0, overdue_parties: 0 }, ap: { total: 0, week: 0 },
       collect: { yesterday: 0, due_today: 0, done: 0 }, month: { sales: 0, net: 0, sales_target: null }, actions: [] }).text).toContain("لا توجد أمور عاجلة");
   });
 });

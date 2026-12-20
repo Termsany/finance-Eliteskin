@@ -69,7 +69,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [analysis, setAnalysis] = useState(false);
-  // suppliers only: the offsets the owner records, netted against the Daftra balance
+  // suppliers only: the offsets the owner records, shown beside the Daftra balance for information (never deducted from it)
   const offs = useOffsets(toast, kind === "supplier"), off = isC ? null : offs.d;
   const [drill, setDrill] = useState<{ key: string; name: string; client: string | null } | null>(null);
   const [form, setForm] = useState<{ order: OffsetOrder | "new"; preset?: { id: number | null; name: string } } | null>(null);
@@ -112,7 +112,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const thisMonth = d?.buckets.find(b => b.key === d.current);
   const dueNow = thisMonth ? thisMonth.amount : 0;
   const chosen = (d?.parties || []).filter(p => sel.has(p.key));
-  const chosenSum = chosen.reduce((s, p) => s + p.total, 0), chosenNet = chosen.reduce((s, p) => s + (netOf(p.key)?.net ?? p.total), 0), chosenLate = chosen.reduce((s, p) => s + p.overdue, 0);
+  const chosenSum = chosen.reduce((s, p) => s + p.total, 0), chosenLate = chosen.reduce((s, p) => s + p.overdue, 0);
 
   const docUrl = (id: number) => `https://${subdomain}/owner/${isC ? "invoices" : "purchase_invoices"}/view/${id}`;
   const remind = (p: PartyLine) => { const pr = isC ? d?.plan?.current[p.key] : undefined, t = reminderText({ party: p.party, total: p.total, overdue: p.overdue, rows: p.rows });
@@ -141,12 +141,12 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   return <div className="space-y-4">
     {/* ── the picture in one glance ── */}
     <section className={`grid grid-cols-2 gap-3.5 ${isC && d.plan ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
-      <Kpi label={isC ? "لك لدى العملاء" : "عليك للموردين بعد المقاصة"} value={isC || !net ? d.totals.open : net.totals.net} sub={`${cnt(d.parties.length, isC)} · ${d.parties.reduce((s, p) => s + p.rows.length, 0)} فاتورة مفتوحة`} />
+      <Kpi label={isC ? "لك لدى العملاء" : "عليك للموردين"} value={d.totals.open} sub={`${cnt(d.parties.length, isC)} · ${d.parties.reduce((s, p) => s + p.rows.length, 0)} فاتورة مفتوحة`} />
       <Kpi label={isC ? "متأخر" : "متأخر السداد"} value={d.totals.overdue} tone={d.totals.overdue ? "warn" : undefined} sub={d.totals.overdue ? `${latePct}% من الإجمالي` : "لا توجد متأخرات"}
         onClick={d.totals.overdue ? () => { setView("age"); setPick(null); setSort("overdue"); } : undefined} />
       <Kpi label={isC ? "المطلوب تحصيله هذا الشهر" : "المطلوب دفعه هذا الشهر"} value={dueNow} sub={ring.sub} onClick={() => { setView("due"); setPick(d.current); }} />
       {!isC && net && net.totals.offset > 0
-        ? <Kpi label="مقاصة لم تُخصم بعد" value={net.totals.offset - net.totals.owes_us} sub={`في دفترة ${n(net.totals.daftra)}${net.totals.owes_us > 0 ? ` · ولك فوق ذلك ${n(net.totals.owes_us)}` : ""}`} />
+        ? <Kpi label="مقاصة مفتوحة (للعلم)" value={net.totals.offset} sub={`لا تُخصم من الرصيد؛ تُسجَّل في دفترة عند الخصم${net.totals.collected > 0 ? ` · حصّلها الموردون ${n(net.totals.collected)}` : ""}`} />
         : <Kpi label={ring.label} value={null} text={`${Math.round(ring.pct)}%`} sub={isC ? "مما يستحق هذا الشهر" : "من الرصيد لم يحن موعده"} />}
       {isC && d.plan && <Kpi label="التأخير يكلّف شهرياً" value={d.plan.total_cost.monthly} tone={d.plan.total_cost.monthly ? "warn" : undefined}
         sub={`كلّف حتى اليوم ${n(d.plan.total_cost.so_far)} ر.س · بتكلفة أموال ${d.plan.money_pct}% سنوياً`} />}
@@ -192,7 +192,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
       </div>
       {supAlerts.length > 0 && <div className="grid gap-2 sm:grid-cols-2">{supAlerts.slice(0, 6).map((a, i) => <button key={i} type="button" onClick={() => actOn(a)}
         className={`group flex items-start gap-2.5 rounded-2xl border p-3 text-right transition hover:border-[var(--border-strong)] ${a.level === "danger" ? "border-red-200 bg-red-50" : a.level === "warn" ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
-        <span className={`mt-0.5 shrink-0 ${a.level === "danger" ? "text-red-700" : a.level === "warn" ? "text-amber-800" : "text-emerald-700"}`}><Icon name={a.kind === "unlinked" ? "warn" : a.kind === "ask" ? "wallet" : a.kind === "owes" ? "repeat" : "clock"} size={17} /></span>
+        <span className={`mt-0.5 shrink-0 ${a.level === "danger" ? "text-red-700" : a.level === "warn" ? "text-amber-800" : "text-emerald-700"}`}><Icon name={a.kind === "unlinked" ? "warn" : a.kind === "ask" ? "wallet" : "clock"} size={17} /></span>
         <span className="min-w-0"><b className={`block text-[13px] ${a.level === "danger" ? "text-red-700" : a.level === "warn" ? "text-amber-900" : "text-emerald-800"}`}>{a.title}</b>
           <span className="mt-0.5 block text-[11.5px] leading-5 text-[var(--ink)]/80">{a.text}</span>
           <span className="mt-1 block text-[10.5px] font-bold text-[var(--sky-deep)] opacity-0 transition group-hover:opacity-100">{a.kind === "unlinked" ? "ربط الأسماء ‹" : "أوامر المقاصة ‹"}</span></span>
@@ -281,10 +281,8 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
                 <span className="col-span-2 md:col-span-1"><span className="flex h-2 overflow-hidden rounded-full bg-[var(--bg)]">{AGE_SEG.map(([k, l, c]) => { const v = ageAmount(p, k); return v > 0 ? <span key={k} title={`${l}: ${sar(v)}`} className="h-full transition-all duration-500" style={{ width: `${v / p.total * 100}%`, background: c }} /> : null; })}</span>
                   <span className="mt-1 block text-[10.5px] text-[var(--muted)]">{p.overdue > 0 ? <><b className="text-red-700">{sar(p.overdue)}</b> متأخر من {sar(p.total)}</> : "جميعها ضمن موعدها"}</span></span>
                 <span className="text-left">{pick ? <><span className="block text-[10px] text-[var(--muted)]">{pickLabel}</span><b className="text-[15px] tabular-nums text-[var(--navy)]">{sar(amount)}</b></> : <><span className="block text-[10px] text-[var(--muted)]">المتأخر</span><span className={`tabular-nums ${p.overdue ? "font-bold text-red-700" : "text-[var(--muted)]"}`}>{p.overdue ? sar(p.overdue) : "—"}</span></>}</span>
-                {nl && nl.offset > 0
-                  ? <span className="text-left"><span className="block text-[10px] text-[var(--muted)]">الصافي بعد المقاصة</span><b className={`text-[15px] tabular-nums ${nl.net < 0 ? "text-emerald-700" : "text-[var(--ink)]"}`}>{nl.net < 0 ? `لك ${sar(-nl.net)}` : sar(nl.net)}</b>
-                    <span className="block text-[10px] tabular-nums text-[var(--muted)]">في دفترة {sar(p.total)}</span></span>
-                  : <span className="text-left"><span className="block text-[10px] text-[var(--muted)]">الرصيد</span><b className="text-[15px] tabular-nums text-[var(--ink)]">{sar(p.total)}</b></span>}
+                <span className="text-left"><span className="block text-[10px] text-[var(--muted)]">الرصيد</span><b className="text-[15px] tabular-nums text-[var(--ink)]">{sar(p.total)}</b>
+                  {nl && nl.offset > 0 && <span className="block text-[10px] tabular-nums text-emerald-700">مقاصة مفتوحة: {sar(nl.offset)}</span>}</span>
               </button>
             </div>
             {on && <div className="bg-[var(--bg)] px-4 pb-3 pt-2 sm:px-5">
@@ -308,7 +306,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
         <span>الإجمالي ({cnt(rows.length, isC)})</span>
         <span className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums">{pick && <span className="text-[var(--navy)]">{pickLabel}: {sar(rows.reduce((s, r) => s + r.amount, 0))}</span>}
           <span className="text-red-700">متأخر: {sar(rows.reduce((s, r) => s + r.p.overdue, 0))}</span><span>الرصيد: {sar(rows.reduce((s, r) => s + r.p.total, 0))}</span>
-          {net && net.totals.offset > 0 && <span className="text-emerald-700">الصافي بعد المقاصة: {sar(rows.reduce((s, r) => s + Math.max(0, netOf(r.p.key)?.net ?? r.p.total), 0))}</span>}</span>
+          {net && net.totals.offset > 0 && <span className="text-emerald-700">مقاصة مفتوحة (للعلم): {sar(rows.reduce((s, r) => s + (netOf(r.p.key)?.offset ?? 0), 0))}</span>}</span>
       </div>}
     </section>
 
@@ -330,7 +328,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
     {/* ── what the ticked rows add up to ── */}
     {chosen.length > 0 && <div className="sticky bottom-24 z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[var(--navy)] px-4 py-3 text-[13px] text-white shadow-2xl lg:bottom-4">
       <b>المحدد: {cnt(chosen.length, isC)}</b><span className="tabular-nums">الرصيد <b>{sar(chosenSum)}</b></span>
-      {!isC && Math.abs(chosenNet - chosenSum) >= 1 && <span className="tabular-nums">تدفع فعلياً بعد المقاصة <b className="text-emerald-300">{sar(Math.max(0, chosenNet))}</b></span>}{chosenLate > 0 && <span className="tabular-nums">منه متأخر <b>{sar(chosenLate)}</b></span>}
+      {chosenLate > 0 && <span className="tabular-nums">منه متأخر <b>{sar(chosenLate)}</b></span>}
       {isC && dueNow > 0 && <span className="text-white/75">= {Math.round(chosenSum / Math.max(1, d.totals.open) * 100)}% من إجمالي المستحق</span>}
       <span className="mr-auto flex gap-2">
         {isC && <button type="button" onClick={() => void copyAll()} className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)]">نسخ رسائل التذكير</button>}
