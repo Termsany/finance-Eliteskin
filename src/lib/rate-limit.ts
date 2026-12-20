@@ -1,7 +1,7 @@
 // Persistent, cross-instance rate limiting backed by the login_attempts table
 // (counter sliding window + temporary block). Survives container restarts and
 // is shared across all app instances — unlike a per-process in-memory map.
-import { pool } from "./db";
+import { pool, query } from "./db";
 
 export type RlResult = { allowed: boolean; retryAfterMs: number };
 
@@ -64,4 +64,28 @@ export async function hitRateLimitDb(
   } finally {
     client.release();
   }
+}
+
+/** Whether `key` is blocked right now. Throws when the state cannot be read — callers must fail closed. */
+export async function isRateLimited(key: string): Promise<boolean> {
+  const r = await query<{ b: boolean }>("SELECT blocked_until > now() AS b FROM login_attempts WHERE key=$1", [key]);
+  return !!r.rows[0]?.b;
+}
+/** Forgets the attempts of `key` (after a right password). */
+export async function clearRateLimit(key: string) {
+  await query("DELETE FROM login_attempts WHERE key=$1", [key]);
+}
+
+/**
+ * The client address used for attempt limits. X-Forwarded-For is sent by the client and can say anything, so it is
+ * trusted only when TRUSTED_PROXY_HOPS says how many proxies of ours stand in front of the app (1 for the VPS: nginx →
+ * the container on 127.0.0.1:3200). Each trusted proxy appends the address it saw, so the client is the entry that many
+ * places from the right. Unset: every request shares one "direct" bucket (safe, but one attacker can delay the owner).
+ */
+export function clientIp(req: Request): string {
+  const hops = Number(process.env.TRUSTED_PROXY_HOPS || 0);
+  if (!Number.isInteger(hops) || hops <= 0) return "direct";
+  const list = (req.headers.get("x-forwarded-for") || "").split(",").map(s => s.trim()).filter(Boolean);
+  const ip = list[list.length - hops];
+  return ip && /^[0-9A-Fa-f:.]{2,45}$/.test(ip) ? ip : "unknown";
 }
