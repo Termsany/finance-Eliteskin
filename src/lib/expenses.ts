@@ -121,6 +121,21 @@ export function analyze(all: XEntry[], from: string, to: string, today: string, 
   for (const e of opex) { if (!e.vendor) continue; const v = vend.get(e.vendor) || vend.set(e.vendor, { vendor: e.vendor, amount: 0, n: 0, cats: new Set() }).get(e.vendor)!; v.amount += e.amount; v.n++; v.cats.add(e.cat); }
   const vendors = [...vend.values()].map(v => ({ vendor: v.vendor, amount: r2(v.amount), n: v.n, share: total ? r2(v.amount / total * 100) : 0, cats: [...v.cats] })).sort((a, b) => b.amount - a.amount);
 
+  // every expense account in the period (operating and cost of sales), largest first: the whole of what was spent
+  const accMap = new Map<string, { account_id: number | null; account: string; code: string; treatment: Treatment; cat: CatKey; amount: number; n: number }>();
+  for (const e of range) {
+    if (e.treatment === "exclude") continue;
+    const key = `${acctKey(e)}:${e.treatment}`;
+    const x = accMap.get(key) || accMap.set(key, { account_id: e.account_id, account: e.account, code: e.code, treatment: e.treatment, cat: e.cat, amount: 0, n: 0 }).get(key)!;
+    x.amount += e.amount; x.n++;
+  }
+  const spentTotal = sum(range.filter(e => e.treatment !== "exclude"));
+  const accounts = [...accMap.values()].filter(x => Math.abs(x.amount) >= 0.01)
+    .map(x => ({ ...x, amount: r2(x.amount), share: spentTotal ? r2(x.amount / spentTotal * 100) : 0 })).sort((a, b) => b.amount - a.amount);
+  const exAcc = new Map<string, { account_id: number | null; account: string; code: string; amount: number; n: number }>();
+  for (const e of range) if (e.treatment === "exclude") { const x = exAcc.get(acctKey(e)) || exAcc.set(acctKey(e), { account_id: e.account_id, account: e.account, code: e.code, amount: 0, n: 0 }).get(acctKey(e))!; x.amount += e.amount; x.n++; }
+  const excludedAccounts = [...exAcc.values()].map(x => ({ ...x, amount: r2(x.amount) })).sort((a, b) => b.amount - a.amount);
+
   const rec = recurring(all, today);
   const cogs = sum(range.filter(e => e.treatment === "cogs")), excluded = sum(range.filter(e => e.treatment === "exclude"));
   const list = range.filter(e => match(e, f)).sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
@@ -128,7 +143,7 @@ export function analyze(all: XEntry[], from: string, to: string, today: string, 
   return {
     total, prev, delta: hasPrev ? r2(total - prev) : null, delta_pct: hasPrev && prev ? r2((total - prev) / prev * 100) : null,
     months: months.length, monthly_avg: r2(total / Math.max(1, monthsEq)), sales: salesIn, of_sales: salesIn ? r2(total / salesIn * 100) : null,
-    n: opex.length, cogs, excluded, byCat, trend, vendors, recurring: rec, list, list_total: sum(list.filter(e => e.treatment === "opex")),
+    n: opex.length, cogs, excluded, byCat, spent: spentTotal, accounts, excluded_accounts: excludedAccounts, trend, vendors, recurring: rec, list, list_total: sum(list.filter(e => e.treatment === "opex")),
     alerts: alerts(all, range, from, to, today, total, rec.list),
   };
 }
