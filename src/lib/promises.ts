@@ -31,7 +31,17 @@ export function promiseRows(list: PayPromise[], payments: Array<{ date: string; 
   const by = new Map<number, Array<{ date: string; amount: number }>>();
   // the database hands the customer number over as text: compare it as a number
   for (const p of payments) if (p.client_id !== null && p.client_id !== "") { const k = Number(p.client_id); (by.get(k) || by.set(k, []).get(k)!).push(p); }
-  return list.map(p => promiseState(p, p.party_id === null ? [] : by.get(p.party_id) || [], today)).sort((a, b) => a.date.localeCompare(b.date));
+  // a customer's promises take from his payments in date order: money counted for one promise is not counted for the next
+  const left = new Map<number, Array<{ date: string; amount: number }>>([...by].map(([k, v]) => [k, v.map(x => ({ date: x.date, amount: x.amount }))]));
+  return [...list].sort((a, b) => a.date.localeCompare(b.date) || a.made.localeCompare(b.made)).map(p => {
+    const pool = p.party_id === null ? [] : left.get(p.party_id) || [], end = addDays(p.date, GRACE_DAYS);
+    let need = p.amount; const mine: Array<{ date: string; amount: number }> = [];
+    for (const x of pool) {
+      if (need <= 0) break; if (!(x.amount > 0) || x.date < p.made || x.date > end || x.date > today) continue;
+      const take = Math.min(need, x.amount); x.amount = r2(x.amount - take); need = r2(need - take); mine.push({ date: x.date, amount: take });
+    }
+    return promiseState(p, mine, today);
+  });
 }
 
 /** How often each customer kept their promises over the last 12 months (settled promises only). */

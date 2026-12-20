@@ -79,7 +79,8 @@ export function statement(kind: "client" | "supplier", docs: StDoc[], pays: StPa
   const out: StLine[] = lines.map(l => { bal += sign * (l.debit - l.credit); return { ...l, debit: r2(l.debit), credit: r2(l.credit), balance: r2(bal) }; });
   // a customer's payments Daftra didn't apply to an invoice still owe nothing — net them off the open invoices, oldest first
   const allocPaid = docs.filter(d => !fullyReturned(d)).reduce((s, d) => s + Math.max(0, d.total - d.refund - d.unpaid), 0);
-  const totalPaid = pays.reduce((s, p) => s + p.amount, 0);
+  // a payment on a fully returned invoice left with it (as in the lines above): it is not credit against other invoices
+  const totalPaid = pays.filter(p => !(p.invoice_id && returnedIds.has(p.invoice_id))).reduce((s, p) => s + p.amount, 0);
   // a supplier's returns not tied to a purchase lower what is owed to them the same way
   let credit = kind === "client" ? Math.max(0, r2(totalPaid - allocPaid)) : r2(pays.filter(p => p.method === "return").reduce((s, p) => s + p.amount, 0));
   const credit0 = credit;
