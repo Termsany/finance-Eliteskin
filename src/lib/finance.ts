@@ -86,7 +86,9 @@ export function treatment(acc: Account | undefined, overrides: Record<number, Tr
 }
 
 /** A return (credit note / refund receipt) with its own date and lines; `orig_id` is the invoice it returns when Daftra links it. */
-export type Credit = { id: number; date: string; party_id: number | null; party: string; orig_id: number | null; net: number; tax: number; total: number; lines: Line[] };
+export type Credit = { id: number; date: string; party_id: number | null; party: string; orig_id: number | null; net: number; tax: number; total: number; lines: Line[];
+  /** as on `Doc`, after `creditsToRiyals`: undefined = riyals; `fx` null = unit or rate unknown — needs review, kept out of riyal totals */
+  currency?: string; fx?: number | null };
 type Returns = { f: (d: Doc) => number; credits: Credit[]; byDoc: (d: Pick<Doc, "party_id" | "party">) => boolean };
 
 /**
@@ -226,7 +228,11 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const inR = (d: string) => d >= from && d <= to;
   const months = monthsBetween(from, to);
   const accById = new Map(inp.accounts.map(a => [a.id, a]));
-  const RS = returnsByDoc(inp.sales, inp.credits?.sale || []), RP = returnsByDoc(inp.purchases, inp.credits?.purchase || []);
+  // a credit note whose unit or rate is unknown is not mixed into riyal figures (the invoice's own refund share stands in)
+  const okC = (c: Credit) => c.fx !== null, badC = [...(inp.credits?.sale || []), ...(inp.credits?.purchase || [])].filter(c => !okC(c) && inR(c.date));
+  const RS = returnsByDoc(inp.sales, (inp.credits?.sale || []).filter(okC)), RP = returnsByDoc(inp.purchases, (inp.credits?.purchase || []).filter(okC));
+  /** a document in a currency with no known rate: left out of the period's riyal totals and listed for review */
+  const unconverted = (d: Doc) => !!d.currency && !d.fx;
   const landed = allocateLanded(inp);
   const cb = costBasis(inp.purchases, inp.products, to, RP, { sales: inp.sales, RS, landed: landed.byDoc });
   const saleDate = new Map(inp.sales.map(d => [d.id, d.date]));
@@ -234,7 +240,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   const M = new Map(months.map(m => [m, { m, sales: 0, cogs: 0, opex: 0, other: 0, purchases: 0, collected: 0, invoices: 0, vat_out: 0, vat_in: 0 }]));
 
   // ── sales & COGS
-  const sales = inp.sales.filter(d => inR(d.date));
+  const sales = inp.sales.filter(d => inR(d.date) && !unconverted(d));
   const prod = new Map<string, { key: string; name: string; qty: number; net: number; cogs: number; costKnown: boolean; invoices: Set<number> }>();
   const clients = new Map<string, { name: string; city: string; net: number; n: number; last: string }>();
   // every sold line and every returned line, with its cost at the sale date: the input of «الربح الحقيقي» (src/lib/profitability.ts)
@@ -276,7 +282,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   }
 
   // ── purchases
-  const purchases = inp.purchases.filter(d => inR(d.date));
+  const purchases = inp.purchases.filter(d => inR(d.date) && !unconverted(d));
   const pprod = new Map<string, { key: string; name: string; qty: number; net: number }>();
   const suppliers = new Map<string, { name: string; net: number; total: number; n: number }>();
   let purNet = 0, purTax = 0, purTotal = 0;
@@ -501,18 +507,36 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     ? d.lines.reduce((a, l) => { if (l.tax > 0) a.std += l.net * f; else a.zero += l.net * f; return a; }, { std: 0, zero: 0 })
     : d.tax > 0 ? { std: d.net * f, zero: 0 } : { std: 0, zero: d.net * f };
   const vr = { sales_std: 0, sales_zero: 0, pur_std: expStd, pur_import: 0, pur_zero: 0 };
-  for (const d of sales) { const x = split(d, RS.f(d)); vr.sales_std += x.std; vr.sales_zero += x.zero; }
-  for (const r of RS.credits) if (inR(r.date)) { const x = split(r, 1); vr.sales_std -= x.std; vr.sales_zero -= x.zero; }
-  for (const d of purchases) { const f = RP.f(d); if (d.currency) vr.pur_import += d.net * f; else { const x = split(d, f); vr.pur_std += x.std; vr.pur_zero += x.zero; } }
-  for (const r of RP.credits) if (inR(r.date)) { const x = split(r, 1); vr.pur_std -= x.std; vr.pur_zero -= x.zero; }
+  // what rests on a rule the owner has not confirmed is counted as before but listed for review (see the PR's owner decisions)
+  const rv = { import_by_currency: { n: 0, amount: 0 }, zero_by_no_tax: { n: 0, amount: 0 }, returns_unlinked: { n: 0, amount: 0 }, returns_unconverted: { n: badC.length, amount: r2(badC.reduce((t, c) => t + c.net, 0)) } };
+  const note = (k: "import_by_currency" | "zero_by_no_tax" | "returns_unlinked", v: number) => { if (Math.abs(v) >= 0.005) { rv[k].n++; rv[k].amount += v; } };
+  // a return takes its invoice's classification where Daftra links it: imported stays imported; a return without lines
+  // takes its invoice's standard/zero split; one with lines keeps its own lines' VAT
+  const purById = new Map(inp.purchases.map(d => [d.id, d]));
+  const back = (r: Credit, o: Doc | undefined) => {
+    if (r.lines.length || !o || !(o.net > 0)) { if (!o) note("returns_unlinked", r.net); return split(r, 1); }
+    const x = split(o, 1), k = r.net / o.net; return { std: x.std * k, zero: x.zero * k };
+  };
+  for (const d of sales) { const x = split(d, RS.f(d)); vr.sales_std += x.std; vr.sales_zero += x.zero; note("zero_by_no_tax", x.zero); }
+  for (const r of RS.credits) if (inR(r.date)) { const x = back(r, r.orig_id ? saleById.get(r.orig_id) : undefined); vr.sales_std -= x.std; vr.sales_zero -= x.zero; }
+  for (const d of purchases) { const f = RP.f(d); if (d.currency) { vr.pur_import += d.net * f; note("import_by_currency", d.net * f); } else { const x = split(d, f); vr.pur_std += x.std; vr.pur_zero += x.zero; note("zero_by_no_tax", x.zero); } }
+  for (const r of RP.credits) if (inR(r.date)) {
+    const o = r.orig_id ? purById.get(r.orig_id) : undefined;
+    if (o?.currency) { vr.pur_import -= r.net; continue; }
+    const x = back(r, o); vr.pur_std -= x.std; vr.pur_zero -= x.zero;
+  }
+  const review = Object.fromEntries(Object.entries(rv).map(([k, v]) => [k, { n: v.n, amount: r2(v.amount) }])) as typeof rv;
   const vatIn = purTax + expTax + importVat, vatOut = salesTax + incTax;
   vr.sales_std += incStd;
   const vat_return = { sales_standard: r2(vr.sales_std), sales_zero: r2(vr.sales_zero), vat_out: r2(vatOut),
-    purchases_standard: r2(vr.pur_std), imports: r2(vr.pur_import), import_vat: r2(importVat), purchases_zero: r2(vr.pur_zero), vat_in: r2(vatIn), net: r2(vatOut - vatIn) };
+    purchases_standard: r2(vr.pur_std), imports: r2(vr.pur_import), import_vat: r2(importVat), purchases_zero: r2(vr.pur_zero), vat_in: r2(vatIn), net: r2(vatOut - vatIn), review };
   // documents in a foreign currency, and those Daftra gave no rate for (left unconverted until the owner sets one)
   const foreign = [...inp.sales, ...inp.purchases].filter(d => d.currency);
   const fxInfo = { foreign: foreign.length, missing: Object.entries(foreign.filter(d => !d.fx).reduce((a, d) => { a[d.currency!] = (a[d.currency!] || 0) + 1; return a; }, {} as Record<string, number>)).map(([currency, n]) => ({ currency, n })),
-    rates: inp.settings.fx_rates || {} };
+    rates: inp.settings.fx_rates || {},
+    /** in-period documents left out of the riyal totals for want of a rate, in their own currency */
+    excluded: Object.values([...inp.sales, ...inp.purchases].filter(d => inR(d.date) && unconverted(d)).reduce((a, d) => {
+      const x = a[d.currency!] || (a[d.currency!] = { currency: d.currency!, n: 0, amount: 0 }); x.n++; x.amount = r2(x.amount + d.net); return a; }, {} as Record<string, { currency: string; n: number; amount: number }>)) };
   return {
     vat_return, fx: fxInfo,
     period: { from, to, months },
@@ -605,16 +629,16 @@ export function stockCover(stock: number, sold90: number, active = true, days = 
 /** The returns with their lines (see `returnsByDoc`); empty before the first sync that reads them. */
 async function loadCredits(): Promise<{ sale: Credit[]; purchase: Credit[] }> {
   const [head, lines] = await Promise.all([
-    query<{ kind: "sale" | "purchase"; id: string; date: string; party_id: string | null; party: string; orig_id: string | null; net: number; tax: number; total: number }>(
-      "SELECT kind, id, doc_date::text date, party_id, party_name party, orig_id, net::float8, tax::float8, total::float8 FROM daftra_returns"),
+    query<{ kind: "sale" | "purchase"; id: string; date: string; party_id: string | null; party: string; orig_id: string | null; net: number; tax: number; total: number; currency: string | null; fx: number | null }>(
+      "SELECT kind, id, doc_date::text date, party_id, party_name party, orig_id, net::float8, tax::float8, total::float8, currency, fx_rate::float8 fx FROM daftra_returns"),
     query<{ kind: string; doc: string; product_id: string | null; item: string; quantity: number; net: number; tax: number }>(
       "SELECT kind, doc_id doc, product_id, item, quantity::float8, net::float8, tax::float8 FROM daftra_return_items ORDER BY kind, doc_id, line"),
-  ]).catch(() => [{ rows: [] }, { rows: [] }] as const);
+  ]);   // a failed read must not pass for "no returns": loadInput fails like any other read
   const by = new Map<string, Line[]>();
   for (const l of lines.rows) { const k = `${l.kind}:${l.doc}`; (by.get(k) || by.set(k, []).get(k)!).push({ product_id: l.product_id === null ? null : Number(l.product_id), item: l.item, quantity: l.quantity, net: l.net, tax: l.tax }); }
   const out = { sale: [] as Credit[], purchase: [] as Credit[] };
   for (const r of head.rows) out[r.kind].push({ id: Number(r.id), date: r.date, party_id: r.party_id === null ? null : Number(r.party_id), party: r.party, orig_id: r.orig_id === null ? null : Number(r.orig_id),
-    net: r.net, tax: r.tax, total: r.total, lines: by.get(`${r.kind}:${r.id}`) || [] });
+    net: r.net, tax: r.tax, total: r.total, lines: by.get(`${r.kind}:${r.id}`) || [], currency: r.currency ?? undefined, fx: r.fx ?? undefined });
   return out;
 }
 /** Riyals per unit: the owner's rates over the pegged defaults. */
@@ -622,6 +646,25 @@ export function parseFx(v: string | null): Record<string, number> {
   const out: Record<string, number> = { USD: 3.75 };
   try { const o = v ? JSON.parse(v) : null; if (o && typeof o === "object") for (const [k, x] of Object.entries(o)) if (/^[A-Z]{3}$/.test(k) && Number(x) > 0) out[k] = Number(x); } catch { /* none saved */ }
   return out;
+}
+/**
+ * Converts credit notes to riyals, once, from the unit Daftra gave them in: riyals as they are; a foreign currency with the
+ * note's own rate, else its invoice's rate for the same currency, else the owner's rate. A note with no currency on record
+ * (synced before the currency was kept) against a foreign invoice has an unknown unit: `fx` null, for review. `docs` are
+ * the invoices after `toRiyals`.
+ */
+export function creditsToRiyals(credits: Credit[], docs: Doc[], rates: Record<string, number> = {}): Credit[] {
+  const byId = new Map(docs.map(d => [d.id, d]));
+  return credits.map(c => {
+    const o = c.orig_id ? byId.get(c.orig_id) : undefined;
+    const raw = c.currency === undefined || c.currency === null ? null : String(c.currency).toUpperCase();
+    if (raw === null) return o?.currency ? { ...c, currency: o.currency, fx: null } : { ...c, currency: undefined, fx: undefined };
+    if (raw === "SAR" || raw === "") return { ...c, currency: undefined, fx: undefined };
+    const fx = (c.fx && c.fx > 0 ? c.fx : o?.currency === raw && o.fx ? o.fx : rates[raw]) || null;
+    if (!fx) return { ...c, currency: raw, fx: null };
+    const m = (n: number) => r2(n * fx);
+    return { ...c, currency: raw, fx, net: m(c.net), tax: m(c.tax), total: m(c.total), lines: c.lines.map(l => ({ ...l, net: m(l.net), tax: m(l.tax) })) };
+  });
 }
 /** Converts foreign-currency documents to riyals: Daftra's rate on the document, else the owner's rate for that currency. */
 export function toRiyals(docs: Doc[], rates: Record<string, number> = {}): Doc[] {
@@ -668,7 +711,9 @@ export async function loadInput(today: string): Promise<Input> {
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
   const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; crates?: string | null; spread?: string | null; obudget?: string | null }) | undefined);
   const spread = parseSpread((settings.rows[0] as { spread?: string | null } | undefined)?.spread);
-  return { sales: toRiyals(sales, S.fx_rates), purchases: toRiyals(purchases, S.fx_rates), credits,
+  const salesR = toRiyals(sales, S.fx_rates), purchasesR = toRiyals(purchases, S.fx_rates);
+  return { sales: salesR, purchases: purchasesR,
+    credits: { sale: creditsToRiyals(credits.sale, salesR, S.fx_rates), purchase: creditsToRiyals(credits.purchase, purchasesR, S.fx_rates) },
     products: (products.rows as Product[]).map(p => ({ ...p, id: Number(p.id) })),
     payments: payments.rows as Payment[], returns: returns.rows as Payment[], supplier_returns: supReturns.rows as Payment[],
     openings: (openings.rows as Array<{ id: string; name: string; amount: number; date: string }>).map(o => ({ ...o, id: Number(o.id) })),

@@ -15,7 +15,7 @@ export function FxAlert({ fx, reload }: { fx: NonNullable<AccData["fx"]>; reload
     if (!r.ok) toast("تعذر الحفظ", "error"); else { toast("حُفظ سعر الصرف", "success"); reload(); }
   }
   return <div className="rounded-xl bg-red-50 p-3 text-xs leading-6 text-red-900 ring-1 ring-red-200">
-    <b>مستندات بعملة أجنبية دون سعر صرف:</b> {fx.missing.map(m => `${m.n} بـ${m.currency}`).join("، ")} — مبالغها محسوبة كأنها ريالات، فالمشتريات والتكلفة وأرصدة الموردين فيها خطأ.
+    <b>مستندات بعملة أجنبية دون سعر صرف:</b> {fx.missing.map(m => `${m.n} بـ${m.currency}`).join("، ")} — لا تُضاف إلى مبيعات الفترة ومشترياتها وإقرارها الضريبي بالريال حتى يُدخَل سعر الصرف، أما التكلفة وأرصدة الموردين فما زالت تحسب مبالغها كأنها ريالات فلا يُعتمد عليها.
     اكتب سعر الريال لكل وحدة:
     <span className="mr-2 inline-flex flex-wrap items-center gap-2">{fx.missing.map(m => <label key={m.currency} className="flex items-center gap-1">1 {m.currency} =
       <input value={v[m.currency] ?? ""} onChange={e => setV({ ...v, [m.currency]: e.target.value })} inputMode="decimal" dir="ltr" className="w-20 rounded-lg border border-red-200 bg-white px-2 py-0.5 text-left" /> ر.س</label>)}
