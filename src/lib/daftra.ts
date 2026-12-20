@@ -157,9 +157,10 @@ async function syncReturns(kind: "sale" | "purchase", list: string, key: string,
       const c = await pool.connect();
       try {
         await c.query("BEGIN");
-        await c.query(`INSERT INTO daftra_returns(kind,id,doc_date,party_id,party_name,orig_id,net,tax,total,modified,synced_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
-          ON CONFLICT(kind,id) DO UPDATE SET doc_date=$3,party_id=$4,party_name=$5,orig_id=$6,net=$7,tax=$8,total=$9,modified=$10,synced_at=now()`,
-          [kind, id, date, row.party_id, row.party_name, orig, Math.abs(row.net), Math.abs(row.tax), Math.abs(row.total), modified]);
+        // amounts stay in the document's own currency (as for invoices); the currency and rate go with them for one conversion
+        await c.query(`INSERT INTO daftra_returns(kind,id,doc_date,party_id,party_name,orig_id,net,tax,total,modified,currency,fx_rate,synced_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
+          ON CONFLICT(kind,id) DO UPDATE SET doc_date=$3,party_id=$4,party_name=$5,orig_id=$6,net=$7,tax=$8,total=$9,modified=$10,currency=$11,fx_rate=$12,synced_at=now()`,
+          [kind, id, date, row.party_id, row.party_name, orig, Math.abs(row.net), Math.abs(row.tax), Math.abs(row.total), modified, row.currency, row.fx_rate]);
         await c.query("DELETE FROM daftra_return_items WHERE kind=$1 AND doc_id=$2", [kind, id]);
         for (const l of lines) await c.query("INSERT INTO daftra_return_items(kind,doc_id,line,product_id,item,quantity,net,tax) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
           [kind, id, l.line, l.product_id, l.item, Math.abs(l.quantity), Math.abs(l.net), Math.abs(l.tax)]);

@@ -7,7 +7,7 @@ vi.mock("@/lib/db", () => ({ query: vi.fn(), pool: { connect: vi.fn() } }));
 import { computeFinance, type Input, type Doc } from "@/lib/finance";
 import { prevRange } from "@/lib/fin-ai";
 import { statement, type StDoc, type StPay } from "@/lib/fin-books";
-import { runAudit, type DiscountLine } from "@/lib/fin-audit";
+import { runAudit } from "@/lib/fin-audit";
 import { computeBudget } from "@/lib/budget";
 
 const doc = (o: Partial<Doc>): Doc => ({ id: 1, no: "1", date: "2026-09-10", due_days: 30, party_id: 1, party: "عميل", city: "", branch: "", payment_status: 2, net: 0, tax: 0, total: 0, paid: 0, unpaid: 0, refund: 0, lines: [], ...o });
