@@ -21,11 +21,12 @@ export function monthProgress(today: string) {
   return { day: d, days, frac: d / days };
 }
 
-function track(actual: number, target: number | null, frac: number, isSales: boolean = false): Target {
+function track(actual: number, target: number | null, frac: number): Target {
   if (target === null || !(target > 0)) return { target, actual: r2(actual), expected_by_now: null, pct: null, pace: null, projected: null, on_track: null };
   const expected = target * frac;
-  // For profit, linear projection is unreliable (expenses cluster on salary day, etc.)
-  // For sales, it's more reasonable — they come throughout the month
+  // Month-end projection at the run-rate so far, for sales and profit alike (as the summary shows today). A linear
+  // projection suits profit less than sales (expenses cluster on salary day); whether to drop it for profit is the
+  // owner's call — an unused `isSales` flag once hinted at that, but it never changed the result.
   const projected = frac > 0.1 ? actual / frac : null;
   return {
     target: r2(target), actual: r2(actual), expected_by_now: r2(expected), pct: r2(actual / target * 100),
@@ -46,8 +47,8 @@ export function computeBudget(x: {
   const breakeven = gm ? r2(fixed / gm) : null;
   return {
     ...p,
-    sales: track(x.monthSales, x.salesTarget, p.frac, true),
-    profit: track(x.monthNet, x.profitTarget, p.frac, false),
+    sales: track(x.monthSales, x.salesTarget, p.frac),
+    profit: track(x.monthNet, x.profitTarget, p.frac),
     breakeven: {
       sales: breakeven, fixed: r2(fixed), gross_margin: x.grossMarginPct,
       covered_pct: breakeven ? r2(x.monthSales / breakeven * 100) : null,

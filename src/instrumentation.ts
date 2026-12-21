@@ -1,6 +1,9 @@
 /** Background jobs while the server runs: sync with Daftra (hourly) and a once-a-day local backup of the app's data. */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV !== "production") return;
+  // say at boot (without the value) when sign-in will be refused because SESSION_SECRET is missing or not independent
+  const { sessionSecret } = await import("@/lib/session");
+  try { sessionSecret(); } catch (e) { console.error(`[auth] sign-in is disabled: ${(e as Error).message}`); }
   const { syncIfStale } = await import("@/lib/daftra");
   const { backupIfDue } = await import("@/lib/backup-disk");
   const { pushBriefingIfDue } = await import("@/lib/briefing-push");

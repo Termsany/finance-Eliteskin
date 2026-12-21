@@ -27,6 +27,7 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
   const [hover, setHover] = useState<number | null>(null);
   const [allAlerts, setAllAlerts] = useState(false);
   const [allRows, setAllRows] = useState(false);
+  const [openCat, setOpenCat] = useState<CatKey | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -67,14 +68,6 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
   const trendMax = Math.max(1, ...a.trend.map(t => Number(t.total)));
   const shown = allRows ? rows : rows.slice(0, 60);
 
-  // per 100 riyals of sales: what the goods cost, what each heading takes, what is left
-  const k = fin.kpi, per = (v: number) => k.sales > 0 ? v / k.sales * 100 : 0;
-  const flow = k.sales > 0 ? [
-    { label: "تكلفة البضاعة المبيعة", v: per(k.cogs), color: "#d9d3c7" },
-    ...a.byCat.filter(c => c.amount > 0).map(c => ({ label: CATS[c.cat].label, v: per(c.amount), color: CATS[c.cat].color, cat: c.cat })),
-  ] : [];
-  const left = k.sales > 0 ? per(k.net) : 0;
-
   return <div className="space-y-4">
     {d.source === "vouchers" && <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
       لم تصل القيود اليومية من دفترة في آخر مزامنة، فالأرقام هنا من سندات الصرف وحدها، وقد لا تطابق قائمة الدخل في دفترة (القيود اليدوية مثل الرواتب المستحقة وتسويات المخزون لا تظهر).
@@ -83,7 +76,7 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
     <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
       <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-[var(--muted)]">المصروفات التشغيلية في الفترة · من دفترة</div>
+          <div className="text-[13px] font-semibold text-[var(--muted)]">مصروفات التشغيل في الفترة · من دفترة · بدون تكلفة المبيعات</div>
           <div className="mt-1 text-[30px] font-bold leading-none tabular-nums text-[var(--navy)] sm:text-[34px]">{n(a.total)} <span className="text-[14px] font-medium text-[var(--muted)]">ر.س</span></div>
           <div className="mt-3.5 flex h-3.5 gap-0.5 overflow-hidden rounded-lg bg-[var(--bg)]">{a.byCat.filter(c => c.amount > 0).map(c =>
             <button key={c.cat} type="button" title={`${CATS[c.cat].label}: ${sar(c.amount)} (${c.share}%)`} aria-label={`${CATS[c.cat].label}: ${sar(c.amount)}`} onClick={() => focus({ cat: c.cat })}
@@ -111,58 +104,47 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
         </button>; })}</div>
     </section>}
 
-    <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
-      {/* ── where the money goes ── */}
-      <Card title="أين تذهب الأموال" hint="كل حسابات المصروفات في دفترة خلال الفترة، كما في قائمة الدخل: المصروفات التشغيلية وتكلفة المبيعات (ومنها العينات). اضغط على الحساب لعرض قيوده. تغيير البند أو المعاملة في البرنامج فقط ولا يمسّ دفترة.">
-        {!a.accounts.length ? <div className="py-8 text-center text-sm text-[var(--muted)]">لا توجد مصروفات في الفترة.</div> : <>
-          <div className="rounded-2xl bg-[var(--bg)] p-3">
-            <div className="text-[12px] font-semibold text-[var(--muted)]">إجمالي ما صُرف في الفترة</div>
-            <div className="mt-0.5 text-[24px] font-bold tabular-nums text-[var(--navy)]">{sar(a.spent)}</div>
-            <div className="mt-1.5 flex flex-wrap gap-2 text-[11.5px]">
-              <span className="rounded-full bg-[var(--card)] px-2.5 py-1 ring-1 ring-[var(--border)]">مصروفات تشغيلية: <b>{sar(a.total)}</b></span>
-              {a.cogs !== 0 && <span className="rounded-full bg-[var(--card)] px-2.5 py-1 ring-1 ring-[var(--border)]">تكلفة مبيعات وعينات: <b>{sar(a.cogs)}</b></span>}
-              <span className="rounded-full bg-[var(--card)] px-2.5 py-1 text-[var(--muted)] ring-1 ring-[var(--border)]">{a.accounts.length} حساباً</span>
-            </div>
-          </div>
-          <div className="mt-2 space-y-1">{a.accounts.map(x => { const max = Math.max(1, a.accounts[0].amount), cogs = x.treatment === "cogs", color = cogs ? "#8a93a0" : CATS[x.cat].color;
-            return <div key={`${x.account_id}:${x.treatment}`} className={`rounded-xl p-2 transition hover:bg-[var(--bg)] ${f.account === x.account_id ? "bg-[var(--sky-light)]/50 ring-1 ring-[var(--sky-border)]" : ""}`}>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => focus({ account: x.account_id })} className="min-w-0 flex-1 text-right">
-                  <span className="flex items-baseline justify-between gap-2"><span className="min-w-0 truncate text-[13px]"><b>{x.account}</b> <span className="text-[11px] text-[var(--muted)]" dir="ltr">{x.code}</span></span>
-                    <b className="shrink-0 tabular-nums text-[13px]">{sar(x.amount)}</b></span>
-                  <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-[var(--bg)]"><span className="block h-full rounded-full" style={{ width: `${Math.max(0, x.amount) / max * 100}%`, background: color }} /></span>
-                  <span className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-[var(--muted)]"><span>{x.share}% من الإجمالي</span><span>{entryWord(x.n)}</span>
-                    <span className={cogs ? "font-bold text-[var(--ink-soft)]" : "font-bold"} style={cogs ? undefined : { color }}>{cogs ? "تكلفة مبيعات" : CATS[x.cat].label}</span></span>
-                </button>
-                {!cogs && <select value={x.cat} onChange={e => setCat(x.account_id, e.target.value as CatKey)} aria-label={`بند ${x.account}`} className="rounded-lg border border-[var(--border)] px-1.5 py-1 text-[11px]">
-                  {CAT_KEYS.map(ck => <option key={ck} value={ck}>{CATS[ck].label}</option>)}</select>}
-                <select value={x.treatment} onChange={e => setTreat(x.account_id, e.target.value)} aria-label={`معاملة ${x.account}`} className="rounded-lg border border-[var(--border)] px-1.5 py-1 text-[11px]">
+    {/* ── where the money is spent, by heading ── */}
+    <Card title="أين تُصرف الأموال" hint="مصروفات التشغيل في الفترة مجمّعة حسب البند، كما في قائمة الدخل في دفترة. اضغط على البند لعرض حساباته، وعلى الحساب لعرض قيوده. تغيير البند أو المعاملة يُحفظ في البرنامج فقط ولا يمسّ دفترة. تكلفة المبيعات لا تدخل هنا.">
+      {!a.byCat.length ? <div className="py-8 text-center text-sm text-[var(--muted)]">لا توجد مصروفات تشغيلية في الفترة.</div>
+        : <div className="space-y-1.5">{a.byCat.map(c => { const open = openCat === c.cat, color = CATS[c.cat].color, max = Math.max(1, a.byCat[0].amount), rise = (c.delta ?? 0) > 0;
+          return <div key={c.cat} className={`rounded-2xl border transition ${open ? "border-[var(--border-strong)] bg-[var(--bg)]" : "border-transparent hover:bg-[var(--bg)]"}`}>
+            <button type="button" aria-expanded={open} onClick={() => setOpenCat(open ? null : c.cat)} className="block w-full p-2.5 text-right">
+              <span className="flex items-baseline gap-2">
+                <i className="h-2.5 w-2.5 shrink-0 self-center rounded-sm" style={{ background: color }} />
+                <b className="min-w-0 flex-1 truncate text-[14px]">{CATS[c.cat].label}</b>
+                {c.delta !== null && Math.abs(c.delta) >= 1 && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${rise ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800"}`}>{rise ? "▲" : "▼"} {n(Math.abs(c.delta))}</span>}
+                <b className="w-28 shrink-0 text-left text-[14px] tabular-nums">{sar(c.amount)}</b>
+                <span className={`shrink-0 text-[var(--muted)] transition ${open ? "rotate-90" : ""}`}>‹</span>
+              </span>
+              <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-[var(--card)] ring-1 ring-[var(--border)]"><span className="block h-full rounded-full" style={{ width: `${Math.max(0, c.amount) / max * 100}%`, background: color }} /></span>
+              <span className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-[var(--muted)]"><span>{c.share}% من المصروفات</span>{c.of_sales !== null && <span>{c.of_sales.toFixed(1)}% من المبيعات</span>}
+                <span>{c.accounts.length === 1 ? "حساب واحد" : `${c.accounts.length} حسابات`}</span>{c.delta !== null && <span>الفترة السابقة {sar(c.prev)}</span>}</span>
+            </button>
+            {open && <div className="border-t border-[var(--border)] px-2.5 pb-2.5 pt-1.5">
+              {c.accounts.map(x => <div key={String(x.account_id)} className={`flex flex-wrap items-center gap-2 rounded-xl px-2 py-1.5 ${f.account === x.account_id ? "bg-[var(--sky-light)]/60 ring-1 ring-[var(--sky-border)]" : ""}`}>
+                <button type="button" onClick={() => focus({ account: x.account_id })} className="flex min-w-0 flex-1 items-baseline justify-between gap-2 text-right text-[13px] hover:underline">
+                  <span className="min-w-0 truncate">{x.account} <span className="text-[11px] text-[var(--muted)]" dir="ltr">{x.code}</span> <span className="text-[11px] text-[var(--muted)]">· {entryWord(x.n)}</span></span>
+                  <b className="shrink-0 tabular-nums">{sar(x.amount)}</b></button>
+                <select value={c.cat} onChange={e => setCat(x.account_id, e.target.value as CatKey)} aria-label={`بند ${x.account}`} className="rounded-lg border border-[var(--border)] bg-[var(--card)] px-1.5 py-1 text-[11px]">
+                  {CAT_KEYS.map(ck => <option key={ck} value={ck}>{CATS[ck].label}</option>)}</select>
+                <select value="opex" onChange={e => setTreat(x.account_id, e.target.value)} aria-label={`معاملة ${x.account}`} className="rounded-lg border border-[var(--border)] bg-[var(--card)] px-1.5 py-1 text-[11px]">
                   {Object.entries(TREAT).map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select>
-              </div>
-            </div>; })}</div>
-          {a.excluded_accounts.length > 0 && <div className="mt-3 border-t border-[var(--border)] pt-3">
-            <div className="mb-1 text-[12px] font-bold text-[var(--muted)]">مستبعد من المصروفات (لا يدخل في الإجمالي): {sar(a.excluded)}</div>
-            {a.excluded_accounts.map(x => <button key={String(x.account_id)} type="button" onClick={() => focus({ account: x.account_id })} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-right text-[12px] hover:bg-[var(--bg)]">
-              <span className="min-w-0 truncate">{x.account} <span className="text-[11px] text-[var(--muted)]" dir="ltr">{x.code}</span> · {entryWord(x.n)}</span><b className="tabular-nums">{sar(x.amount)}</b></button>)}
-          </div>}
-        </>}
-      </Card>
-
-      {/* ── per 100 riyals of sales ── */}
-      <Card title="من كل 100 ريال مبيعات" hint="كيف توزّعت كل 100 ريال من صافي المبيعات في الفترة: تكلفة البضاعة، ثم كل بند من المصروفات، وما تبقّى ربحاً. هذا أساس قائمة الأرباح والخسائر.">
-        {!flow.length ? <div className="py-8 text-center text-sm text-[var(--muted)]">لا توجد مبيعات في الفترة لنقيس عليها.</div> : <>
-          <div className="flex h-9 overflow-hidden rounded-xl ring-1 ring-[var(--border)]">{flow.map(x => x.v > 0 && <div key={x.label} title={`${x.label}: ${x.v.toFixed(1)} ر.س`} className="h-full" style={{ width: `${Math.min(100, x.v)}%`, background: x.color }} />)}
-            {left > 0 && <div title={`الربح: ${left.toFixed(1)} ر.س`} className="h-full flex-1 bg-emerald-500" />}</div>
-          <div className="mt-3 space-y-1">{flow.map(x => <button key={x.label} type="button" disabled={!("cat" in x)} onClick={() => "cat" in x && focus({ cat: x.cat as CatKey })} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-right text-[12.5px] enabled:hover:bg-[var(--bg)]">
-            <i className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: x.color }} /><span className="min-w-0 flex-1 truncate">{x.label}</span><b className="tabular-nums">{x.v.toFixed(1)}</b></button>)}
-            {k.other_income > 0 && <div className="flex items-center gap-2 px-1.5 py-1 text-[12.5px] text-emerald-700"><i className="h-2.5 w-2.5 rounded-sm bg-emerald-300" /><span className="flex-1">+ إيرادات أخرى</span><b className="tabular-nums">{per(k.other_income).toFixed(1)}</b></div>}
-          </div>
-          <div className={`mt-2 flex items-center justify-between rounded-xl px-3 py-2.5 font-bold ${left >= 0 ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
-            <span>{left >= 0 ? "يتبقّى ربحاً" : "خسارة"}</span><span className="tabular-nums">{Math.abs(left).toFixed(1)} ر.س من كل 100</span></div>
-          <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">المبيعات {sar(k.sales)} · صافي الربح {sar(k.net)}. التفصيل الكامل في «الأرباح والخسائر».</p>
-        </>}
-      </Card>
-    </div>
+              </div>)}
+              <button type="button" onClick={() => focus({ cat: c.cat })} className="mt-1 text-[11.5px] font-bold text-[var(--sky-deep)]">عرض كل قيود «{CATS[c.cat].label}» ‹</button>
+            </div>}
+          </div>; })}</div>}
+      {(a.cogs_accounts.length > 0 || a.excluded_accounts.length > 0) && <details className="mt-3 border-t border-[var(--border)] pt-3 text-[12px]">
+        <summary className="cursor-pointer font-bold text-[var(--muted)]">خارج متابعة المصروفات{a.cogs !== 0 ? ` — تكلفة المبيعات والعينات ${sar(a.cogs)}` : ""}{a.excluded !== 0 ? ` — مستبعد ${sar(a.excluded)}` : ""}</summary>
+        <p className="mt-2 leading-5 text-[var(--muted)]">هذه الحسابات لا تدخل في أي رقم في هذه الصفحة. تكلفة المبيعات تُتابَع في «الأرباح والخسائر». إن كان حساب منها مصروفاً تشغيلياً فغيّر معاملته هنا.</p>
+        {[...a.cogs_accounts.map(x => ({ ...x, t: "cogs" })), ...a.excluded_accounts.map(x => ({ ...x, t: "exclude" }))].map(x => <div key={`${x.t}:${x.account_id}`} className="mt-1 flex flex-wrap items-center gap-2 rounded-lg px-2 py-1 hover:bg-[var(--bg)]">
+          <button type="button" onClick={() => focus({ account: x.account_id })} className="flex min-w-0 flex-1 items-baseline justify-between gap-2 text-right hover:underline">
+            <span className="min-w-0 truncate">{x.account} <span className="text-[11px] text-[var(--muted)]" dir="ltr">{x.code}</span> · {entryWord(x.n)}</span><b className="shrink-0 tabular-nums">{sar(x.amount)}</b></button>
+          <select value={x.t} onChange={e => setTreat(x.account_id, e.target.value)} aria-label={`معاملة ${x.account}`} className="rounded-lg border border-[var(--border)] bg-[var(--card)] px-1.5 py-1 text-[11px]">
+            {Object.entries(TREAT).map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select>
+        </div>)}
+      </details>}
+    </Card>
 
     {/* ── the year's budget per heading ── */}
     <BudgetSection onChange={() => { void load(); reload(); }} />
@@ -187,6 +169,19 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
         <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--muted)]">{CAT_KEYS.filter(c => a.trend.some(t => Number(t[c]) > 0)).map(c =>
           <button key={c} type="button" onClick={() => setF(f.cat === c ? {} : { cat: c })} className={`flex items-center gap-1 ${f.cat && f.cat !== c ? "opacity-40" : ""}`}><i className="h-2.5 w-2.5 rounded-sm" style={{ background: CATS[c].color }} />{CATS[c].label}</button>)}
           <span className="mr-auto">النسبة أسفل كل شهر: المصروفات ÷ المبيعات</span></div>
+        <div className="relative mt-4 overflow-x-auto rounded-xl ring-1 ring-[var(--border)]">
+          <table className="w-full min-w-[640px] text-[11.5px] tabular-nums">
+            <caption className="sr-only">مصروفات كل بند شهراً بشهر</caption>
+            <thead><tr className="bg-[var(--bg)] text-[var(--muted)]"><th scope="col" className="sticky right-0 bg-[var(--bg)] px-2 py-1.5 text-right font-bold">البند</th>
+              {a.table.months.map(m => <th key={m} scope="col" className="px-1.5 py-1.5 text-left font-bold">{mLabel(m)}</th>)}<th scope="col" className="px-2 py-1.5 text-left font-bold">المجموع</th></tr></thead>
+            <tbody>{a.table.rows.map(r => <tr key={r.cat} className="border-t border-[var(--border)]">
+              <th scope="row" className="sticky right-0 bg-[var(--card)] px-2 py-1.5 text-right font-bold"><button type="button" onClick={() => setF(f.cat === r.cat ? {} : { cat: r.cat })} className="flex items-center gap-1.5"><i className="h-2 w-2 shrink-0 rounded-sm" style={{ background: CATS[r.cat].color }} />{CATS[r.cat].label}</button></th>
+              {r.cells.map(c => <td key={c.m} title={c.high ? "أعلى من المعتاد لهذا البند" : undefined} className={`px-1.5 py-1.5 text-left ${c.high ? "bg-amber-50 font-bold text-amber-800" : c.amount ? "" : "text-[var(--muted)]"}`}>{c.amount ? n(c.amount) : "—"}{c.high && <span className="sr-only"> (أعلى من المعتاد)</span>}</td>)}
+              <td className="px-2 py-1.5 text-left font-bold">{n(r.total)}</td></tr>)}
+              <tr className="border-t-2 border-[var(--border-strong)] bg-[var(--bg)] font-bold"><th scope="row" className="sticky right-0 bg-[var(--bg)] px-2 py-1.5 text-right">الإجمالي</th>
+                {a.table.totals.map((t, i) => <td key={i} className="px-1.5 py-1.5 text-left">{n(t)}</td>)}<td className="px-2 py-1.5 text-left">{n(a.table.totals.reduce((x, y) => x + y, 0))}</td></tr>
+            </tbody></table></div>
+        <p className="mt-1.5 text-[11px] text-[var(--muted)]">الخانة المظلّلة: شهر زاد فيه البند عن مرة ونصف من معتاده في بقية الأشهر.</p>
       </>}
     </Card>
 

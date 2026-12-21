@@ -83,7 +83,7 @@ describe("the budget in the plans", () => {
     expect(g.split[0].opex).toBe(40000);
     expect(g.split[0].profit).toBeLessThan(g.split[1].profit);
     expect(g.split.reduce((t, m) => t + m.profit, 0)).toBeCloseTo(120000, 0);
-    expect(goalProgress(g, [], "2027-01-15").month!.expected).toBeCloseTo(g.split[0].sales * 15 / 31 * 0.4 - 40000 * 15 / 31, 1);
+    expect(goalProgress(g, [], "2027-01-15").month!.expected).toBeCloseTo(g.split[0].sales! * 15 / 31 * 0.4 - 40000 * 15 / 31, 1);
     expect(splitGoal(120000, year, 0.4, 20000, lift).split[0].opex).toBeUndefined();
   });
 

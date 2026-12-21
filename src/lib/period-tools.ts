@@ -15,19 +15,24 @@ export function parseSpread(v: string | null | undefined): Record<number, number
 const shiftMonth = (date: string, i: number) => {
   const y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7)) - 1 + i, d = Number(date.slice(8, 10));
   const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12, last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
-  return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+  // a payment on its month's last day keeps to month ends (30 Nov → 31 Dec → 31 Jan), not to the 30th
+  const endOfMonth = d === new Date(Date.UTC(y, Number(date.slice(5, 7)), 0)).getUTCDate();
+  return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(endOfMonth ? last : Math.min(d, last)).padStart(2, "0")}`;
 };
 
 /**
- * Replaces each chosen entry with equal monthly parts from its own date on. The input VAT stays on the first part (it is
+ * Replaces each chosen entry with equal monthly parts (in whole halalas) from its own date on. The input VAT stays on the first part (it is
  * reclaimed when paid); the parts keep the entry's id, with `part` telling them apart.
  */
 export function spreadEntries<T extends { id: number; date: string; amount: number; tax: number; note: string }>(list: T[], spread: Record<number, number>): Array<T & { part?: number; parts?: number; whole?: number }> {
   if (!Object.keys(spread).length) return list;
   return list.flatMap(e => {
     const n = spread[e.id]; if (!n) return [e];
-    const each = r2(e.amount / n);
-    return Array.from({ length: n }, (_, i) => ({ ...e, date: shiftMonth(e.date, i), amount: i === n - 1 ? r2(e.amount - each * (n - 1)) : each, tax: i === 0 ? e.tax : 0, whole: e.amount,
+    // in whole halalas: every part gets the same share (towards zero), and the halalas left over go one each to the last
+    // parts, so the parts add up to the amount exactly, never change sign and differ by at most one halala
+    const c = Math.round(e.amount * 100), base = Math.trunc(c / n), rest = c - base * n, step = Math.sign(rest), extra = Math.abs(rest);
+    const part = (i: number) => (base + (i >= n - extra ? step : 0)) / 100;
+    return Array.from({ length: n }, (_, i) => ({ ...e, date: shiftMonth(e.date, i), amount: part(i), tax: i === 0 ? e.tax : 0, whole: e.amount,
       note: `${e.note}${e.note ? " · " : ""}قسط ${i + 1}/${n}`, part: i + 1, parts: n }));
   });
 }

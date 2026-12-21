@@ -75,6 +75,14 @@ export function Vat({ d, range, today }: { d: AccData; range: [string, string]; 
       </div>
       <div className={`mt-3 flex justify-between rounded-xl p-3 font-bold ${d.vat_return.net > 0 ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
         <span>{d.vat_return.net > 0 ? "صافي الضريبة المستحقة للهيئة" : "صافي ضريبة لك استردادها"}</span><span>{sar(Math.abs(d.vat_return.net))}</span></div>
+      {d.vat_return.review && (() => { const r = d.vat_return.review, items = [
+        r.import_by_currency.n > 0 && `${r.import_by_currency.n} فاتورة شراء صُنّفت استيراداً لأنها بعملة أجنبية فقط (${sar(r.import_by_currency.amount)})`,
+        r.zero_by_no_tax.n > 0 && `${r.zero_by_no_tax.n} مستند صُنّف صفرياً أو معفى لأنه بلا ضريبة فقط (${sar(r.zero_by_no_tax.amount)})`,
+        r.returns_unlinked.n > 0 && `${r.returns_unlinked.n} مرتجع غير مربوط بفاتورة، صُنّف بحسب ضريبة سطوره (${sar(r.returns_unlinked.amount)})`,
+        r.returns_unconverted.n > 0 && `${r.returns_unconverted.n} مرتجع عملته أو سعر صرفه غير معروف، لم يُدخل في الأرقام بالريال (${r.returns_unconverted.amount.toLocaleString("en-US")} بعملته)`,
+      ].filter(Boolean) as string[];
+        return items.length ? <div role="note" className="mt-3 rounded-xl bg-amber-50 p-3 text-[12px] leading-6 text-amber-900"><b>بنود تحتاج مراجعة قبل الإقرار</b> (التصنيف قاعدة تقديرية لم يُعتمد بديلها بعد، وليست اعتماداً ضريبياً):
+          <ul className="mr-4 list-disc">{items.map(x => <li key={x}>{x}</li>)}</ul></div> : null; })()}
     </Card>}
     <Card title="الضريبة شهراً بشهر" hint="التقدير من فواتير دفترة ومصروفاتها (ومنها ضريبة المصروفات المستبعدة من الأرباح كشراء الأصول). عمود الدفاتر من حسابات الضريبة (215) في القيود، دون قيود السداد للهيئة.">
       <div className="-mx-4 overflow-x-auto px-4"><table className="w-full min-w-[640px] text-[13px] tabular-nums">

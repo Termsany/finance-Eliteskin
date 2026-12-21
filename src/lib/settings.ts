@@ -1,10 +1,29 @@
 import { query } from "@/lib/db";
 import { decryptKey, encryptKey } from "@/lib/ai-provider";
 
-/** Key/value app settings (Daftra connection, login password hash). Secrets are stored encrypted. */
+/** A setting that could not be read (the query failed) — not the same as a setting that is not there. */
+export class SettingReadError extends Error {
+  constructor(readonly key: string, options?: { cause?: unknown }) { super(`app setting "${key}" could not be read`, options); this.name = "SettingReadError"; }
+}
+
+/**
+ * Strict read: the stored value, `undefined` only when the row is proven absent, and a SettingReadError when
+ * the query fails. The sign-in and session code use this so a database fault never looks like "no password set".
+ */
+export async function readSetting(key: string): Promise<string | undefined> {
+  let r;
+  try { r = await query<{ value: string }>("SELECT value FROM app_settings WHERE key=$1", [key]); }
+  catch (e) { throw new SettingReadError(key, { cause: e }); }
+  return r.rows.length ? r.rows[0].value : undefined;
+}
+
+/**
+ * Key/value app settings (Daftra connection, display options). Secrets are stored encrypted.
+ * Lenient read for screens and background jobs: a failed query answers null like a missing row.
+ * Anything that decides access (password, session version) must use readSetting instead.
+ */
 export async function getSetting(key: string): Promise<string | null> {
-  const r = await query<{ value: string }>("SELECT value FROM app_settings WHERE key=$1", [key]).catch(() => ({ rows: [] as Array<{ value: string }> }));
-  return r.rows[0]?.value ?? null;
+  return (await readSetting(key).catch(() => undefined)) ?? null;
 }
 export async function setSetting(key: string, value: string | null) {
   if (value === null) { await query("DELETE FROM app_settings WHERE key=$1", [key]); return; }

@@ -1,4 +1,5 @@
-import { r2 } from "@/lib/fmt";
+import { r2, toHalalas } from "@/lib/fmt";
+export { toHalalas };
 
 /**
  * The year's profit goal, spread over the months by the company's seasons.
@@ -83,9 +84,16 @@ export function learnLift(months: Array<{ m: string; sales: number }>): Record<S
   return out;
 }
 
-/** `opex`: the month's expected expenses when they differ by month (an approved budget linked to the plans) */
-export type GoalMonth = { m: string; weight: number; sales: number; profit: number; seasons: Season[]; opex?: number };
-export type GoalPlan = { from: string; months: string[]; total: number; gm: number; opex: number; lift: Lift; split: GoalMonth[]; sales: number };
+/** `opex`: the month's expected expenses when they differ by month (an approved budget linked to the plans).
+ * `sales` null: the margin is zero or below, so no amount of sales reaches the goal (see `feasible`). */
+export type GoalMonth = { m: string; weight: number; sales: number | null; profit: number; seasons: Season[]; opex?: number };
+/** `rounding`: halalas moved between months so the months add up exactly to the year's sales and goal (0 = none needed).
+ * `feasible` false: the gross margin is zero or below — the sales needed cannot be computed. Older saved plans lack both. */
+export type GoalPlan = { from: string; months: string[]; total: number; gm: number; opex: number; lift: Lift; split: GoalMonth[]; sales: number | null;
+  feasible?: boolean; rounding?: { sales: number; profit: number } };
+
+/** A plan whose sales target can be read (older saved plans have no `feasible`: their margin decides). */
+export const planFeasible = (p: Pick<GoalPlan, "feasible" | "gm">) => p.feasible !== false && p.gm > 0;
 
 /** Months of the fiscal year that holds `day` (fiscal year starting in month `fy`). */
 export function fiscalMonths(day: string, fy: number) {
@@ -102,12 +110,18 @@ export function splitGoal(total: number, months: string[], gm: number, opex: num
   const w = months.map(m => { const f = seasonFrac(m); return Math.max(0.1, 1 + KEYS.reduce((t, s) => t + lift[s] * f[s], 0)); });
   const ex = months.map(m => by?.[m] ?? opex), own = months.some(m => by?.[m] !== undefined);
   const sum = w.reduce((t, x) => t + x, 0), g = gm > 0 ? gm : 0, allEx = ex.reduce((t, x) => t + x, 0);
-  const sales = g > 0 ? (total + allEx) / g : 0;
+  const feasible = g > 0, sales = feasible ? (total + allEx) / g : 0;
+  const rawS = months.map((_, i) => sales * w[i] / sum), rawP = rawS.map((x, i) => x * g - ex[i]);
+  // each month rounded on its own would not add up (12 × 83.33 = 999.96): the halalas left over go to the months
+  // with the largest remainders, and the size of that adjustment is reported
+  const hs = toHalalas(rawS), hp = toHalalas(rawP);
+  const moved = (h: number[], raw: number[]) => r2(h.reduce((t, x) => t + x, 0) - raw.reduce((t, x) => t + r2(x), 0));
   const split = months.map((m, i) => {
-    const s = sales * w[i] / sum, f = seasonFrac(m);
-    return { m, weight: r2(w[i] / sum * months.length), sales: r2(s), profit: r2(s * g - ex[i]), seasons: KEYS.filter(k => f[k] >= 0.25), ...(own ? { opex: r2(ex[i]) } : {}) };
+    const f = seasonFrac(m);
+    return { m, weight: r2(w[i] / sum * months.length), sales: feasible ? hs[i] : null, profit: hp[i], seasons: KEYS.filter(k => f[k] >= 0.25), ...(own ? { opex: r2(ex[i]) } : {}) };
   });
-  return { from: months[0], months, total: r2(total), gm: Math.round(g * 1e4) / 1e4, opex: r2(own ? allEx / months.length : opex), lift, split, sales: r2(sales) };
+  return { from: months[0], months, total: r2(total), gm: Math.round(g * 1e4) / 1e4, opex: r2(own ? allEx / months.length : opex), lift, split,
+    sales: feasible ? r2(sales) : null, feasible, rounding: { sales: feasible ? moved(hs, rawS) : 0, profit: moved(hp, rawP) } };
 }
 
 /** The proposed goal: the profit of the last 12 closed months (or their average × 12 when fewer), grown by `growth` (0.1 = 10%). */
@@ -129,7 +143,7 @@ export function goalProgress(plan: GoalPlan, actual: Array<{ m: string; sales: n
   return {
     rows, ytd: r2(ytd), ytd_target: r2(ytdTarget), gap: r2(ytd - ytdTarget),
     left: r2(plan.total - ytd - (now?.actual_profit ?? 0)),
-    month: now ? { m: now.m, target: now.profit, sales_target: now.sales, actual: now.actual_profit ?? 0, sales: now.actual_sales ?? 0,
-      expected: r2(now.sales * frac * plan.gm - (now.opex ?? plan.opex) * frac), day } : null,
+    month: now ? { m: now.m, target: now.profit, sales_target: planFeasible(plan) ? now.sales : null, actual: now.actual_profit ?? 0, sales: now.actual_sales ?? 0,
+      expected: r2((now.sales ?? 0) * frac * plan.gm - (now.opex ?? plan.opex) * frac), day } : null,
   };
 }

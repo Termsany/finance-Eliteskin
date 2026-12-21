@@ -55,6 +55,7 @@ case "$OLD_KIND" in
 esac
 
 docker compose up -d
+# /api/health يعيد 200 فقط حين تعمل قاعدة البيانات وتكون كل الترحيلات مطبَّقة
 for i in $(seq 1 60); do
   if curl -fs -m 3 http://127.0.0.1:3200/api/health >/dev/null 2>&1; then
     [ "$OLD_KIND" = systemd ] && systemctl disable --quiet elite-finance || true
@@ -65,11 +66,22 @@ for i in $(seq 1 60); do
   sleep 3
 done
 
-echo "!! النسخة الجديدة ما اشتغلتش — بارجّع الأولى"
-docker compose logs --tail 80 app || true
+echo "!! لم تجتز النسخة الجديدة فحص الجاهزية (قاعدة البيانات والترحيلات) — تجري إعادة النسخة الأولى"
+docker compose logs --tail 60 app 2>&1 | sed -E 's#[a-zA-Z][a-zA-Z0-9+.-]*://[^[:space:]@/]*@[^[:space:]]*#[url]#g' || true
 docker compose down || true
 case "$OLD_KIND" in
-  systemd) systemctl start elite-finance ;;
-  docker) docker compose -f "$OLD/docker-compose.yml" up -d ;;
+  systemd) systemctl start elite-finance || true ;;
+  docker) docker compose -f "$OLD/docker-compose.yml" up -d || true ;;
+  *) echo "!! لم تكن هناك نسخة أولى تعمل؛ لا توجد نسخة تُعاد. يلزم فحص يدوي."; exit 3 ;;
 esac
-exit 1
+# لا يُعلَن نجاح الإرجاع إلا بعد أن تستجيب النسخة الأولى فعلاً على المنفذ 3200
+for i in $(seq 1 40); do
+  code="$(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:3200/ 2>/dev/null || true)"
+  if [ -n "$code" ] && [ "$code" != "000" ] && [ "${code:0:1}" != "5" ]; then
+    echo "==> أُعيدت النسخة الأولى وتأكّد أنها تستجيب (HTTP $code). لم تُثبَّت النسخة الجديدة."
+    exit 1
+  fi
+  sleep 3
+done
+echo "!! فشل الإرجاع: النسخة الأولى لم تستجب بعد إعادة تشغيلها — قد يكون الموقع متوقفاً، ويلزم فحص يدوي."
+exit 3
