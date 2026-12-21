@@ -31,7 +31,7 @@ export const DOWNLOAD_SETTINGS = [
 /** Settings that never leave the server in a download: credentials, session data, tokens, login traces, and state that re-syncs. */
 export const PRIVATE_SETTINGS = [
   "password_hash", "password_version", "daftra_key", "ai_api_key", "briefing_webhook", "last_login",
-  "briefing_last_sent", "deals_alert_last", "sync_diag", "party_diag", "journal_diag", "crm_custody", "field_samples_sync",
+  "briefing_last_sent", "deals_alert_last", "sync_diag", "party_diag", "journal_diag", "crm_custody", "field_samples_sync", "field_samples_status", "field_custody_status", "field_targets_status",
 ] as const;
 
 export type BackupKind = "full" | "download";
