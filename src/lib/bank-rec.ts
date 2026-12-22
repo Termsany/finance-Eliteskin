@@ -52,7 +52,11 @@ export function parseStatement(text: string): { rows: StRow[]; skipped: number; 
   const head = split(lines[0], sep).map(h => h.trim().toLowerCase());
   const find = (re: RegExp) => head.findIndex(h => re.test(h));
   const iDate = find(/date|تاريخ/), iDesc = find(/desc|narr|detail|بيان|وصف|تفاصيل/);
-  const iAmt = find(/^amount$|المبلغ|^مبلغ/), iOut = find(/debit|withdraw|مدين|سحب|مسحوب/), iIn = find(/credit|deposit|دائن|إيداع|ايداع|مودع/);
+  const OUT = /debit|withdraw|مدين|سحب|مسحوب/, IN = /credit|deposit|دائن|إيداع|ايداع|مودع/;
+  const iOut = find(OUT), iIn = find(IN);
+  // debit and credit columns win; one signed amount column is taken only without them, and never a debit or credit header
+  // itself («المبلغ المدين» is the debit column, not the amount)
+  const iAmt = (iOut >= 0 || iIn >= 0) && iOut !== iIn ? -1 : head.findIndex(h => /^amount$|المبلغ|^مبلغ/.test(h) && !OUT.test(h) && !IN.test(h));
   if (iDate < 0 || (iAmt < 0 && iOut < 0 && iIn < 0)) return { rows: [], skipped: 0, error: "لم أجد عمود التاريخ وعمود المبلغ (أو المدين والدائن) في الصف الأول" };
   const rows: StRow[] = []; let skipped = 0;
   for (const l of lines.slice(1)) {

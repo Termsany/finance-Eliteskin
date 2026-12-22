@@ -53,7 +53,7 @@ export async function loadToday() {
     loadCashBasis({ inp, fin }),
     loadDeals(today).catch(() => []),
     readHidden(),
-    query<{ ok: boolean | null; message: string | null }>("SELECT ok, message FROM daftra_sync WHERE id=1").then(r => r.rows[0]).catch(() => undefined),
+    query<{ ok: boolean | null; message: string | null; skipped: number }>("SELECT ok, message, skipped FROM daftra_sync WHERE id=1").then(r => r.rows[0]).catch(() => undefined),
   ]);
   const last90 = computeFinance(inp, addDays(today, -89), today);
   const [supply, samples, real, focus, promises, owners, comm] = await Promise.all([loadSupply({ inp, fin, cash, deals }), sampleAlerts(cur), loadRealProfit(inp, last90).catch(() => null),
@@ -98,6 +98,7 @@ export async function loadToday() {
     samples,
     vat: vatNow > 0 ? { amount: r2(vatNow), label: monthLabel(cur), this_month: true } : vatNext > 0 ? { amount: r2(vatNext), label: monthLabel(next), this_month: false } : null,
     sync_error: sync?.ok === false ? sync.message || "" : null,
+    sync_skipped: sync?.ok === false ? 0 : sync?.skipped || 0,
     cost_coverage: fin.kpi.cost_coverage,
     goal: cash.targets.profit === null ? { missing: true, target: 0, expected: 0, actual: 0, day: 0 }
       : { missing: false, target: cash.targets.profit, expected: budget.profit.expected_by_now ?? 0, actual: mon.kpi.net, day: budget.day },

@@ -15,14 +15,17 @@ type Json = Record<string, unknown>;
 async function get(path: string, cfg?: DaftraCfg): Promise<Json> {
   const c = cfg || CFG || await daftraCfg();
   if (!c) throw new Error("Daftra is not configured");
+  let failed = "retries exhausted";
   for (let attempt = 0; attempt < 3; attempt++) {
-    const r = await fetch(`${base(c)}/${path}`, { method: "GET", headers: { APIKEY: c.key, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(30000) });
-    if (r.status === 429 || r.status >= 500) { await new Promise(res => setTimeout(res, 1500 * (attempt + 1))); continue; }
+    // a dropped connection or a timeout is tried again like a 429 / 5xx, the same bounded number of times
+    const r = await fetch(`${base(c)}/${path}`, { method: "GET", headers: { APIKEY: c.key, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(30000) })
+      .catch(e => { failed = `network error (${String((e as Error)?.message || e).slice(0, 120)})`; return null; });
+    if (!r || r.status === 429 || r.status >= 500) { if (r) failed = `HTTP ${r.status}, retries exhausted`; await new Promise(res => setTimeout(res, 1500 * (attempt + 1))); continue; }
     const j = await r.json().catch(() => null) as Json | null;
     if (!r.ok || !j || j.result !== "successful") throw new Error(`Daftra ${path.split("?")[0]}: HTTP ${r.status} ${String(j?.message || "")}`.trim());
     return j;
   }
-  throw new Error(`Daftra ${path.split("?")[0]}: retries exhausted`);
+  throw new Error(`Daftra ${path.split("?")[0]}: ${failed}`);
 }
 /** Reads every page of a list endpoint and returns the inner objects under `key`. */
 /** Wrapper keys Daftra actually used per endpoint in the last sync (for the reconciliation screen). */
@@ -127,7 +130,9 @@ export function mapCash(e: Json, kind: "expense" | "income") {
 }
 
 let running: Promise<SyncResult> | null = null;
-type SyncResult = { invoices: number; updated: number; purchases: number; products: number; payments: number; entries: number };
+type SyncResult = { invoices: number; updated: number; purchases: number; products: number; payments: number; entries: number;
+  /** documents Daftra would not give in detail this time: their stored copy is kept as it was and they are read again next sync */
+  skipped: number };
 /** Incremental sync of everything the finance hub needs. */
 export function syncDaftra() {
   if (!running) running = doSync().finally(() => { running = null; });
@@ -140,9 +145,11 @@ const RETURN_TYPES = new Set(["5", "6"]);
 /**
  * Returns with their lines (read in full only when new or changed). A document Daftra won't give in detail is skipped and
  * logged: the finance engine then keeps the older treatment (the invoice's refund share) for that customer or supplier.
+ * Returns how many were skipped that way.
  */
 async function syncReturns(kind: "sale" | "purchase", list: string, key: string, docs: Json[], listed: number) {
   const known = new Map((await query<{ id: string; modified: string }>("SELECT id, modified FROM daftra_returns WHERE kind=$1", [kind])).rows.map(r => [Number(r.id), r.modified]));
+  let skipped = 0;
   for (const x of docs) {
     const id = num(x.id), modified = String(x.modified || "");
     if (known.get(id) === modified) continue;
@@ -166,12 +173,13 @@ async function syncReturns(kind: "sale" | "purchase", list: string, key: string,
           [kind, id, l.line, l.product_id, l.item, Math.abs(l.quantity), Math.abs(l.net), Math.abs(l.tax)]);
         await c.query("COMMIT");
       } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
-    } catch (e) { console.warn(`daftra returns ${kind} ${id}:`, e instanceof Error ? e.message : e); }
+    } catch (e) { skipped++; console.error(`daftra returns ${kind} ${id}:`, e instanceof Error ? e.message : e); }
   }
   // a return Daftra no longer lists (deleted, or turned into a draft) leaves the books
   // (`listed`: Daftra did answer with documents, so an empty list of returns is real and the last one goes too)
   if (docs.length || !known.size || listed > 0) await query("DELETE FROM daftra_returns WHERE kind=$1 AND NOT (id = ANY($2::bigint[]))", [kind, docs.map(x => num(x.id))]);
   await query("DELETE FROM daftra_return_items i WHERE i.kind=$1 AND NOT EXISTS (SELECT 1 FROM daftra_returns r WHERE r.kind=i.kind AND r.id=i.doc_id)", [kind]);
+  return skipped;
 }
 
 async function syncDocs(kind: "sale" | "purchase") {
@@ -186,14 +194,16 @@ async function syncDocs(kind: "sale" | "purchase") {
       x[`${pf}_id`] ? num(x[`${pf}_id`]) : null, String(x[`${pf}_business_name`] || [x[`${pf}_first_name`], x[`${pf}_last_name`]].filter(Boolean).join(" ") || "").trim(),
       num(x.summary_total), String(x.draft) === "1", JSON.stringify(x)]), `WHERE kind='${kind}'`);
   docTypes[kind] = tally(all, x => `${String(x.type ?? "?")}${String(x.draft) === "1" ? " (draft)" : ""}`, x => num(x.summary_total));
-  await syncReturns(kind, T.list, T.key, all.filter(x => RETURN_TYPES.has(String(x.type)) && String(x.draft) !== "1"), all.length);
+  let skipped = await syncReturns(kind, T.list, T.key, all.filter(x => RETURN_TYPES.has(String(x.type)) && String(x.draft) !== "1"), all.length);
   const listed = all.filter(isPlain)
     .map(x => ({ id: num(x.id), modified: String(x.modified || ""), date: isoDate(x.date) }));
   const known = new Map((await query<{ id: string; modified: string }>(`SELECT id, modified FROM ${T.table}`)).rows.map(r => [Number(r.id), r.modified] as [number, string]));
   // Also re-read open invoices (payment_status 0 or 1) — their payments may have changed without bumping `modified`
   const openIds = new Set((await query<{ id: string }>(`SELECT id FROM ${T.table} WHERE payment_status IN (0, 1)`)).rows.map(r => Number(r.id)));
   let updated = 0;
-  for (const x of listed.filter(l => known.get(l.id) !== l.modified || openIds.has(l.id))) {
+  // one document Daftra won't give in detail (an error, an odd payload, a row the database refuses) must not stop the sync:
+  // it is logged and counted, its stored copy stays as it was (old `modified`, so the next sync reads it again), and the rest goes on
+  for (const x of listed.filter(l => known.get(l.id) !== l.modified || openIds.has(l.id))) try {
     const j = await get(`${T.list}/${x.id}.json`);
     const { row, lines } = mapInvoice(((j.data as Json)[T.key]) as Json, kind);
     if (x.date) row.invoice_date = x.date; row.modified = x.modified;   // list payload is authoritative (stable formats)
@@ -224,7 +234,7 @@ async function syncDocs(kind: "sale" | "purchase") {
       for (const l of lines) await c.query(`INSERT INTO ${T.items}(${T.fk},line,product_id,item,quantity,unit_price,discount,net,tax) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [row.id, l.line, l.product_id, l.item, l.quantity, l.unit_price, l.discount, l.net, l.tax]);
       await c.query("COMMIT"); updated++;
     } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
-  }
+  } catch (e) { skipped++; console.error(`daftra sync ${kind} ${x.id}:`, e instanceof Error ? e.message : e); }
   // Guard: don't mass-delete when Daftra returned an empty or suspiciously short list
   const existing = (await query<{ n: string }>(`SELECT count(*)::text n FROM ${T.table}`)).rows[0];
   const existingCount = Number(existing?.n || 0);
@@ -235,7 +245,7 @@ async function syncDocs(kind: "sale" | "purchase") {
   } else {
     await query(`DELETE FROM ${T.table} WHERE NOT (id = ANY($1::bigint[]))`, [listed.map(x => x.id)]);
   }
-  return { count: listed.length, updated };
+  return { count: listed.length, updated, skipped };
 }
 
 /**
@@ -369,9 +379,10 @@ async function doSync(): Promise<SyncResult> {
       entries.map(e => [e.id, e.kind, e.entry_date, e.amount, e.tax, e.account_id, e.vendor, e.note, e.modified]));
     // this month's sample and promotion budgets come from last month's sales, now up to date
     await import("@/lib/budgets").then(m => m.budgetsAfterSync()).catch(e => console.error("budgets after sync", e));
-    const result = { invoices: sales.count, updated: sales.updated + purchases.updated, purchases: purchases.count, products: products.length, payments: payments.length, entries: entries.length };
-    await query("UPDATE daftra_sync SET finished_at=now(), ok=true, message=$1, invoices=$2 WHERE id=1",
-      [`تمت المزامنة — ${sales.count} فاتورة بيع، ${purchases.count} فاتورة شراء، ${entries.length} مصروف/إيراد`, sales.count]);
+    const skipped = sales.skipped + purchases.skipped;
+    const result = { invoices: sales.count, updated: sales.updated + purchases.updated, purchases: purchases.count, products: products.length, payments: payments.length, entries: entries.length, skipped };
+    await query("UPDATE daftra_sync SET finished_at=now(), ok=true, message=$1, invoices=$2, skipped=$3 WHERE id=1",
+      [`تمت المزامنة — ${sales.count} فاتورة بيع، ${purchases.count} فاتورة شراء، ${entries.length} مصروف/إيراد${skipped ? ` — تعذّرت قراءة ${skipped} مستند من دفترة فبقيت نسخته السابقة كما هي` : ""}`, sales.count, skipped]);
     return result;
   } catch (e) {
     await query("UPDATE daftra_sync SET finished_at=now(), ok=false, message=$1 WHERE id=1", [String((e as Error).message).slice(0, 300)]).catch(() => {});

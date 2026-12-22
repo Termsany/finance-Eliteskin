@@ -416,7 +416,8 @@ function RepForm({ rep, onClose, onSave }: { rep: RepRow | null; onClose: () => 
 
   async function del() {
     if (!rep || !confirm("هل تريد حذف المندوب؟")) return;
-    await fetch(`/api/admin/reps/${rep.id}`, { method: "DELETE" });
+    const r = await fetch(`/api/admin/reps/${rep.id}`, { method: "DELETE" }).catch(() => null);
+    if (!r?.ok) { const j = await r?.json().catch(() => null); toast(j?.error || "تعذر حذف المندوب.", "error"); return; }
     onSave();
   }
 
