@@ -2,7 +2,16 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
+# npm skips an optional native package silently when its download fails, and the layer would then be cached without it.
+# Check the ones the build needs on this image (musl), try again, and fail the step rather than keep a broken layer.
+RUN a=$(node -p process.arch); for i in 1 2 3; do \
+      npm ci --ignore-scripts \
+        && [ -f "node_modules/@next/swc-linux-$a-musl/package.json" ] \
+        && [ -f "node_modules/lightningcss-linux-$a-musl/package.json" ] \
+        && [ -f "node_modules/@tailwindcss/oxide-linux-$a-musl/package.json" ] \
+        && exit 0; \
+      echo "npm ci left native packages out (attempt $i of 3)"; \
+    done; exit 1
 
 FROM node:22-alpine AS builder
 WORKDIR /app
