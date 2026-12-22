@@ -20,3 +20,21 @@ describe("bank reconciliation", () => {
     expect(m.only_books.map(x => x.amount)).toEqual([-800]);
   });
 });
+
+describe("statement with «المبلغ المدين» / «المبلغ الدائن» columns", () => {
+  it("reads them as debit and credit, like «مدين» / «دائن»: a withdrawal is negative and a deposit is kept", () => {
+    const want = parseStatement("التاريخ,البيان,مدين,دائن\n2026-09-07,سحب,500,\n2026-09-08,إيداع,,900\n").rows.map(r => r.amount);
+    expect(want).toEqual([-500, 900]);
+    const p = parseStatement("التاريخ,البيان,المبلغ المدين,المبلغ الدائن\n2026-09-07,سحب,500,\n2026-09-08,إيداع,,900\n");
+    expect(p.rows.map(r => r.amount)).toEqual([-500, 900]); expect(p.skipped).toBe(0);
+    expect(parseStatement("التاريخ;مبلغ مدين;مبلغ دائن\n2026-09-07;500;\n2026-09-08;;900\n").rows.map(r => r.amount)).toEqual([-500, 900]);
+  });
+  it("does the same for English Debit Amount / Credit Amount, in either order", () => {
+    expect(parseStatement("Date,Description,Debit Amount,Credit Amount\n2026-09-07,ATM,500,\n2026-09-08,Transfer in,,900\n").rows.map(r => r.amount)).toEqual([-500, 900]);
+    expect(parseStatement("Date,Credit Amount,Debit Amount\n2026-09-07,,500\n2026-09-08,900,\n").rows.map(r => r.amount)).toEqual([-500, 900]);
+  });
+  it("still reads one signed «المبلغ» column, also beside a balance column", () => {
+    expect(parseStatement("التاريخ,البيان,المبلغ\n2026-09-07,سحب,-500\n2026-09-08,إيداع,900\n").rows.map(r => r.amount)).toEqual([-500, 900]);
+    expect(parseStatement("Date,Amount,Balance\n2026-09-07,-500,1000\n").rows.map(r => r.amount)).toEqual([-500]);
+  });
+});
