@@ -32,6 +32,8 @@ export type ActionsIn = {
   samples: Array<{ level: Level; title: string }>;
   vat: { amount: number; label: string; this_month: boolean } | null;
   sync_error: string | null;
+  /** documents the last (successful) sync could not read from Daftra: their stored copy was kept */
+  sync_skipped?: number;
   cost_coverage: number;
   /** the month's profit against its target from the year's goal (past the 10th); `missing` when no goal covers this month */
   goal?: { missing: boolean; target: number; expected: number; actual: number; day: number } | null;
@@ -62,6 +64,7 @@ export type ActionsIn = {
 export function buildActions(x: ActionsIn): Action[] {
   const out: Action[] = [];
   if (x.sync_error !== null) out.push({ id: "sync", level: "danger", title: "فشل آخر تحديث من دفترة", text: x.sync_error || "الأرقام المعروضة قد تكون قديمة.", amount: null, tab: "summary", cta: "الإعدادات", href: "/settings" });
+  else if ((x.sync_skipped || 0) > 0) out.push({ id: "sync-skipped", level: "warn", title: `تعذّرت قراءة ${x.sync_skipped} مستند من دفترة`, text: "بقيت نسخته السابقة كما هي، وقد تكون الأرقام ناقصة إلى أن تنجح قراءته. تُعاد المحاولة تلقائياً في المزامنة التالية.", amount: null, tab: "summary", cta: "افتح الملخص" });
 
   const late = [...x.overdue].filter(p => p.overdue > 0).sort((a, b) => b.overdue - a.overdue);
   // the two biggest by name (three when only one would be left over), the rest in one line

@@ -114,6 +114,8 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
       <button type="button" onClick={() => setEditStart(d.books_start || "")} className="mr-1 underline">غيّر بداية الحسابات</button></div>}
     {d?.fx && d.fx.missing.length > 0 && <FxAlert fx={d.fx} reload={() => void load()} />}
     {d?.sync?.ok === false && tab !== "summary" && <div className="rounded-xl bg-red-50 p-3 text-xs text-red-800 ring-1 ring-red-200">فشل آخر تحديث من دفترة: {d.sync.message}</div>}
+    {d?.sync && d.sync.ok !== false && (d.sync.skipped || 0) > 0 && <div className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900 ring-1 ring-amber-200">
+      تعذّرت قراءة {d.sync.skipped} مستند من دفترة في آخر مزامنة، فبقيت نسخته السابقة كما هي (والمستند الجديد منها لم يُضف بعد)؛ قد تكون الأرقام ناقصة إلى أن تنجح قراءته. تُعاد المحاولة تلقائياً في المزامنة التالية.</div>}
 
     {/* period */}
     {!NO_RANGE[tab] && <div className="flex flex-wrap items-center gap-2">

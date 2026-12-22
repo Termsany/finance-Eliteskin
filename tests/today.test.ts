@@ -37,6 +37,13 @@ describe("today's list", () => {
     expect(a[3].title).toBe("عينات صنف تجاوزت النسبة المعتمدة");
   });
 
+  it("says how many documents the last sync could not read; a failed sync says so instead", () => {
+    const a = buildActions({ ...base, sync_skipped: 2 });
+    expect(a.map(x => x.id)).toEqual(["sync-skipped"]); expect(a[0]).toMatchObject({ level: "warn" }); expect(a[0].title).toMatch(/2 مستند/);
+    expect(buildActions({ ...base, sync_skipped: 0 })).toEqual([]);
+    expect(buildActions({ ...base, sync_error: "timeout", sync_skipped: 2 }).map(x => x.id)).toEqual(["sync"]);
+  });
+
   it("puts an action aside until tomorrow or for a week, and shows at most six", () => {
     const all = buildActions({ ...base, overdue: [{ key: "أ", party: "أ", overdue: 500, oldest: 5 }], below_cost: { lines: 1, loss: 50 } });
     let h = hideAction({ old: "2026-12-01" }, "below-cost", "snooze", "2026-12-04");
