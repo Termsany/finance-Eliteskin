@@ -13,10 +13,10 @@ RUN a=$(node -p process.arch); for i in 1 2 3; do \
       ls -la "node_modules/@next/swc-linux-$a-musl" "node_modules/lightningcss-linux-$a-musl" "node_modules/@tailwindcss/oxide-linux-$a-musl" || true; df -h /app /tmp || true; \
     done; exit 1
 
-FROM node:22-alpine AS builder
-WORKDIR /app
+# The build runs on top of the dependency stage itself, not on a copy of its node_modules: the copy was one more cached
+# layer, and a damaged copy in the server's build cache kept every later build from loading the packages checked above.
+FROM deps AS builder
 ENV NEXT_TELEMETRY_DISABLED=1
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
