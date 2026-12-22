@@ -75,6 +75,12 @@ export function unallocatedCredit(sales: Doc[], payments: Array<{ amount: number
   return credit;
 }
 export const BUCKETS = ["current", "1-30", "31-60", "61-90", "90+"] as const;
+/**
+ * A document in a currency with no known rate (see `toRiyals`): its amounts are still in that currency, so it is left out of
+ * every riyal figure — the period's totals, the moving-average cost and stock value, landed costs, receivables, payables and
+ * the advisor's baseline — and listed for the owner (`fx.missing`) until a rate is entered. Its quantities still move stock.
+ */
+export const unconverted = (d: Pick<Doc, "currency" | "fx">) => !!d.currency && !d.fx;
 
 /** Account treatment: explicit override, else chart-of-accounts code (51xx = cost of sales, 5xxx = operating expense, anything else — treasury, partner, VAT, custody, clients — is not a P&L expense). */
 export function treatment(acc: Account | undefined, overrides: Record<number, Treatment>): Treatment {
@@ -127,7 +133,7 @@ export const IMPORT_VAT = /ضريبة[^,،]*(استيراد|جمرك|جمارك)
 export function allocateLanded(inp: Pick<Input, "purchases" | "entries" | "accounts" | "overrides">) {
   const accById = new Map(inp.accounts.map(a => [a.id, a]));
   const byDoc = new Map<number, number>(), used = new Set<number>();
-  const docs = inp.purchases.filter(d => d.net > 0).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const docs = inp.purchases.filter(d => d.net > 0 && !unconverted(d)).sort((a, b) => a.date.localeCompare(b.date));
   for (const e of inp.entries) {
     if (e.kind !== "expense" || !(e.amount > 0)) continue;
     const acc = e.account_id ? accById.get(e.account_id) : undefined;
@@ -149,9 +155,12 @@ export function allocateLanded(inp: Pick<Input, "purchases" | "entries" | "accou
  * later purchase never changes the cost of earlier sales, and stock sold before a purchase doesn't dilute the new price.
  * A sale before the first recorded purchase (opening stock) takes the first purchase's cost; without purchases, the product card.
  * `costOn(line, day)` is the average on that day; `cost(line)` the average at `upTo` (pricing and stock value).
+ * A purchase with no exchange rate (`unconverted`) is left out: its units are then stock no recorded purchase explains, valued
+ * like opening stock at the cost already known (the first riyal purchase, else the product card), or unknown when there is none.
  */
-export function costBasis(purchases: Doc[], products: Product[], upTo: string, R: Returns = NO_RETURNS,
+export function costBasis(allPurchases: Doc[], products: Product[], upTo: string, R: Returns = NO_RETURNS,
   opt: { sales?: Doc[]; RS?: Returns; landed?: Map<number, number> } = {}) {
+  const purchases = allPurchases.filter(d => !unconverted(d));
   const byKey = new Map<string, { qty: number; net: number; last?: { date: string; unit: number; supplier: string } }>();
   const hist = new Map<string, Array<{ date: string; avg: number }>>();
   const stock = new Map<string, { qty: number; avg: number }>();
@@ -223,18 +232,26 @@ export function costBasis(purchases: Doc[], products: Product[], upTo: string, R
 }
 
 /* ───────────────────────── Main engine ───────────────────────── */
+/** a credit note whose unit or rate is unknown is not mixed into riyal figures (the invoice's own refund share stands in) */
+const okC = (c: Credit) => c.fx !== null;
+/**
+ * Returns, landed costs and the moving-average cost up to `upTo`, from the documents that are in riyals: one definition for
+ * the period's figures and the advisor's baseline, so both leave out the same unconverted documents and credit notes.
+ */
+function riyalBasis(inp: Input, upTo: string) {
+  const RS = returnsByDoc(inp.sales.filter(d => !unconverted(d)), (inp.credits?.sale || []).filter(okC));
+  const RP = returnsByDoc(inp.purchases.filter(d => !unconverted(d)), (inp.credits?.purchase || []).filter(okC));
+  const landed = allocateLanded(inp);
+  const cb = costBasis(inp.purchases, inp.products, upTo, RP, { sales: inp.sales, RS, landed: landed.byDoc });
+  return { RS, RP, landed, cb };
+}
 export function computeFinance(inp: Input, from0: string, to: string) {
   const [from] = clampRange(inp, from0, to), booksStart = inp.settings.books_start || null;
   const inR = (d: string) => d >= from && d <= to;
   const months = monthsBetween(from, to);
   const accById = new Map(inp.accounts.map(a => [a.id, a]));
-  // a credit note whose unit or rate is unknown is not mixed into riyal figures (the invoice's own refund share stands in)
-  const okC = (c: Credit) => c.fx !== null, badC = [...(inp.credits?.sale || []), ...(inp.credits?.purchase || [])].filter(c => !okC(c) && inR(c.date));
-  const RS = returnsByDoc(inp.sales, (inp.credits?.sale || []).filter(okC)), RP = returnsByDoc(inp.purchases, (inp.credits?.purchase || []).filter(okC));
-  /** a document in a currency with no known rate: left out of the period's riyal totals and listed for review */
-  const unconverted = (d: Doc) => !!d.currency && !d.fx;
-  const landed = allocateLanded(inp);
-  const cb = costBasis(inp.purchases, inp.products, to, RP, { sales: inp.sales, RS, landed: landed.byDoc });
+  const badC = [...(inp.credits?.sale || []), ...(inp.credits?.purchase || [])].filter(c => !okC(c) && inR(c.date));
+  const { RS, RP, landed, cb } = riyalBasis(inp, to);
   const saleDate = new Map(inp.sales.map(d => [d.id, d.date]));
   const saleById = new Map(inp.sales.map(d => [d.id, d]));
   const M = new Map(months.map(m => [m, { m, sales: 0, cogs: 0, opex: 0, other: 0, purchases: 0, collected: 0, invoices: 0, vat_out: 0, vat_in: 0 }]));
@@ -370,6 +387,7 @@ export function computeFinance(inp: Input, from0: string, to: string) {
     const used = new Map<string, number>(), ledgerLeft = new Map<string, number>();
     const byParty = new Map<string, { name: string; id: number | null; list: Array<{ d: Doc; due: string; days: number }> }>();
     for (const d of docs) {
+      if (unconverted(d)) continue;   // its open amount is not in riyals; the party's own account in Daftra (below) still has the last word
       if (!(d.unpaid > 0) || !(d.payment_status === 0 || d.payment_status === 1)) continue;
       const due = addDays(d.date, d.due_days), days = daysBetween(due, inp.today);
       const key = partyKey(d);
@@ -455,7 +473,8 @@ export function computeFinance(inp: Input, from0: string, to: string) {
   for (const d of inp.sales) for (const l of d.lines) {
     const k = cb.keyOf(l); if (!lastSale.has(k) || lastSale.get(k)! < d.date) lastSale.set(k, d.date);
     if (pStart && d.date < pStart) continue;
-    mark(k, d.date); const f = RS.f(d), u = cb.costOn(l, d.date), x = since.get(k) || { qty: 0, gross: 0 };
+    mark(k, d.date); if (unconverted(d)) continue;
+    const f = RS.f(d), u = cb.costOn(l, d.date), x = since.get(k) || { qty: 0, gross: 0 };
     x.qty += l.quantity * f; x.gross += l.net * f - (u ?? 0) * l.quantity * f; since.set(k, x);
   }
   for (const r of RS.credits) if (!pStart || r.date >= pStart) for (const l of r.lines) {
@@ -592,11 +611,10 @@ function computeCore(inp: Input, from: string, to: string, monthsOverride?: numb
   const inR = (d: string) => d >= from && d <= to; // a window that starts inside a month (the books' start date) counts that month by its share of days
   const dim = new Date(Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5, 7)), 0)).getUTCDate(), day = Number(from.slice(8, 10));
   const n = monthsOverride || (monthsBetween(from, to).length - (day > 1 ? (day - 1) / dim : 0)) || 1;
-  const RS = returnsByDoc(inp.sales, inp.credits?.sale || []), landed = allocateLanded(inp);
-  const cb = costBasis(inp.purchases, inp.products, to, returnsByDoc(inp.purchases, inp.credits?.purchase || []), { sales: inp.sales, RS, landed: landed.byDoc }); const accById = new Map(inp.accounts.map(a => [a.id, a]));
+  const { RS, landed, cb } = riyalBasis(inp, to); const accById = new Map(inp.accounts.map(a => [a.id, a]));   // the same documents left out as in computeFinance
   const saleDate = new Map(inp.sales.map(d => [d.id, d.date]));
   let sales = 0, salesGross = 0, cogs = 0, opex = 0, other = 0;
-  for (const d of inp.sales) if (inR(d.date)) { const f = RS.f(d); sales += d.net * f; salesGross += d.total * f; for (const l of d.lines) { const u = cb.costOn(l, d.date); if (u !== null) cogs += l.quantity * f * u; } }
+  for (const d of inp.sales) if (inR(d.date) && !unconverted(d)) { const f = RS.f(d); sales += d.net * f; salesGross += d.total * f; for (const l of d.lines) { const u = cb.costOn(l, d.date); if (u !== null) cogs += l.quantity * f * u; } }
   for (const r of RS.credits) if (inR(r.date)) { sales -= r.net; salesGross -= r.total; cogs -= linelessCost(r, new Map(inp.sales.map(d => [d.id, d])), cb.costOn); for (const l of r.lines) { const u = cb.costOn(l, (r.orig_id && saleDate.get(r.orig_id)) || r.date); if (u !== null) cogs -= l.quantity * u; } }
   for (const e of inp.entries) if (inR(e.date)) {
     const acc = e.account_id ? accById.get(e.account_id) : undefined;
