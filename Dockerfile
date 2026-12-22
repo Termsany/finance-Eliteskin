@@ -2,15 +2,15 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-# npm skips an optional native package silently when its download fails, and the layer would then be cached without it.
-# Check the ones the build needs on this image (musl), try again, and fail the step rather than keep a broken layer.
+# npm skips an optional native package silently when it cannot be downloaded or unpacked, and the layer would then be
+# cached without it. Load the ones the build needs on this image (musl), try again, and fail the step — showing the
+# package folder and the free space — rather than keep a broken layer.
 RUN a=$(node -p process.arch); for i in 1 2 3; do \
       npm ci --ignore-scripts \
-        && [ -f "node_modules/@next/swc-linux-$a-musl/package.json" ] \
-        && [ -f "node_modules/lightningcss-linux-$a-musl/package.json" ] \
-        && [ -f "node_modules/@tailwindcss/oxide-linux-$a-musl/package.json" ] \
+        && node -e "for (const p of ['@next/swc-linux-', 'lightningcss-linux-', '@tailwindcss/oxide-linux-']) require(p + process.arch + '-musl')" \
         && exit 0; \
-      echo "npm ci left native packages out (attempt $i of 3)"; \
+      echo "npm ci left native packages out or unusable (attempt $i of 3)"; \
+      ls -la "node_modules/@next/swc-linux-$a-musl" "node_modules/lightningcss-linux-$a-musl" "node_modules/@tailwindcss/oxide-linux-$a-musl" || true; df -h /app /tmp || true; \
     done; exit 1
 
 FROM node:22-alpine AS builder
