@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
-import { query } from "@/lib/db";
+import { pool, query } from "@/lib/db";
 
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -29,9 +29,26 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   return NextResponse.json({ ok: true });
 }
 
+/** The rep's recorded history: its rows go with the rep (ON DELETE CASCADE), so a rep that has any is never deleted. */
+const HISTORY = ["sample_records", "promo_expenses", "rep_budgets"];
+
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const u = await getCurrentUser(); if (!u) return forbidden();
   const { id } = await params;
-  await query("DELETE FROM reps WHERE id=$1", [Number(id)]);
+  const repId = Number(id);
+  if (!Number.isInteger(repId)) return NextResponse.json({ error: "معرف غير صحيح" }, { status: 400 });
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    // the lock holds back a record being added for this rep until the check and the delete are done
+    await c.query("SELECT 1 FROM reps WHERE id=$1 FOR UPDATE", [repId]);
+    const used = await c.query(`SELECT 1 WHERE ${HISTORY.map(t => `EXISTS (SELECT 1 FROM ${t} WHERE rep_id=$1)`).join(" OR ")}`, [repId]);
+    if (used.rowCount) {
+      await c.query("ROLLBACK");
+      return NextResponse.json({ error: "لا يمكن حذف هذا المندوب لأن له سجلاً محفوظاً (عينات أو مصروفات ترويج أو ميزانيات شهرية). يمكنكم تعطيله بدلاً من حذفه بإلغاء علامة «فعّال»، فيبقى سجله كما هو." }, { status: 409 });
+    }
+    await c.query("DELETE FROM reps WHERE id=$1", [repId]);
+    await c.query("COMMIT");
+  } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
   return NextResponse.json({ ok: true });
 }
