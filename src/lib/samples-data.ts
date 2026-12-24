@@ -22,8 +22,16 @@ export type CrmHeld = { rep_name: string; product_id: string; product_name: stri
 type CrmCustody = { balances: CrmHeld[]; moves: Array<{ id: string; date: string; rep_name: string; product_id: string; product_name: string; direction: "issue" | "return"; qty: number }>;
   owners: Array<{ product_id: string; product_name: string; rep_name: string }> };
 export const crmConfigured = () => !!(process.env.CRM_BASE_URL && process.env.SHARED_API_KEY);
+/** The shared key travels in a header, so in production it is sent only to an https address. */
+export function crmBase(): string {
+  const base = (process.env.CRM_BASE_URL || "").trim().replace(/\/+$/, "");
+  let u: URL;
+  try { u = new URL(base); } catch { throw new Error("عنوان «الميدان» على الخادم غير صالح"); }
+  if (u.protocol !== "https:" && process.env.NODE_ENV === "production") throw new Error("عنوان «الميدان» يجب أن يبدأ بـ https");
+  return base;
+}
 export async function crmGet<T>(path: string): Promise<T> {
-  const r = await fetch(`${process.env.CRM_BASE_URL}${path}`, { headers: { "x-api-key": process.env.SHARED_API_KEY! }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
+  const r = await fetch(`${crmBase()}${path}`, { headers: { "x-api-key": process.env.SHARED_API_KEY! }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
   if (!r.ok) throw new Error(`«الميدان» ردّ بالحالة ${r.status}`);
   return r.json() as Promise<T>;
 }

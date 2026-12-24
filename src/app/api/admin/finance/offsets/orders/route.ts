@@ -1,3 +1,4 @@
+import { safeMessage } from "@/lib/backup-disk";
 import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { pool, query } from "@/lib/db";
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
         [id, i, it.item, it.product_id, it.qty, it.client_price, it.my_price]); }
     await client.query("COMMIT");
     return NextResponse.json({ ok: true, id: Number(id) });
-  } catch (e) { await client.query("ROLLBACK"); return NextResponse.json({ error: String((e as Error).message || e) }, { status: 500 }); }
+  } catch (e) { await client.query("ROLLBACK"); console.error("offset order failed:", safeMessage(e)); return NextResponse.json({ error: "تعذّر حفظ الطلب؛ يُرجى المحاولة مجددًا." }, { status: 500 }); }
   finally { client.release(); }
 }
 
@@ -87,7 +88,7 @@ export async function PATCH(req: Request) {
         [id, i, it.item, it.product_id, it.qty, it.client_price, it.my_price]); }
     await client.query("COMMIT");
     return NextResponse.json({ ok: true });
-  } catch (e) { await client.query("ROLLBACK"); return NextResponse.json({ error: String((e as Error).message || e) }, { status: 500 }); }
+  } catch (e) { await client.query("ROLLBACK"); console.error("offset order failed:", safeMessage(e)); return NextResponse.json({ error: "تعذّر حفظ الطلب؛ يُرجى المحاولة مجددًا." }, { status: 500 }); }
   finally { client.release(); }
 }
 
@@ -115,7 +116,7 @@ export async function PUT(req: Request) {
     }
     await client.query("COMMIT");
     return NextResponse.json({ ok: true, settled: parts.length });
-  } catch (e) { await client.query("ROLLBACK"); return NextResponse.json({ error: String((e as Error).message || e) }, { status: 500 }); }
+  } catch (e) { await client.query("ROLLBACK"); console.error("offset order failed:", safeMessage(e)); return NextResponse.json({ error: "تعذّر حفظ الطلب؛ يُرجى المحاولة مجددًا." }, { status: 500 }); }
   finally { client.release(); }
 }
 

@@ -5,6 +5,7 @@ import { computeCommissions } from "@/lib/commission-data";
 import { LEVELS, type RealProfit } from "@/lib/profitability";
 import ExcelJS from "exceljs";
 import { forbidden, getCurrentUser } from "@/lib/session";
+import { securityEvent } from "@/lib/security-log";
 import { computeFinance, loadInput, riyadhToday } from "@/lib/finance";
 import { loadSupply } from "@/lib/supply-data";
 
@@ -19,6 +20,7 @@ type Col = [header: string, key: string, width?: number, money?: boolean];
 export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user) return forbidden();
+  await securityEvent("export", { report: "finance" });
   const sp = new URL(req.url).searchParams;
   const from = sp.get("from") || "", to = sp.get("to") || "", section = sp.get("section") || "all";
   if (!DAY.test(from) || !DAY.test(to) || from > to) return NextResponse.json({ error: "فترة غير صحيحة" }, { status: 400 });

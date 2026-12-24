@@ -76,6 +76,8 @@ export const cookieOptions = () => ({
 export async function hashPassword(pw: string) { const salt = randomBytes(16); const h = await scrypt(pw, salt, 64); return `scrypt$${salt.toString("base64")}$${h.toString("base64")}`; }
 /** Longest password accepted, so a huge body cannot keep scrypt busy. */
 export const MAX_PASSWORD = 1024;
+/** Shortest NEW password accepted (an existing shorter one keeps working until it is changed). */
+export const MIN_PASSWORD = 12;
 
 /** True/false for a readable state; throws AuthUnavailableError when the stored hash cannot be read or is malformed. */
 export async function checkPassword(pw: string) {
@@ -114,6 +116,14 @@ export async function changePassword(pw: string): Promise<string> {
   } finally {
     client.release();
   }
+}
+
+/**
+ * Sign-out revokes: the session version is bumped, so the cookie just cleared (and any copy of it, on any device)
+ * stops verifying at once instead of staying valid until its two weeks run out. The password itself is untouched.
+ */
+export async function revokeSessions(): Promise<void> {
+  await pool.query(UPSERT, ["password_version", `${Date.now()}-${randomBytes(4).toString("hex")}`]);
 }
 
 export type SessionUser = { id: string; name: string; role: "admin"; manager?: boolean };

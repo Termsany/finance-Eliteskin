@@ -177,7 +177,7 @@ function Password() {
   const mismatch = again.length > 0 && again !== nw;
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setMsg(null);
-    if (nw.length < 8) return setMsg({ ok: false, text: "يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف" });
+    if (nw.length < 12) return setMsg({ ok: false, text: "يجب ألا تقل كلمة المرور الجديدة عن 12 حرفًا" });
     if (nw !== again) return setMsg({ ok: false, text: "تأكيد كلمة المرور غير مطابق" });
     if (nw === cur) return setMsg({ ok: false, text: "يجب أن تختلف كلمة المرور الجديدة عن الحالية" });
     setBusy(true);
