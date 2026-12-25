@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { AUTH_UNAVAILABLE, COOKIE, MAX_PASSWORD, changePassword, checkPassword, cookieOptions, getCurrentUser, logAuthFault, newToken } from "@/lib/session";
 import { clearRateLimit, clientIp, hitRateLimitDb, isRateLimited } from "@/lib/rate-limit";
 import { passwordProblem } from "@/lib/password-policy";
-import { logSecurity } from "@/lib/security-log";
+import { securityEvent } from "@/lib/security-log";
 
 // One owner account, so the limit on wrong current passwords is per account, not per address.
 const KEY = "pwchange:owner", LIMIT = 5, WINDOW = 15 * 60 * 1000;
@@ -26,11 +26,11 @@ export async function POST(req: Request) {
     // counted before the check, so guesses sent at once cannot pass together
     const rl = await hitRateLimitDb(KEY, LIMIT, WINDOW);
     if (!rl.allowed) {
-      if (rl.justBlocked) await logSecurity("password_change_blocked", clientIp(req));
+      if (rl.justBlocked) await securityEvent("password_change_blocked", { ip: clientIp(req) });
       return NextResponse.json({ error: TOO_MANY }, { status: 429 });
     }
     if (!(await checkPassword(cur))) {
-      await logSecurity("password_change_failed", clientIp(req));
+      await securityEvent("password_change_failed", { ip: clientIp(req) });
       return NextResponse.json({ error: "كلمة المرور الحالية غير صحيحة." }, { status: 400 });
     }
     version = await changePassword(nw);
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `${AUTH_UNAVAILABLE} لم تُغيَّر كلمة المرور.` }, { status: 503 });
   }
   await clearRateLimit(KEY).catch(e => logAuthFault("clear password attempts", e));
-  await logSecurity("password_changed", clientIp(req));
+  await securityEvent("password_changed", { ip: clientIp(req) });
   const res = NextResponse.json({ ok: true });
   try { res.cookies.set(COOKIE, await newToken(version), cookieOptions()); }
   catch (e) { logAuthFault("session after password change", e); }   // the password is changed; this device signs in again

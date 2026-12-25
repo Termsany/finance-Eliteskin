@@ -12,7 +12,12 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 const derive = (source: string) => createHash("sha256").update(source).digest();
 const sources = () => [process.env.AI_SETTINGS_SECRET, process.env.SESSION_SECRET, process.env.DATABASE_URL, "elite-finance"]
   .filter((s): s is string => !!s);
-const currentKey = () => derive(sources()[0]);
+/** New writes in production need a real secret: never the database URL or the constant (those stay readable for old values only). */
+const currentKey = () => {
+  const strong = (process.env.AI_SETTINGS_SECRET || process.env.SESSION_SECRET || "").trim();
+  if (process.env.NODE_ENV === "production" && strong.length < 16) throw new Error("secret storage is not configured");
+  return derive(sources()[0]);
+};
 
 export function encryptKey(plain: string) {
   const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", currentKey(), iv);

@@ -175,7 +175,7 @@ function Backup() {
 
 const EVENT: Record<string, string> = { login_ok: "تسجيل دخول", login_failed: "كلمة مرور خاطئة", login_blocked: "إيقاف مؤقت بعد محاولات خاطئة", logout: "تسجيل خروج",
   password_changed: "تغيير كلمة المرور", password_change_failed: "محاولة تغيير كلمة المرور بكلمة حالية خاطئة", password_change_blocked: "إيقاف محاولات تغيير كلمة المرور",
-  daftra_key_changed: "تغيير مفتاح دفترة", backup_downloaded: "تنزيل نسخة احتياطية" };
+  daftra_key_changed: "تغيير مفتاح دفترة", backup_download: "تنزيل نسخة احتياطية", export: "تصدير Excel" };
 const BAD_EVENT = new Set(["login_failed", "login_blocked", "password_change_failed", "password_change_blocked"]);
 
 /** Sign-ins, wrong passwords and blocks, so the owner can see an attempt that was not theirs. */
@@ -218,7 +218,7 @@ function Password() {
   return <form onSubmit={submit} className={`${box} space-y-3`}>
     <div className="text-sm font-bold">تغيير كلمة المرور</div>
     <label className="block"><span className={lbl}>كلمة المرور الحالية</span><input type={t} autoComplete="current-password" value={cur} onChange={e => setCur(e.target.value)} required className={inp} /></label>
-    <label className="block"><span className={lbl}>كلمة المرور الجديدة</span><input type={t} autoComplete="new-password" value={nw} onChange={e => setNw(e.target.value)} required minLength={MIN_PASSWORD} placeholder={`${MIN_PASSWORD} أحرف على الأقل`} className={inp} /></label>
+    <label className="block"><span className={lbl}>كلمة المرور الجديدة</span><input type={t} autoComplete="new-password" value={nw} onChange={e => setNw(e.target.value)} required minLength={MIN_PASSWORD} placeholder={`${MIN_PASSWORD} حرفًا على الأقل`} className={inp} /></label>
     <label className="block"><span className={lbl}>تأكيد كلمة المرور الجديدة</span><input type={t} autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} required className={inp} />
       {mismatch && <span className="mt-1 block text-xs text-red-700">غير مطابقة لكلمة المرور الجديدة</span>}</label>
     <label className="flex items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} />إظهار كلمات المرور</label>

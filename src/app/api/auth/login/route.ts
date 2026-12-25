@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { logSecurity } from "@/lib/security-log";
+import { securityEvent } from "@/lib/security-log";
 import { AUTH_UNAVAILABLE, COOKIE, checkPassword, cookieOptions, logAuthFault, newToken } from "@/lib/session";
 import { readSetting } from "@/lib/settings";
-import { clearRateLimit, clientIp, hitRateLimitDb, isRateLimited } from "@/lib/rate-limit";
+import { clearRateLimit, clientIp, hitRateLimitDb, isRateLimited, pruneRateLimits } from "@/lib/rate-limit";
 
 const LIMIT = 8, WINDOW = 15 * 60 * 1000;
 // one password guards the app: wrong guesses are also counted together, whatever address they come from
@@ -28,18 +28,19 @@ export async function POST(req: Request) {
     const known = mine.allowed && (await readSetting("last_login"))?.split("|")[1] === ip && ip !== "direct" && ip !== "unknown";
     const rl = !mine.allowed || known ? mine : await hitRateLimitDb(ALL_KEY, ALL_LIMIT, ALL_WINDOW, WINDOW);
     if (!rl.allowed) {
-      if (rl.justBlocked) await logSecurity("login_blocked", ip, mine.allowed ? "من عدة عناوين" : "");
+      if (rl.justBlocked) await securityEvent("login_blocked", mine.allowed ? { ip, note: "من عدة عناوين" } : { ip });
       return NextResponse.json({ error: TOO_MANY }, { status: 429 });
     }
     if (!(await checkPassword(typeof b?.password === "string" ? b.password : ""))) {
-      await logSecurity("login_failed", ip);
+      await securityEvent("login_failed", { ip });
       return NextResponse.json({ error: "كلمة المرور غير صحيحة." }, { status: 401 });
     }
     const token = await newToken();
     await clearRateLimit(key).catch(e => logAuthFault("clear login attempts", e));
+    await pruneRateLimits().catch(e => logAuthFault("prune login attempts", e));
+    await securityEvent("login_ok", { ip });
     // remember the last successful login (shown in settings as a simple security signal)
     await query("INSERT INTO app_settings(key, value, updated_at) VALUES('last_login', $1, now()) ON CONFLICT(key) DO UPDATE SET value=$1, updated_at=now()", [`${new Date().toISOString()}|${ip}`]).catch(() => {});
-    await logSecurity("login_ok", ip);
     const res = NextResponse.json({ ok: true });
     res.cookies.set(COOKIE, token, cookieOptions());
     return res;

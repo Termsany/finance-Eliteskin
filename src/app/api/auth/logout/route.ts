@@ -1,15 +1,18 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { COOKIE, cookieOptions, logAuthFault, revokeToken, verifyToken } from "@/lib/session";
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { COOKIE, cookieOptions, logAuthFault, revokeSessions, verifyToken } from "@/lib/session";
+import { securityEvent } from "@/lib/security-log";
 import { clientIp } from "@/lib/rate-limit";
-import { logSecurity } from "@/lib/security-log";
 
-/** Signs this device out: the cookie is cleared here and the session itself is ended on the server. */
-export async function POST(req: NextRequest) {
-  const token = req.cookies.get(COOKIE)?.value;
-  try { if (await verifyToken(token)) { await revokeToken(token); await logSecurity("logout", clientIp(req)); } }
-  catch (e) { logAuthFault("logout", e); }
-  // a relative address: behind the proxy req.url carries the container's own host
-  const res = new NextResponse(null, { status: 303, headers: { location: "/login" } });
+/**
+ * Sign out. A valid session is revoked on the server too (every copy of the cookie stops working), not just cleared
+ * in this browser. A request without a valid session only clears the cookie, so nobody else can sign the owner out.
+ */
+export async function POST(req: Request) {
+  try {
+    if (await verifyToken((await cookies()).get(COOKIE)?.value)) { await revokeSessions(); await securityEvent("logout", { ip: clientIp(req) }); }
+  } catch (e) { logAuthFault("logout", e); }
+  const res = NextResponse.redirect(new URL("/login", req.url), 303);
   res.cookies.set(COOKIE, "", { ...cookieOptions(), maxAge: 0 });
   return res;
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { cleanSub, daftraCfg, getSetting, setSecret, setSetting } from "@/lib/settings";
 import { clientIp } from "@/lib/rate-limit";
-import { logSecurity } from "@/lib/security-log";
+import { securityEvent } from "@/lib/security-log";
 import { syncDaftra, testDaftra } from "@/lib/daftra";
 
 export const maxDuration = 300;
@@ -29,7 +29,7 @@ export async function PUT(req: Request) {
   catch (e) { return NextResponse.json({ error: `دفترة رفضت الاتصال: ${String((e as Error).message).slice(0, 160)}` }, { status: 400 }); }
   if (b?.test_only) return NextResponse.json({ ok: true, tested: true });
   await setSetting("daftra_subdomain", sub); await setSetting("daftra_domain", domain); await setSecret("daftra_key", key);
-  await logSecurity("daftra_key_changed", clientIp(req));
+  await securityEvent("daftra_key_changed", { ip: clientIp(req) });
   void syncDaftra().catch(e => console.error("daftra sync after connect", e));
   return NextResponse.json({ ok: true });
 }
@@ -37,6 +37,6 @@ export async function PUT(req: Request) {
 export async function DELETE(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
   await setSecret("daftra_key", null);
-  await logSecurity("daftra_key_changed", clientIp(req), "حُذف المفتاح");
+  await securityEvent("daftra_key_changed", { ip: clientIp(req), note: "حُذف المفتاح" });
   return NextResponse.json({ ok: true });
 }

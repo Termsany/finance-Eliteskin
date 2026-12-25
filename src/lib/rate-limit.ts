@@ -77,6 +77,11 @@ export async function clearRateLimit(key: string) {
   await query("DELETE FROM login_attempts WHERE key=$1", [key]);
 }
 
+/** Drops attempt rows that are neither blocked nor recent, so the table does not grow with every address that ever tried. */
+export async function pruneRateLimits() {
+  await query("DELETE FROM login_attempts WHERE window_started_at < now() - interval '2 days' AND (blocked_until IS NULL OR blocked_until < now())");
+}
+
 /**
  * The client address used for attempt limits. X-Forwarded-For is sent by the client and can say anything, so it is
  * trusted only when TRUSTED_PROXY_HOPS says how many proxies of ours stand in front of the app (1 for the VPS: nginx →

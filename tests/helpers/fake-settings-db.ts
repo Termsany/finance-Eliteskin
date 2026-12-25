@@ -7,8 +7,8 @@ export function createFakeSettingsDb(initial: Record<string, string> = {}) {
   const store = new Map<string, string>(Object.entries(initial));
   let failWhen: ((sql: string, params: unknown[]) => boolean) | null = null;
   const log: string[] = [];
-  /** Hashes of the sessions signed out, and the security events recorded. */
-  const revoked = new Set<string>(), events: string[] = [];
+  /** The security events recorded. */
+  const events: string[] = [];
 
   function exec(target: Map<string, string>, sql: string, params: unknown[] = []) {
     log.push(sql.replace(/\s+/g, " ").trim());
@@ -23,11 +23,7 @@ export function createFakeSettingsDb(initial: Record<string, string> = {}) {
       return { rows: [], rowCount: 1 };
     }
     if (/^DELETE FROM app_settings WHERE key=\$1/i.test(sql)) { target.delete(String(params[0])); return { rows: [], rowCount: 1 }; }
-    if (/^INSERT INTO revoked_sessions/i.test(sql)) { revoked.add(String(params[0])); return { rows: [], rowCount: 1 }; }
-    if (/^DELETE FROM revoked_sessions/i.test(sql)) return { rows: [], rowCount: 0 };
-    if (/^SELECT 1 FROM revoked_sessions/i.test(sql)) return { rows: revoked.has(String(params[0])) ? [{}] : [], rowCount: 0 };
-    if (/^DELETE FROM security_events/i.test(sql)) return { rows: [], rowCount: 0 };
-    if (/^INSERT INTO security_events/i.test(sql)) { events.push(String(params[0])); return { rows: [], rowCount: 1 }; }
+    if (/^INSERT INTO audit_logs/i.test(sql)) { events.push(String(params[1])); return { rows: [], rowCount: 1 }; }
     if (/login_attempts/i.test(sql)) return { rows: [], rowCount: 0 };
     throw new Error(`fake db: unexpected statement ${sql}`);
   }
@@ -50,7 +46,7 @@ export function createFakeSettingsDb(initial: Record<string, string> = {}) {
     };
   };
   return {
-    store, log, revoked, events, query, connect,
+    store, log, events, query, connect,
     failOn(fn: ((sql: string, params: unknown[]) => boolean) | null) { failWhen = fn; },
   };
 }
