@@ -18,9 +18,6 @@ export function activeIn(e: AppExpense, m: string) {
   return (e.date || "").slice(0, 7) === m;
 }
 
-/** Synthetic account per category, coded 5·… so the P&L counts it as an operating expense. Ids are negative to never clash with Daftra. */
-export const catAccount = (cat: string) => { const i = (CATS as readonly string[]).indexOf(cat); const n = i < 0 ? CATS.length : i; return { id: -(n + 1), code: `5·${n + 1}`, name: `مصروفات البرنامج: ${cat}` }; };
-
 /** Monthly fixed costs in the shape the finance engine plans with. */
 export function toFixed(list: AppExpense[]) {
   return list.filter(e => e.type !== "once" && e.start).map(e => ({ id: String(e.id), name: e.name, category: e.cat, monthly_amount: e.amount,

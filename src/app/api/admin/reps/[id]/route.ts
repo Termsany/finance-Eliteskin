@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { pool, query } from "@/lib/db";
+import { recordId } from "@/lib/request-ids";
 
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const u = await getCurrentUser(); if (!u) return forbidden();
   const { id } = await params;
-  const repId = Number(id);
-  if (!Number.isFinite(repId)) return NextResponse.json({ error: "معرف غير صحيح" }, { status: 400 });
+  const repId = recordId(id);
+  if (!repId) return NextResponse.json({ error: "معرف غير صحيح" }, { status: 400 });
   const b = await req.json().catch(() => null) as { name?: string; active?: boolean; sample_pct?: number | null; promo_pct?: number | null } | null;
   if (!b) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
 
@@ -35,8 +36,8 @@ const HISTORY = ["sample_records", "promo_expenses", "rep_budgets"];
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const u = await getCurrentUser(); if (!u) return forbidden();
   const { id } = await params;
-  const repId = Number(id);
-  if (!Number.isInteger(repId)) return NextResponse.json({ error: "معرف غير صحيح" }, { status: 400 });
+  const repId = recordId(id);
+  if (!repId) return NextResponse.json({ error: "معرف غير صحيح" }, { status: 400 });
   const c = await pool.connect();
   try {
     await c.query("BEGIN");

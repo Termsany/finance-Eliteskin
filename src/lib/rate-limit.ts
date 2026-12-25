@@ -3,7 +3,8 @@
 // is shared across all app instances — unlike a per-process in-memory map.
 import { pool, query } from "./db";
 
-export type RlResult = { allowed: boolean; retryAfterMs: number };
+/** `justBlocked` is true only for the hit that starts a block, so it is reported once. */
+export type RlResult = { allowed: boolean; retryAfterMs: number; justBlocked?: boolean };
 
 type Row = { attempts: number; window_started_at: Date; blocked_until: Date | null; now: Date };
 
@@ -53,7 +54,7 @@ export async function hitRateLimitDb(
         [key, attempts, blockMs],
       );
       await client.query("COMMIT");
-      return { allowed: false, retryAfterMs: blockMs };
+      return { allowed: false, retryAfterMs: blockMs, justBlocked: true };
     }
     await client.query("UPDATE login_attempts SET attempts=$2 WHERE key=$1", [key, attempts]);
     await client.query("COMMIT");

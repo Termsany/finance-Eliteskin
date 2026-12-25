@@ -1,3 +1,4 @@
+import { UserError } from "@/lib/request-ids";
 import { pool, query } from "@/lib/db";
 import { finSettings } from "@/lib/fin-settings";
 import { prevMonth, r2, r3 } from "@/lib/fmt";
@@ -121,7 +122,7 @@ export async function editBudget(month: string, productId: number, e: { sample_p
   await ensureBudgets(month);
   const row = (await query<{ prev_units: string; prev_sales: string; sample_pct: string; promo_pct: string }>(
     "SELECT prev_units, prev_sales, sample_pct, promo_pct FROM product_budgets WHERE month=$1 AND product_id=$2", [month, productId])).rows[0];
-  if (!row) throw new Error("لا توجد ميزانية لهذا الصنف في هذا الشهر.");
+  if (!row) throw new UserError("لا توجد ميزانية لهذا الصنف في هذا الشهر.");
   const ok = (v: unknown) => v != null && Number.isFinite(Number(v)) && Number(v) >= 0;
   const sp = e.sample_pct !== undefined && ok(e.sample_pct) && Number(e.sample_pct) <= 100 ? Number(e.sample_pct) : Number(row.sample_pct);
   const pp = e.promo_pct !== undefined && ok(e.promo_pct) && Number(e.promo_pct) <= 100 ? Number(e.promo_pct) : Number(row.promo_pct);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
+import { recordId } from "@/lib/request-ids";
 
 /** «الميدان» products and the Daftra product each is costed and measured against. */
 export async function GET() {
@@ -16,7 +17,7 @@ export async function GET() {
 export async function PUT(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as { crm_product_id?: string; product_id?: number | null } | null;
-  if (!b?.crm_product_id) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
+  if (!b?.crm_product_id || typeof b.crm_product_id !== "string" || (b.product_id && !recordId(b.product_id))) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
   const pid = b.product_id ? Number(b.product_id) : null;
   if (pid && !(await query("SELECT 1 FROM daftra_products WHERE id=$1", [pid])).rowCount) return NextResponse.json({ error: "الصنف غير موجود" }, { status: 400 });
   await query("UPDATE sample_product_map SET product_id=$2, manual=$3, updated_at=now() WHERE crm_product_id=$1", [b.crm_product_id, pid, pid !== null]);

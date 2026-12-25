@@ -1,8 +1,8 @@
-import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { pool } from "@/lib/db";
+import { pool, query } from "@/lib/db";
 import { readSetting } from "@/lib/settings";
 
 /**
@@ -53,18 +53,27 @@ async function passwordVersion(): Promise<string> {
 /** Changing the password bumps its version, which signs out every other device. Pass the version just committed to skip the read. */
 export async function newToken(version?: string) {
   const v = version ?? await passwordVersion();
-  const body = Buffer.from(JSON.stringify({ t: Date.now(), v })).toString("base64url");
+  const body = Buffer.from(JSON.stringify({ t: Date.now(), v, n: randomBytes(9).toString("base64url") })).toString("base64url");
   return `${body}.${mac(body)}`;
 }
-/** True only for a well-signed, unexpired token of the current version; any fault (read error, bad config) answers false. */
+/** What identifies a session in revoked_sessions: the hash of its signed part (never the token itself). */
+const tokenId = (token: string) => createHash("sha256").update(token.split(".")[0]).digest("hex");
+/** Ends this session on the server, so a copy of its cookie stops working too. Only a token this app signed is recorded. */
+export async function revokeToken(token: string | undefined) {
+  if (!(await verifyToken(token))) return;
+  await query("INSERT INTO revoked_sessions(token_hash, expires_at) VALUES($1, now() + make_interval(secs => $2)) ON CONFLICT DO NOTHING", [tokenId(token!), MAX_AGE]);
+  await query("DELETE FROM revoked_sessions WHERE expires_at < now()"); // past their two weeks they are refused by age anyway
+}
+/** True only for a well-signed, unexpired token of the current version that was not signed out; any fault (read error, bad config) answers false. */
 export async function verifyToken(token: string | undefined) {
   if (!token || !token.includes(".")) return false;
   try {
-    const [body, m] = token.split(".");
-    if (!m || !eq(m, mac(body))) return false;
+    const [body, m, ...rest] = token.split(".");
+    if (!m || rest.length || !eq(m, mac(body))) return false;
     const p = JSON.parse(Buffer.from(body, "base64url").toString()) as { t: number; v: string };
     if (typeof p.t !== "number" || !(Date.now() - p.t < MAX_AGE * 1000) || p.t > Date.now() + 60_000) return false;
-    return p.v === await passwordVersion();
+    if (p.v !== await passwordVersion()) return false;
+    return !(await query("SELECT 1 FROM revoked_sessions WHERE token_hash=$1", [tokenId(token)])).rows.length;
   } catch { return false; }
 }
 /** HttpOnly, SameSite=Lax, Path=/, and Secure in production (COOKIE_INSECURE=1 turns Secure off for a plain-HTTP setup). */

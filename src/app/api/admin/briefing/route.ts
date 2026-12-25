@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
+import { postPublicJson, publicHttpsUrl } from "@/lib/safe-url";
 import { loadToday } from "@/lib/today-data";
 
 /** The morning report is the text of the daily summary: same figures, same list. */
@@ -20,13 +21,14 @@ export async function PUT(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
   const { setSetting } = await import("@/lib/settings");
   const b = await req.json().catch(() => null) as { webhook?: unknown; hour?: unknown } | null;
-  if (b && "webhook" in b) {
+  if (!b || typeof b !== "object") return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
+  if ("webhook" in b) {
     const w = String(b.webhook || "").trim();
-    if (w && !/^https:\/\/.+/.test(w)) return NextResponse.json({ error: "يجب أن يبدأ الرابط بـ https://" }, { status: 400 });
+    if (w && !publicHttpsUrl(w)) return NextResponse.json({ error: "يجب أن يكون الرابط عنوانًا عامًا يبدأ بـ https://" }, { status: 400 });
     await setSetting("briefing_webhook", w || null);
     if (!w) await setSetting("briefing_last_sent", null);
   }
-  if (b && "hour" in b) { const h = Number(b.hour); if (!(h >= 0 && h <= 23)) return NextResponse.json({ error: "ساعة غير صحيحة" }, { status: 400 }); await setSetting("briefing_hour", String(Math.floor(h))); }
+  if ("hour" in b) { const h = Number(b.hour); if (!(h >= 0 && h <= 23)) return NextResponse.json({ error: "ساعة غير صحيحة" }, { status: 400 }); await setSetting("briefing_hour", String(Math.floor(h))); }
   return NextResponse.json({ ok: true });
 }
 
@@ -38,7 +40,7 @@ export async function POST() {
   if (!url) return NextResponse.json({ error: "لم يُحدَّد رابط للتقرير الصباحي" }, { status: 400 });
   const b = await buildTodayBriefing();
   try {
-    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: b.text, content: b.text, title: b.title }), signal: AbortSignal.timeout(15000) });
+    const r = await postPublicJson(url, { text: b.text, content: b.text, title: b.title });
     if (!r.ok) return NextResponse.json({ error: `الخادم ردّ بخطأ ${r.status}` }, { status: 502 });
     return NextResponse.json({ ok: true });
   } catch { return NextResponse.json({ error: "تعذر الوصول للرابط" }, { status: 502 }); }

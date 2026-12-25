@@ -3,6 +3,10 @@
 server {
     listen 80;
     server_name finance.eliteskinsa.com;
+    server_tokens off;
+    client_max_body_size 10m;
+    client_body_timeout 15s;
+    client_header_timeout 15s;
 
     location / {
         proxy_pass http://127.0.0.1:3200;

@@ -18,7 +18,8 @@ RUN a=$(node -p process.arch); for i in 1 2 3; do \
 FROM deps AS builder
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm run build
+# file tracing copies the whole project into the output; what the app never reads at run time stays out of the server image
+RUN npm run build && cd .next/standalone && rm -rf src tests deploy backups Dockerfile docker-compose.yml CLAUDE.md AGENTS.md README.md
 
 FROM node:22-alpine AS runner
 WORKDIR /app

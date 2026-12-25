@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { pool, query } from "@/lib/db";
 import { cleanOrder, allocate, orderAmount, type OffsetStatus } from "@/lib/offsets";
+import { recordId, safeError } from "@/lib/request-ids";
 import { loadOrders } from "@/lib/offsets-data";
 
 const bad = (m: string) => NextResponse.json({ error: m }, { status: 400 });
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
         [id, i, it.item, it.product_id, it.qty, it.client_price, it.my_price]); }
     await client.query("COMMIT");
     return NextResponse.json({ ok: true, id: Number(id) });
-  } catch (e) { await client.query("ROLLBACK"); return NextResponse.json({ error: String((e as Error).message || e) }, { status: 500 }); }
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); const x = safeError("offsets", e); return NextResponse.json({ error: x.error }, { status: x.status }); }
   finally { client.release(); }
 }
 
@@ -41,8 +42,8 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
-  const id = Number(b?.id);
-  if (!Number.isInteger(id) || id <= 0) return bad("طلب غير صحيح");
+  const id = recordId(b?.id);
+  if (!id) return bad("طلب غير صحيح");
   const action = b?.action ? String(b.action) : "";
   const cur = (await query<{ status: OffsetStatus }>("SELECT status FROM offset_orders WHERE id=$1", [id])).rows[0];
   if (!cur) return bad("الطلب غير موجود");
@@ -87,7 +88,7 @@ export async function PATCH(req: Request) {
         [id, i, it.item, it.product_id, it.qty, it.client_price, it.my_price]); }
     await client.query("COMMIT");
     return NextResponse.json({ ok: true });
-  } catch (e) { await client.query("ROLLBACK"); return NextResponse.json({ error: String((e as Error).message || e) }, { status: 500 }); }
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); const x = safeError("offsets", e); return NextResponse.json({ error: x.error }, { status: x.status }); }
   finally { client.release(); }
 }
 
@@ -115,14 +116,14 @@ export async function PUT(req: Request) {
     }
     await client.query("COMMIT");
     return NextResponse.json({ ok: true, settled: parts.length });
-  } catch (e) { await client.query("ROLLBACK"); return NextResponse.json({ error: String((e as Error).message || e) }, { status: 500 }); }
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); const x = safeError("offsets", e); return NextResponse.json({ error: x.error }, { status: x.status }); }
   finally { client.release(); }
 }
 
 export async function DELETE(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
-  const id = Number(new URL(req.url).searchParams.get("id"));
-  if (!Number.isInteger(id) || id <= 0) return bad("طلب غير صحيح");
+  const id = recordId(new URL(req.url).searchParams.get("id"));
+  if (!id) return bad("طلب غير صحيح");
   await query("DELETE FROM offset_orders WHERE id=$1", [id]);
   return NextResponse.json({ ok: true });
 }

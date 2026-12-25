@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { editBudget, ensureBudgets, loadBudgets, resetProductPct, FREEZE_DAY } from "@/lib/budgets";
+import { recordId, safeError } from "@/lib/request-ids";
 import { riyadhToday } from "@/lib/riyadh-day";
 
 const MONTH = /^20\d\d-(0[1-9]|1[0-2])$/;
@@ -16,7 +17,7 @@ export async function GET(req: Request) {
 /** Recompute the month's figures from the previous month's sales now: { month } (manual figures are kept). */
 export async function POST(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
-  const b = await req.json().catch(() => ({})) as { month?: string };
+  const b = (await req.json().catch(() => null) ?? {}) as { month?: string };
   await ensureBudgets(monthOf(b.month), true);
   return NextResponse.json({ ok: true });
 }
@@ -29,10 +30,11 @@ export async function PUT(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
   const b = await req.json().catch(() => null) as { month?: string; product_id?: number; reset_pct?: boolean; sample_pct?: number | null; promo_pct?: number | null;
     as_default?: boolean; sample_override?: number | null; promo_override?: number | null; note?: string } | null;
-  if (!b?.product_id) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
-  if (b.reset_pct) { await resetProductPct(Number(b.product_id)); return NextResponse.json({ ok: true }); }
+  const pid = recordId(b?.product_id);
+  if (!b || !pid) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
+  if (b.reset_pct) { await resetProductPct(pid); return NextResponse.json({ ok: true }); }
   try {
-    await editBudget(monthOf(b.month), Number(b.product_id), b);
-  } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : "تعذر الحفظ." }, { status: 400 }); }
+    await editBudget(monthOf(b.month), pid, b);
+  } catch (e) { const x = safeError("budgets", e); return NextResponse.json({ error: x.error }, { status: x.status }); }
   return NextResponse.json({ ok: true });
 }

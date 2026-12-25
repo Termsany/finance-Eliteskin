@@ -1,4 +1,5 @@
 import { getSetting, setSetting } from "@/lib/settings";
+import { postPublicJson } from "@/lib/safe-url";
 import { riyadhToday } from "@/lib/finance";
 
 /** The Riyadh hour right now (0–23). */
@@ -20,10 +21,9 @@ export async function pushBriefingIfDue() {
   const { loadToday } = await import("@/lib/today-data");
   const b = (await loadToday()).briefing;
   try {
-    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: b.text, content: b.text, title: b.title }), signal: AbortSignal.timeout(15000) });
+    const r = await postPublicJson(url, { text: b.text, content: b.text, title: b.title });
     // mark sent only on success, so a transient failure retries on the next tick
     if (r.ok) await setSetting("briefing_last_sent", today);
     else console.error("briefing push", r.status);
-  } catch (e) { console.error("briefing push", e); }
+  } catch (e) { console.error("briefing push:", (e as Error)?.name); }
 }

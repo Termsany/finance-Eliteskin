@@ -3,6 +3,8 @@ import { forbidden, getCurrentUser } from "@/lib/session";
 import { query } from "@/lib/db";
 import { type PromoType } from "@/lib/samples";
 import { productBudget } from "@/lib/budgets";
+import { recordId } from "@/lib/request-ids";
+import { isDay } from "@/lib/amount";
 import { riyadhToday } from "@/lib/riyadh-day";
 
 const TYPES: PromoType[] = ["pms", "lunch", "rtd", "other"];
@@ -14,6 +16,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const month = url.searchParams.get("month") || riyadhToday().slice(0, 7);
   const repId = url.searchParams.get("rep_id");
+  if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(month) || (repId && !recordId(repId))) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
   const where = repId ? "AND pe.rep_id=$2" : "";
   const vals: unknown[] = [month];
   if (repId) vals.push(Number(repId));
@@ -28,6 +31,8 @@ export async function POST(req: Request) {
   const u = await getCurrentUser(); if (!u) return forbidden();
   const b = await req.json().catch(() => null) as { rep_id?: number; expense_date?: string; promo_type?: string; other_desc?: string; amount?: number; place?: string; doctors?: string[]; attendees?: number; product_id?: number | null; attendee_list?: Attendee[]; notes?: string; override_reason?: string } | null;
   if (!b?.rep_id || !b.expense_date || !b.promo_type || !b.amount || b.amount <= 0) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
+  // the budget check below compares the amount, so it must be a real number (a text amount would slip through it)
+  if (typeof b.amount !== "number" || !Number.isFinite(b.amount) || b.amount > 1e9 || !recordId(b.rep_id) || !isDay(String(b.expense_date)) || (b.product_id && !recordId(b.product_id))) return NextResponse.json({ error: "بيانات غير صحيحة" }, { status: 400 });
   if (!TYPES.includes(b.promo_type as PromoType)) return NextResponse.json({ error: "نوع غير صحيح" }, { status: 400 });
   if (b.promo_type === "other" && !b.other_desc?.trim()) return NextResponse.json({ error: "يُرجى كتابة وصف النوع." }, { status: 400 });
 

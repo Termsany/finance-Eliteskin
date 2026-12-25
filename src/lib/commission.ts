@@ -14,7 +14,6 @@ export type Tier = { from: number; rate: number };
 export type CommBasis = "invoiced" | "collected";
 export type CommPeriod = "month" | "quarter";
 export type CommSettings = { tiers: Tier[]; reps: Record<string, Tier[]>; basis: CommBasis; period: CommPeriod };
-export const DEFAULT_COMM: CommSettings = { tiers: [], reps: {}, basis: "invoiced", period: "month" };
 
 /** Tiers sorted, with bad rows dropped (from 0–500%, rate 0–50%). */
 export function cleanTiers(t: unknown): Tier[] {

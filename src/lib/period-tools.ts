@@ -38,7 +38,6 @@ export function spreadEntries<T extends { id: number; date: string; amount: numb
 }
 
 export type AgingRow = { key: string; name: string; qty: number; unit: number; value: number; buckets: number[]; oldest_days: number; provision: number };
-export const AGE_BUCKETS = ["حتى ٦ أشهر", "٦–١٢ شهراً", "١٢–١٨ شهراً", "أكثر من ١٨ شهراً"];
 
 /**
  * Ages the stock on hand first-in-first-out: what is left is the latest purchases, so the quantity on hand is matched to

@@ -11,6 +11,7 @@ export async function GET(req: Request) {
   const u = await getCurrentUser(); if (!u) return forbidden();
   const url = new URL(req.url);
   const month = url.searchParams.get("month") || riyadhToday().slice(0, 7);
+  if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) return NextResponse.json({ error: "شهر غير صحيح" }, { status: 400 });
   const reps = (await query<{ id: number; name: string; product_id: string | null; product_name: string | null; active: boolean }>(
     `SELECT r.id, r.name, r.product_id::text, p.name as product_name, r.active
      FROM reps r LEFT JOIN daftra_products p ON p.id = r.product_id WHERE r.active ORDER BY r.name`)).rows

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { sendJson } from "@/lib/send-json";
 import { useCallback, useEffect, useState } from "react";
+import { MIN_PASSWORD, passwordProblem } from "@/lib/password-policy";
 import { useToast } from "@/components/Toast";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -18,6 +19,7 @@ export default function SettingsClient() {
     <Briefing />
     <Password />
     <Backup />
+    <Security />
     <div className={`${box} flex items-center justify-between gap-3`}>
       <div><div className="text-sm font-bold">المظهر</div><div className="mt-0.5 text-xs text-[var(--muted)]">الوضع الليلي أريح للعين ليلاً. يُحفظ الاختيار على هذا الجهاز.</div></div>
       <ThemeToggle className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--navy)]" />
@@ -171,13 +173,39 @@ function Backup() {
   </div>;
 }
 
+const EVENT: Record<string, string> = { login_ok: "تسجيل دخول", login_failed: "كلمة مرور خاطئة", login_blocked: "إيقاف مؤقت بعد محاولات خاطئة", logout: "تسجيل خروج",
+  password_changed: "تغيير كلمة المرور", password_change_failed: "محاولة تغيير كلمة المرور بكلمة حالية خاطئة", password_change_blocked: "إيقاف محاولات تغيير كلمة المرور",
+  daftra_key_changed: "تغيير مفتاح دفترة", backup_downloaded: "تنزيل نسخة احتياطية" };
+const BAD_EVENT = new Set(["login_failed", "login_blocked", "password_change_failed", "password_change_blocked"]);
+
+/** Sign-ins, wrong passwords and blocks, so the owner can see an attempt that was not theirs. */
+function Security() {
+  const [d, setD] = useState<{ events: { at: string; kind: string; ip: string; detail: string }[]; suspicious_24h: number } | null>(null); const [err, setErr] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/admin/security", { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
+      .then(j => { if (live) setD(j); }).catch(() => { if (live) setErr(true); });
+    return () => { live = false; };
+  }, []);
+  return <div className={box}>
+    <div className="text-sm font-bold">الدخول والأمان</div>
+    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">آخر عمليات الدخول ومحاولات كلمة المرور. إذا ظهر دخول لم تقم به فغيّر كلمة المرور فورًا، وستُغلق بقية الأجهزة.</p>
+    {err && <div className="mt-2 text-xs text-[var(--muted)]">تعذّرت قراءة السجل.</div>}
+    {d && d.suspicious_24h > 0 && <div role="status" className="mt-2 text-xs font-bold text-[var(--danger)]">{`محاولات غير ناجحة خلال آخر 24 ساعة: ${d.suspicious_24h}`}</div>}
+    {d && (d.events.length ? <ul className="mt-2 max-h-56 divide-y divide-[var(--border)] overflow-y-auto text-xs leading-5">
+      {d.events.map((e, i) => <li key={i} className="flex flex-wrap justify-between gap-x-3 py-1.5"><span className={BAD_EVENT.has(e.kind) ? "font-bold text-[var(--danger)]" : ""}>{EVENT[e.kind] || e.kind}{e.detail ? ` — ${e.detail}` : ""}</span>
+        <span className="text-[var(--muted)]">{when(e.at)}{e.ip ? <> · <bdi dir="ltr">{e.ip}</bdi></> : null}</span></li>)}
+    </ul> : <div className="mt-2 text-xs text-[var(--muted)]">لا توجد أحداث مسجَّلة بعد.</div>)}
+  </div>;
+}
+
 function Password() {
   const [cur, setCur] = useState(""); const [nw, setNw] = useState(""); const [again, setAgain] = useState(""); const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const mismatch = again.length > 0 && again !== nw;
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setMsg(null);
-    if (nw.length < 8) return setMsg({ ok: false, text: "يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف" });
+    { const weak = passwordProblem(nw); if (weak) return setMsg({ ok: false, text: weak }); }
     if (nw !== again) return setMsg({ ok: false, text: "تأكيد كلمة المرور غير مطابق" });
     if (nw === cur) return setMsg({ ok: false, text: "يجب أن تختلف كلمة المرور الجديدة عن الحالية" });
     setBusy(true);
@@ -190,7 +218,7 @@ function Password() {
   return <form onSubmit={submit} className={`${box} space-y-3`}>
     <div className="text-sm font-bold">تغيير كلمة المرور</div>
     <label className="block"><span className={lbl}>كلمة المرور الحالية</span><input type={t} autoComplete="current-password" value={cur} onChange={e => setCur(e.target.value)} required className={inp} /></label>
-    <label className="block"><span className={lbl}>كلمة المرور الجديدة</span><input type={t} autoComplete="new-password" value={nw} onChange={e => setNw(e.target.value)} required minLength={8} placeholder="8 أحرف على الأقل" className={inp} /></label>
+    <label className="block"><span className={lbl}>كلمة المرور الجديدة</span><input type={t} autoComplete="new-password" value={nw} onChange={e => setNw(e.target.value)} required minLength={MIN_PASSWORD} placeholder={`${MIN_PASSWORD} أحرف على الأقل`} className={inp} /></label>
     <label className="block"><span className={lbl}>تأكيد كلمة المرور الجديدة</span><input type={t} autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} required className={inp} />
       {mismatch && <span className="mt-1 block text-xs text-red-700">غير مطابقة لكلمة المرور الجديدة</span>}</label>
     <label className="flex items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} />إظهار كلمات المرور</label>
