@@ -19,6 +19,7 @@ import { readPromises } from "@/lib/promises-data";
 import { monthBreaches } from "@/lib/discounts-data";
 import { productOwners } from "@/lib/commission-data";
 import { computeCommissions, refreshRates } from "@/lib/commission-data";
+import { loadCoverage, loadOverview } from "@/lib/overview-data";
 import { briefingText, buildActions, cashVerdict, collectionMeter, health, hideAction, visibleActions, type Hidden, type Level } from "@/lib/today";
 
 
@@ -33,11 +34,10 @@ export async function setHidden(id: string | null, mode: "snooze" | "done" | "re
   await updateSettingJson<Hidden>("today_hidden", cur => hideAction(cur && typeof cur === "object" ? cur : {}, id, mode, today));
 }
 
-/** The samples page's own alerts, without holding the summary up when «الميدان» is slow to answer. */
-async function sampleAlerts(month: string): Promise<Array<{ level: Level; title: string }>> {
+/** The samples page's own figures and alerts, without holding the summary up when «الميدان» is slow to answer. */
+async function sampleInsights(month: string) {
   const slow = new Promise<null>(res => setTimeout(() => res(null), 4000));
-  const got = await Promise.race([loadInsights(month).then(x => x.alerts).catch(() => null), slow]);
-  return (got || []).map(a => ({ level: a.level, title: a.title }));
+  return Promise.race([loadInsights(month).catch(() => null), slow]);
 }
 
 /**
@@ -56,10 +56,11 @@ export async function loadToday() {
     query<{ ok: boolean | null; message: string | null; skipped: number }>("SELECT ok, message, skipped FROM daftra_sync WHERE id=1").then(r => r.rows[0]).catch(() => undefined),
   ]);
   const last90 = computeFinance(inp, addDays(today, -89), today);
-  const [supply, samples, real, focus, promises, owners, comm] = await Promise.all([loadSupply({ inp, fin, cash, deals }), sampleAlerts(cur), loadRealProfit(inp, last90).catch(() => null),
+  const [supply, insights, real, focus, promises, owners, comm, , coverage] = await Promise.all([loadSupply({ inp, fin, cash, deals }), sampleInsights(cur), loadRealProfit(inp, last90).catch(() => null),
     loadSalesFocus({ inp }).catch(() => null), readPromises().then(l => promiseRows(l, inp.payments, today)).catch(() => null),
     productOwners().catch(() => ({} as Record<string, string>)),
-    computeCommissions(inp, [addMonths(cur, -1), cur]).catch(() => null), refreshRates(inp).catch(() => null)]);
+    computeCommissions(inp, [addMonths(cur, -1), cur]).catch(() => null), refreshRates(inp).catch(() => null), loadCoverage()]);
+  const samples: Array<{ level: Level; title: string }> = (insights?.alerts || []).map(a => ({ level: a.level, title: a.title }));
   const opexBudget = await budgetToday(today).catch(() => null);
   // the agreements' alerts come once every 15 days (for the whole of that day), not every day
   const dealsLast = await getSetting("deals_alert_last").catch(() => null), dealList = dealAlerts(deals, today);
@@ -142,8 +143,12 @@ export async function loadToday() {
       order: { label: supply.label, total: supply.approved ? supply.approved.total : supply.order.total, count: supply.approved ? supply.approved.lines.length : supply.order.count, approved: !!supply.approved } },
   };
   const month = { label: supply.label, sales: mon.kpi.sales, net: mon.kpi.net, targets: cash.targets };
+  // «نظرة على الشركة»: a failure here leaves the rest of the summary standing
+  const overview = await loadOverview({ inp, fin, mon, insights, coverage, lapsed: focus ? focus.counts.lapsed : null, budget: opexBudget?.now ?? null,
+    sales: { actual: mon.kpi.sales, target: budget.sales.target, expected: budget.sales.expected_by_now, day: budget.day, days: budget.days } })
+    .catch(e => { console.error("overview error:", e); return null; });
   return {
-    today, money, month, budget, collect, actions,
+    overview, today, money, month, budget, collect, actions,
     health: health(fin.monthly as Array<{ m: string; sales: number; net: number }>, today, fin.plan.break_even_sales),
     chart: [...closed.slice(-5), ...(fin.monthly as Array<{ m: string; sales: number; cogs: number; net: number }>).filter(m => String(m.m) === cur)].map(m => ({ m: String(m.m), sales: Math.round(m.sales), net: Math.round(m.net) })),
     briefing: briefingText({ today, cash: { total: money.cash.total, verdict: verdict.text }, ar: money.ar, ap: money.ap, collect,

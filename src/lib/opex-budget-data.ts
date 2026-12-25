@@ -1,6 +1,6 @@
 import { loadInput } from "@/lib/finance";
 import { finSettings } from "@/lib/fin-settings";
-import { addMonths, monthLabel } from "@/lib/fmt";
+import { addMonths, monthLabel, r2 } from "@/lib/fmt";
 import { fiscalMonths } from "@/lib/goal";
 import { loadGoal } from "@/lib/goal-data";
 import { loadExpenses } from "@/lib/expenses-data";
@@ -80,9 +80,12 @@ export async function budgetToday(today = riyadhToday()) {
   const saved = y.months.some(m => budgetOf(store, {}, m).source === "plan");
   const flat = saved ? {} : x.budget;
   const label = (k: keyof typeof CATS) => CATS[k].label;
-  if (!saved && !Object.keys(flat).length) return { year: y.months[0], label: yearLabel(y.months), missing: true, month: [], ytd: [] };
-  const a = budgetAlerts(track({ entries: x.entries, months: y.months, today, budget: m => budgetOf(store, flat, m).b }));
+  if (!saved && !Object.keys(flat).length) return { year: y.months[0], label: yearLabel(y.months), missing: true, month: [], ytd: [], now: null };
+  const t = track({ entries: x.entries, months: y.months, today, budget: m => budgetOf(store, flat, m).b }), a = budgetAlerts(t);
+  const pace = t.rows.flatMap(r => r.pace ? [r.pace] : []), sum = (k: "budget" | "actual" | "expected") => r2(pace.reduce((s, p) => s + p[k], 0));
   return { year: y.months[0], label: yearLabel(y.months), missing: !saved,
+    /** this month over all headings: its budget, what was spent, and what is usually spent by today */
+    now: pace.length ? { budget: sum("budget"), actual: sum("actual"), expected: sum("expected") } : null,
     month: a.month.map(b => ({ ...b, state: b.state as "over" | "ahead", label: label(b.cat) })),
     ytd: a.ytd.map(b => ({ ...b, label: label(b.cat) })) };
 }

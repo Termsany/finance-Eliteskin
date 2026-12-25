@@ -6,6 +6,7 @@ import type { Open, Tab } from "./AccountsHub";
 import { sar, num, ExcelBtn } from "./kit";
 import { useToast } from "@/components/Toast";
 import { GoalCard } from "./goal";
+import { Overview } from "./overview";
 import { MONTHS_AR as MONTHS } from "@/lib/fmt";
 import type { TodayData } from "@/lib/today-data";
 import type { Action } from "@/lib/today";
@@ -104,6 +105,9 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
         <ExcelBtn href={excel} />
       </div>
     </header>
+
+    {/* the company at a glance: ahead or behind, and eight figures that open their sections */}
+    {t.overview && <Overview data={t.overview} go={go} />}
 
     {/* 1 — where the money is today: four cards, the chosen one opens below */}
     <section aria-label="أين أموالك اليوم">
