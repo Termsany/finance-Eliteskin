@@ -21,19 +21,20 @@ import { SamplesTab } from "./samples";
 import { DealsTab } from "./deals";
 import { CommissionsTab } from "./commissions";
 import { FxAlert } from "./fx";
+import { PayrollTab } from "./payroll";
 
 export type AccData = FinData;
 /** Old tab names ("ar", "ap", "pricing") still work so restored links keep opening the right place. */
-export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "deals" | "commissions" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
+export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "deals" | "commissions" | "payroll" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
 export type Open = (kind: PartyKind, name: string, id?: number | null) => void;
 const ALIAS: Partial<Record<Tab, Tab>> = { collections: "clients", offsets: "suppliers", cash: "pnl", ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
 const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["clients", "العملاء والتحصيل", "doctors"], ["suppliers", "الموردون", "send"], ["expenses", "المصروفات", "wallet"],
-  ["pnl", "الأرباح والسيولة", "reports"], ["statements", "القوائم المالية", "file"], ["vat", "الضريبة", "file"], ["samples", "العينات والدعاية", "samples"], ["deals", "اتفاقيات العيادات", "signature"], ["commissions", "العمولات", "coverage"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
+  ["pnl", "الأرباح والسيولة", "reports"], ["statements", "القوائم المالية", "file"], ["payroll", "الرواتب", "reps"], ["vat", "الضريبة", "file"], ["samples", "العينات والدعاية", "samples"], ["deals", "اتفاقيات العيادات", "signature"], ["commissions", "العمولات", "coverage"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
 const EXCEL: Partial<Record<Tab, string>> = { summary: "summary", clients: "ar", suppliers: "ap", expenses: "pnl", pnl: "pnl", vat: "summary", products: "pricing" };
 const SUB: Partial<Record<Tab, string>> = { summary: "أين أموالك اليوم، وهل الشهر على المسار، وما الذي ينتظرك", clients: "مستحقاتك لدى العملاء: ما يحين موعده، وما تأخر، ومن تبدأ به", suppliers: "ما عليك للموردين كما في دفترة، والمقاصة المفتوحة للعلم — ومتابعة أوامر المقاصة حتى تُخصم", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "أين تذهب أموال الشركة — من قيود المصروفات في دفترة",
-  pnl: "أين تربح وأين تخسر، ورصيد البنك، والسيولة المتوقعة — من دفترة", statements: "قائمة الدخل والمركز المالي والتدفقات النقدية وميزان المراجعة — من دفتر الأستاذ في دفترة", vat: "ضريبة القيمة المضافة شهراً بشهر", cash: "التدفقات النقدية الداخلة والخارجة خلال الأسابيع الـ 13 القادمة",
+  pnl: "أين تربح وأين تخسر، ورصيد البنك، والسيولة المتوقعة — من دفترة", payroll: "قسيمة راتب لكل موظف: الراتب، وما يُضاف له، وما يُخصم منه، والمبالغ المستردة", statements: "قائمة الدخل والمركز المالي والتدفقات النقدية وميزان المراجعة — من دفتر الأستاذ في دفترة", vat: "ضريبة القيمة المضافة شهراً بشهر", cash: "التدفقات النقدية الداخلة والخارجة خلال الأسابيع الـ 13 القادمة",
   samples: "متابعة عينات المندوبين ومصروفات الدعاية", commissions: "عمولات المناديب بشرائح الإنجاز: الهدف من «الميدان» والمبيعات من دفترة", deals: "الحوافز المقدَّمة للعيادات والتزامها الشرائي شهراً بشهر من فواتيرها في دفترة", products: "الأسعار والتكلفة والمخزون", audit: "فحوصات تلقائية على قيود دفترة" };
-const NO_RANGE: Partial<Record<Tab, boolean>> = { summary: true, collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true, deals: true, commissions: true };
+const NO_RANGE: Partial<Record<Tab, boolean>> = { summary: true, collections: true, clients: true, suppliers: true, offsets: true, cash: true, samples: true, deals: true, commissions: true, payroll: true };
 
 const tz = "Asia/Riyadh";
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
@@ -127,7 +128,8 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
       {EXCEL[tab] && <span className="mr-auto"><ExcelBtn href={x(EXCEL[tab]!)} /></span>}
     </div>}
 
-    {!d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
+    {/* salary slips are the app's own records: they show even when the Daftra figures have not loaded */}
+    {tab === "payroll" ? <PayrollTab /> : !d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
       : <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
         {tab === "summary" && <Summary go={go} open={open} pickMonth={pickMonth} stamp={d.sync?.finished_at || ""} excel={x("summary")} />}
         {tab === "clients" && <Receivables d={d} kind="client" subdomain={subdomain} open={open} x={x} />}

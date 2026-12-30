@@ -12,10 +12,12 @@ ask which app before changing anything.
 - Belongs here: the company's books from Daftra (read-only) — summary, customers and suppliers with
   statements, company expenses (Daftra + the app's own fixed/temporary/one-off), profit and loss, VAT,
   cash forecast, products and pricing, account audit, Excel, settings
+- Also here: the staff's salary slips («الرواتب»): the wage, the month's extra earnings, deductions and reimbursements,
+  approved month by month, with a printable slip per employee. Only the owner sees them; no employee signs in here.
 - Does NOT belong here: anything about the reps' field work — visits, doctors, plans, team targets,
   rep expenses. Those live in «الميدان».
 - This app is the only place the company's books are computed; «الميدان» keeps a Daftra copy only for its sales hub.
 - Links with «الميدان» (header key `SHARED_API_KEY`): this app reads `/api/shared/field-samples`, `/api/shared/custody`, `/api/shared/targets` (rep targets for commissions) and
-  `/api/shared/doctors` there (`CRM_BASE_URL`); «الميدان» reads nothing from here.
+  `/api/shared/doctors` there (`CRM_BASE_URL`), and `/api/shared/payroll` (a month's unpaid leave, advance instalments and approved rep expenses, for the slips); «الميدان» reads nothing from here.
 - Sample handovers to reps and each rep's product come from «العهدة» and the product owner in «الميدان» (copied on the
   samples sync); this app no longer records handovers. Old ones (`sample_records`) stay as history before `custody_from`.
