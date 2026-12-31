@@ -38,8 +38,8 @@ export async function loadSupply(pre?: { inp: Input; fin: ReturnType<typeof comp
   const fin = pre?.fin ?? computeFinance(inp, ...basisRange(today));
   const [cash, deals, budgets, store] = await Promise.all([
     pre?.cash ?? loadCashBasis({ inp, fin }),
-    pre?.deals ?? loadDeals(today).catch(() => []),
-    loadBudgets(cur).catch(() => []),
+    pre?.deals ?? loadDeals(today),
+    loadBudgets(cur),
     readSupply(),
   ]);
   const months = forecastMonths(today, 11);

@@ -1,6 +1,7 @@
 "use client";
+import { send, sendJson } from "@/lib/send-json";
+import { useLoad } from "@/components/useLoad";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { sendJson } from "@/lib/send-json";
 import { STATUS_LABEL, lineAmount, orderAmount, priceFor, offsetMessage,
   type OffsetItem, type OffsetOrder, type OffsetPrice, type OffsetRow, type OffsetStatus, type SupplierLine } from "@/lib/offsets";
 import { sar } from "./kit";
@@ -15,12 +16,7 @@ type Toast = (m: string, t?: "success" | "error") => void;
 
 /** The offsets (price differences the suppliers deduct): loaded once for the suppliers page, with its actions. */
 export function useOffsets(toast: Toast, on = true) {
-  const [d, setD] = useState<Data | null>(null);
-  const load = useCallback(async () => {
-    const j = await fetch("/api/admin/finance/offsets", { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    if (j?.totals) setD(j); else toast(j?.error || "تعذر تحميل المقاصة", "error");
-  }, [toast]);
-  useEffect(() => { if (on) void load(); }, [load, on]);
+  const { d, err, load } = useLoad<Data>(on ? "/api/admin/finance/offsets" : null);
   const move = useCallback(async (id: number, body: Record<string, unknown>, ok: string) => {
     const r = await sendJson("/api/admin/finance/offsets/orders", { id, ...body }, "PATCH");
     const j = await r.json().catch(() => null);
@@ -29,10 +25,10 @@ export function useOffsets(toast: Toast, on = true) {
   }, [load, toast]);
   const del = useCallback(async (id: number) => {
     if (!confirm("هل تريد حذف أمر المقاصة هذا؟")) return;
-    const r = await fetch(`/api/admin/finance/offsets/orders?id=${id}`, { method: "DELETE" });
+    const r = await send(`/api/admin/finance/offsets/orders?id=${id}`, { method: "DELETE" });
     if (r.ok) { toast("تم الحذف", "success"); await load(); } else toast("تعذر الحذف", "error");
   }, [load, toast]);
-  return { d, load, move, del };
+  return { d, err, load, move, del };
 }
 
 /** The supplier-facing offsets letter for one supplier (by Daftra id when linked). */
@@ -170,7 +166,7 @@ export function OrderForm({ order, d, preset, onClose, reload, toast }: { order:
   async function save() {
     setSaving(true);
     const body = { supplier, supplier_id: picked?.id ?? null, client, order_date: date, ref, note, items };
-    const r = await fetch("/api/admin/finance/offsets/orders", { method: isNew ? "POST" : "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(isNew ? body : { id: o!.id, ...body }) });
+    const r = await sendJson("/api/admin/finance/offsets/orders", isNew ? body : { id: o!.id, ...body }, isNew ? "POST" : "PATCH");
     const j = await r.json().catch(() => null); setSaving(false);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
     toast(isNew ? "تم تسجيل أمر المقاصة" : "تم التعديل", "success"); await reload(); onClose();
@@ -233,7 +229,7 @@ export function Prices({ d, reload, toast }: { d: Data; reload: () => Promise<vo
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
     toast("تم تسجيل السعر", "success"); setItem(""); setCp(""); setMp(""); await reload();
   }
-  async function del(id: number) { const r = await fetch(`/api/admin/finance/offsets/prices?id=${id}`, { method: "DELETE" }); if (r.ok) { toast("تم الحذف", "success"); await reload(); } }
+  async function del(id: number) { const r = await send(`/api/admin/finance/offsets/prices?id=${id}`, { method: "DELETE" }); if (r.ok) { toast("تم الحذف", "success"); await reload(); } else toast("تعذر الحذف", "error"); }
   const diff = (Number(cp) || 0) - (Number(mp) || 0);
   return <div className="space-y-4">
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">

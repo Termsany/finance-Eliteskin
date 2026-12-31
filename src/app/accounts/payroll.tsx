@@ -1,6 +1,7 @@
 "use client";
-import { Fragment, useCallback, useEffect, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { Fragment, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { CODES, DAY_CODES, kindOf, type LineKind, type Totals } from "@/lib/payroll";
 import { MONTHS_AR, nextMonth, prevMonth } from "@/lib/fmt";
@@ -27,7 +28,7 @@ const EMPTY = { id: 0, name: "", job: "", salary: "", basic: "", housing: "", hi
 export function PayrollTab() {
   const toast = useToast();
   const [month, setMonth] = useState(thisMonth);
-  const [v, setV] = useState<View | null>(null);
+  const { d: v, err, load, setD: setV } = useLoad<View>(`/api/admin/finance/payroll?month=${month}`);
   const [busy, setBusy] = useState("");
   const [open, setOpen] = useState<number | null>(null);
   const [add, setAdd] = useState({ code: "bonus", amount: "", days: "", label: "" });
@@ -35,11 +36,7 @@ export function PayrollTab() {
   const [f, setF] = useState(EMPTY);
   const [reps, setReps] = useState<Array<{ rep_id: string; name: string }>>([]);
 
-  const load = useCallback(async () => {
-    const j = await fetch(`/api/admin/finance/payroll?month=${month}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    if (j?.month) setV(j); else toast(j?.error || "تعذر التحميل", "error");
-  }, [month, toast]);
-  useEffect(() => { setV(null); setOpen(null); void load(); }, [load]);
+  useEffect(() => { setOpen(null); }, [month]);
 
   async function act(action: string, body: Record<string, unknown> = {}, done?: string): Promise<boolean> {
     setBusy(action);
@@ -56,6 +53,7 @@ export function PayrollTab() {
     if (await act("staff", { ...f, id: f.id || undefined, salary: Number(f.salary), basic: f.basic === "" ? null : Number(f.basic), housing: Number(f.housing || 0) }, "حُفظ الموظف")) setF(EMPTY);
   };
 
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!v) return <div className="h-48 animate-pulse rounded-2xl bg-[var(--card)]" />;
   const draft = v.status === "draft", t = v.totals, kind = kindOf(add.code) ?? "earning", byDays = DAY_CODES.includes(add.code);
   const th = "p-2 text-right text-[11.5px] font-bold text-[var(--muted)] whitespace-nowrap", td = "p-2 tabular-nums whitespace-nowrap";

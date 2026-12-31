@@ -11,7 +11,8 @@ import { cleanSettings, commissions, effectiveRates, isCompanyLine, monthOwners,
 export const COMM_KEY = "commission", RATES_KEY = "commission_rates";
 
 export async function commSettings(): Promise<CommSettings> {
-  try { return cleanSettings(JSON.parse((await getSetting(COMM_KEY)) || "{}")); } catch { return cleanSettings({}); }
+  const raw = await getSetting(COMM_KEY);
+  try { return cleanSettings(JSON.parse(raw || "{}")); } catch { return cleanSettings({}); }
 }
 export async function saveCommSettings(v: unknown) { const s = cleanSettings(v); await setSetting(COMM_KEY, JSON.stringify(s)); return s; }
 
@@ -19,7 +20,7 @@ export async function saveCommSettings(v: unknown) { const s = cleanSettings(v);
 export async function productOwners(): Promise<Record<string, string>> {
   const r = await query<{ product_id: number; rep: string }>(`SELECT DISTINCT ON (product_id) product_id::float8 product_id, rep FROM (
       SELECT m.product_id, o.rep_name rep, 0 pri FROM field_product_owners o JOIN sample_product_map m ON m.crm_product_id = o.crm_product_id WHERE m.product_id IS NOT NULL
-      UNION ALL SELECT product_id, name, 1 FROM reps WHERE product_id IS NOT NULL AND active) x ORDER BY product_id, pri`).catch(() => ({ rows: [] as Array<{ product_id: number; rep: string }> }));
+      UNION ALL SELECT product_id, name, 1 FROM reps WHERE product_id IS NOT NULL AND active) x ORDER BY product_id, pri`);
   return Object.fromEntries(r.rows.map(o => [`p${o.product_id}`, o.rep]));
 }
 
@@ -38,7 +39,7 @@ async function ownersByMonth(now: Record<string, string>, today: string) {
 
 async function repTargets(months: string[]) {
   const r = await query<{ month: string; rep: string; target: number }>(
-    "SELECT month, rep_name rep, sum(target)::float8 target FROM field_targets WHERE rep_name IS NOT NULL AND month = ANY($1::text[]) GROUP BY 1, 2", [months]).catch(() => ({ rows: [] }));
+    "SELECT month, rep_name rep, sum(target)::float8 target FROM field_targets WHERE rep_name IS NOT NULL AND month = ANY($1::text[]) GROUP BY 1, 2", [months]);
   const out: Record<string, Record<string, number>> = {};
   for (const x of r.rows) (out[x.month] ??= {})[x.rep] = x.target;
   return out;
@@ -63,7 +64,7 @@ export async function computeCommissions(inp: Input, months: string[], pre?: { l
   } else {
     // payments in the range, on invoices of up to 18 months before it
     const lines = computeFinance(inp, `${addMonths(all[0], -18)}-01`, to).profit_lines;
-    const pays = await query<CommPay>("SELECT invoice_id::float8 invoice_id, pay_date::text date, amount::float8 FROM daftra_invoice_payments WHERE pay_date BETWEEN $1 AND $2 AND status IN ('1', '') AND method !~* 'credit'", [from, to]).catch(() => ({ rows: [] as CommPay[] }));
+    const pays = await query<CommPay>("SELECT invoice_id::float8 invoice_id, pay_date::text date, amount::float8 FROM daftra_invoice_payments WHERE pay_date BETWEEN $1 AND $2 AND status IN ('1', '') AND method !~* 'credit'", [from, to]);
     const owed = Object.fromEntries(inp.sales.map(d => [d.id, Math.max(0, d.total - d.refund)]));
     sales = repSales(lines, ownerIn, "collected", pays.rows, owed);
   }
@@ -100,7 +101,7 @@ export async function loadCommissions(inp: Input, yearStart?: string | null) {
   const months = yearStart && /^20\d\d-\d\d$/.test(yearStart) ? fiscalMonths(`${yearStart}-01`, fy) : cur;
   const c = await computeCommissions(inp, months);
   await refreshRates(inp, c.owners).catch(() => undefined);
-  const synced = await query<{ at: string | null; n: number }>("SELECT max(synced_at)::text at, count(*)::int n FROM field_targets").catch(() => ({ rows: [{ at: null, n: 0 }] }));
+  const synced = await query<{ at: string | null; n: number }>("SELECT max(synced_at)::text at, count(*)::int n FROM field_targets");
   // the last copy attempt: commissions are never shown as current when the targets could not be copied
   const status = parseStatus(await getSetting("field_targets_status"));
   const reps = [...new Set([...Object.values(c.owners), ...c.periods.flatMap(p => p.rows.map(r => r.rep))])].filter(r => !isCompanyLine(r)).sort((a, b) => a.localeCompare(b, "ar"));

@@ -18,7 +18,7 @@ export async function GET() {
         `SELECT a.id, a.code, a.name, a.balance::float8, a.entity_type, a.entity_id, j.net::float8 journal
          FROM daftra_accounts a LEFT JOIN (SELECT account_id, sum(debit - credit) net FROM daftra_journal_entries GROUP BY 1) j ON j.account_id = a.id`),
       query<{ account_id: string; line: string }>("SELECT account_id, line FROM ledger_map"),
-      query<{ kind: string; id: string; name: string; opening: number; balance: number | null }>("SELECT kind, id, name, opening::float8, balance::float8 FROM daftra_parties").catch(() => ({ rows: [] })),
+      query<{ kind: string; id: string; name: string; opening: number; balance: number | null }>("SELECT kind, id, name, opening::float8, balance::float8 FROM daftra_parties"),
       getSetting("party_diag"),
       query<{ finished_at: string | null }>("SELECT finished_at::text FROM daftra_sync WHERE id=1"),
     ]);

@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useState } from "react";
 import { useToast } from "@/components/Toast";
 
 type Asset = { id: number; name: string; cost: number; salvage: number; life_months: number; start: string; monthly: number; charge: number; accumulated: number; book_value: number; done: boolean };
@@ -23,14 +24,9 @@ function Gap({ label, register, books, entry }: { label: string; register: numbe
 /** Fixed asset register, end-of-service liability and zakat estimate for the statements' period. */
 export function Registers({ range }: { range: [string, string] }) {
   const toast = useToast();
-  const [d, setD] = useState<Data | null>(null);
+  const { d, err, load } = useLoad<Data>(`/api/admin/finance/registers?from=${range[0]}&to=${range[1]}`);
   const [a, setA] = useState({ name: "", cost: "", salvage: "", life_months: "60", start: "" });
   const [s, setS] = useState({ name: "", salary: "", hired: "" });
-  const load = useCallback(async () => {
-    const j = await fetch(`/api/admin/finance/registers?from=${range[0]}&to=${range[1]}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    if (j?.assets) setD(j); else toast(j?.error || "تعذر التحميل", "error");
-  }, [range, toast]);
-  useEffect(() => { void load(); }, [load]);
   async function save(body: Record<string, unknown>, reset: () => void) {
     const r = await sendJson("/api/admin/finance/registers", body, "PUT"); const j = await r.json().catch(() => null);
     if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { reset(); void load(); }
@@ -39,6 +35,7 @@ export function Registers({ range }: { range: [string, string] }) {
     if (!confirm("حذف من السجل؟")) return;
     const r = await sendJson("/api/admin/finance/registers", { kind, id }, "DELETE"); if (r.ok) void load(); else toast("تعذر الحذف", "error");
   }
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!d) return <div className="h-40 animate-pulse rounded-xl bg-[var(--bg)]" />;
   const th = "p-1.5 text-right font-bold text-[var(--muted)]", td = "p-1.5 tabular-nums", z = d.zakat;
   return <div className="space-y-6 text-[13px]">

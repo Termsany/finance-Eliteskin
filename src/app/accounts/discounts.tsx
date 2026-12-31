@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useState } from "react";
 import { useToast } from "@/components/Toast";
 import type { DiscountsData } from "@/lib/discounts-data";
 import { LEVELS } from "@/lib/profitability";
@@ -13,18 +14,12 @@ const th = "p-2 text-right font-semibold", td = "p-2";
 /* ─── where the discounts go: per customer, rep and product, against each product's limit ─── */
 export function DiscountsCard({ from, to, sub }: { from: string; to: string; sub: string }) {
   const toast = useToast();
-  const [d, setD] = useState<DiscountsData | null>(null);
-  const [err, setErr] = useState(false);
+  const { d, err, load } = useLoad<DiscountsData>(`/api/admin/finance/discounts?from=${from}&to=${to}`);
   const [view, setView] = useState<View>("customers");
   const [all, setAll] = useState(false);
-  useEffect(() => {
-    let live = true; setD(null); setErr(false);
-    fetch(`/api/admin/finance/discounts?from=${from}&to=${to}`).then(r => r.ok ? r.json() : Promise.reject()).then(j => { if (live) setD(j); }).catch(() => { if (live) setErr(true); });
-    return () => { live = false; };
-  }, [from, to]);
 
   const head = { title: "أين تذهب الخصومات", hint: "الخصم = (سعر القائمة − سعر البيع الفعلي) × الكمية لكل سطر بيع في الفترة، سواء سُجّل في دفترة خصماً أو كُتب السعر أقل. سعر القائمة هو سعر البيع في دفترة، وإلا سعر القائمة المقترح في التطبيق." };
-  if (err) return <Card {...head}><p className="text-sm text-[var(--muted)]">تعذر تحميل الخصومات.</p></Card>;
+  if (err) return <Card {...head}><LoadFailed error={err} retry={() => void load()} /></Card>;
   if (!d) return <Card {...head}><p className="text-sm text-[var(--muted)]">جارٍ الحساب…</p></Card>;
   if (!(d.total.discount > 0)) return <Card {...head}><p className="text-sm text-[var(--muted)]">لا خصومات في هذه الفترة: بيعت الأصناف بسعر القائمة أو أعلى.</p></Card>;
 

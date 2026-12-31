@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { sendJson } from "@/lib/send-json";
+import { send, sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useState } from "react";
 import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
 import { CATS, TYPE_LABEL, activeIn, type AppExpense } from "@/lib/app-expenses";
@@ -14,16 +15,14 @@ export function AppExpenses({ today, reload }: { today: string; reload: () => vo
   const toast = useToast();
   const month = today.slice(0, 7);
   const blank: Form = { name: "", cat: "مرتبات", amount: "", type: "fixed", start: month, end: month, date: today, note: "" };
-  const [list, setList] = useState<AppExpense[] | null>(null);
+  const { d, err, load } = useLoad<{ expenses: AppExpense[] }>("/api/admin/expenses"), list = d?.expenses ?? null;
   const [form, setForm] = useState<Form | null>(null);
   const [view, setView] = useState<"month" | "all">("month");
-  const load = useCallback(() => fetch("/api/admin/expenses", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => j && setList(j.expenses)).catch(() => {}), []);
-  useEffect(() => { void load(); }, [load]);
   const changed = () => { void load(); reload(); };
 
   async function save() {
     if (!form) return;
-    const r = await fetch("/api/admin/expenses", { method: form.id ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(form) });
+    const r = await sendJson("/api/admin/expenses", form, form.id ? "PATCH" : "POST");
     const j = await r.json().catch(() => null);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ", "error"); return; }
     toast("تم الحفظ", "success"); setForm(null); changed();
@@ -36,7 +35,7 @@ export function AppExpenses({ today, reload }: { today: string; reload: () => vo
   }
   async function del(e: AppExpense) {
     if (!window.confirm(`حذف «${e.name}» نهائياً؟ سيُحذف من جميع الأشهر السابقة أيضاً.`)) return;
-    const r = await fetch(`/api/admin/expenses?id=${e.id}`, { method: "DELETE" });
+    const r = await send(`/api/admin/expenses?id=${e.id}`, { method: "DELETE" });
     if (r.ok) { toast("تم الحذف", "success"); changed(); } else toast("تعذر الحذف", "error");
   }
   const edit = (e: AppExpense) => setForm({ id: e.id, name: e.name, cat: e.cat, amount: String(e.amount), type: e.type, start: e.start || month, end: e.end || month, date: e.date || today, note: e.note || "" });
@@ -70,7 +69,7 @@ export function AppExpenses({ today, reload }: { today: string; reload: () => vo
     </div>}
 
     <div className="mb-2 flex gap-1 rounded-xl bg-[var(--bg)] p-1 text-xs font-bold">{([["month", "المستحق هذا الشهر"], ["all", "كل البنود"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setView(k)} className={`flex-1 rounded-lg px-3 py-1.5 ${view === k ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)]"}`}>{l}</button>)}</div>
-    {list === null ? <div className="h-20 animate-pulse rounded-xl bg-[var(--bg)]" />
+    {err ? <LoadFailed error={err} retry={() => void load()} /> : list === null ? <div className="h-20 animate-pulse rounded-xl bg-[var(--bg)]" />
       : !rows.length ? <div className="py-6 text-center text-sm text-[var(--muted)]">{view === "month" ? "لا توجد مصروفات على هذا الشهر." : "لا توجد مصروفات مضافة. أضف هنا فقط ما لن يُسجَّل في دفترة، مثل مصروف جديد قادم أو دفعة واحدة كبيرة."}</div>
       : <div className="divide-y divide-[var(--border)]">{rows.map(e => <div key={e.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
         <div className="min-w-0 flex-1"><b>{e.name}</b> <span className="text-[11px] text-[var(--muted)]">· {e.cat} · {period(e)}{e.note ? ` · ${e.note}` : ""}</span></div>

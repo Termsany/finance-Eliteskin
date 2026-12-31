@@ -8,7 +8,8 @@ import { approval, cleanDecision, H, type Decision } from "@/lib/whatif";
 /** The owner's saved «ماذا لو» decisions (app_settings, so the backup keeps them). */
 const KEY = "what_if";
 export async function readDecisions(): Promise<Decision[]> {
-  try { const j = JSON.parse((await getSetting(KEY)) || "[]"); return Array.isArray(j) ? j.map(x => cleanDecision(x)).filter((x): x is Decision => !!x) : []; } catch { return []; }
+  const raw = await getSetting(KEY);   // a failed read is not "nothing saved"
+  try { const j = JSON.parse(raw || "[]"); return Array.isArray(j) ? j.map(x => cleanDecision(x)).filter((x): x is Decision => !!x) : []; } catch { return []; }
 }
 export async function saveDecisions(list: unknown[]) {
   const clean = list.slice(0, 20).map(x => cleanDecision((x || {}) as Record<string, unknown>)).filter((x): x is Decision => !!x);
@@ -19,7 +20,8 @@ export async function saveDecisions(list: unknown[]) {
 /** What the «ماذا لو» section needs beside the forecast: the fiscal year's last month, the reps' average commission, the saved decisions. */
 export async function whatIfBasis(today: string, fy: number) {
   let comm = 0;
-  try { const r = Object.values(JSON.parse((await getSetting(RATES_KEY)) || "{}") as Record<string, number>).filter(v => v > 0); comm = r.length ? Math.round(r.reduce((a, v) => a + v, 0) / r.length * 100) / 100 : 0; } catch { comm = 0; }
+  const raw = await getSetting(RATES_KEY);   // a failed read is not "nothing saved"
+  try { const r = Object.values(JSON.parse(raw || "{}") as Record<string, number>).filter(v => v > 0); comm = r.length ? Math.round(r.reduce((a, v) => a + v, 0) / r.length * 100) / 100 : 0; } catch { comm = 0; }
   return { year_end: fiscalMonths(today, fy)[11], comm_avg: comm, decisions: await readDecisions() };
 }
 

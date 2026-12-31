@@ -1,6 +1,8 @@
 "use client";
-import { Fragment, useCallback, useEffect, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { Fragment, useState } from "react";
+import { riyadhToday } from "@/lib/riyadh-day";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { Detail, LineKey, Statements } from "@/lib/ledger";
@@ -177,18 +179,12 @@ function TrialBalance({ d, reload }: { d: Data; reload: () => void }) {
 export function StatementsTab({ range }: { range: [string, string] }) {
   const toast = useToast();
   const [view, setView] = useState<View>("income");
-  const [d, setD] = useState<Data | null>(null); const [loading, setLoading] = useState(true);
-  const load = useCallback(async () => {
-    setLoading(true);
-    const j = await fetch(`/api/admin/finance/statements?from=${range[0]}&to=${range[1]}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    setLoading(false);
-    if (j?.income) setD(j); else toast(j?.error || "تعذر تحميل القوائم المالية", "error");
-  }, [range, toast]);
-  useEffect(() => { void load(); }, [load]);
+  const { d, err, loading, load } = useLoad<Data>(`/api/admin/finance/statements?from=${range[0]}&to=${range[1]}`, true);
   async function setFy(m: number) {
     const r = await sendJson("/api/admin/finance/statements", { fiscal_year_start: m });
     if (!r.ok) toast("تعذر الحفظ", "error"); else { toast("تم حفظ بداية السنة المالية", "success"); void load(); }
   }
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!d) return <div className="h-64 animate-pulse rounded-2xl bg-[var(--card)]" />;
   if (!d.journal_lines) return <Card><p className="text-sm text-[var(--muted)]">لا توجد قيود يومية من دفترة بعد. اضغط «حدّث من دفترة» وانتظر اكتمال المزامنة.</p></Card>;
   const title = VIEWS.find(v => v[0] === view)![1];
@@ -219,13 +215,8 @@ export function StatementsTab({ range }: { range: [string, string] }) {
 type Closed = { month: string; closed_at: string; closed_by: string; changes: Array<{ field: string; label: string; kept: number; now: number; diff: number }> };
 function MonthClose() {
   const toast = useToast();
-  const [rows, setRows] = useState<Closed[] | null>(null); const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const j = await fetch("/api/admin/finance/close", { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    if (j?.months) setRows(j.months);
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-  const last = prevMonth(new Date().toISOString().slice(0, 7));
+  const { d: closed, err, load } = useLoad<{ months: Closed[] }>("/api/admin/finance/close"), rows = closed?.months; const [busy, setBusy] = useState(false);
+  const last = prevMonth(riyadhToday().slice(0, 7));
   const next = rows && !rows.some(r => r.month === last) ? last : null;
   async function act(month: string, method: "POST" | "DELETE") {
     if (method === "DELETE" && !confirm(`إعادة فتح ${monthLabel(month)}؟`)) return;
@@ -233,6 +224,7 @@ function MonthClose() {
     const j = await r.json().catch(() => null);
     if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast(method === "POST" ? `أُقفل ${monthLabel(month)}` : `أُعيد فتح ${monthLabel(month)}`, "success"); void load(); }
   }
+  if (err) return <LoadFailed error={`إقفال الأشهر: ${err}`} retry={() => void load()} />;
   if (!rows) return null;
   const moved = rows.filter(r => r.changes.length);
   return <div className="print:hidden">

@@ -17,7 +17,8 @@ import { bestAndWorst, change, goalFor, overdueAges } from "@/lib/partners-repor
 /** The owner's note for each month's report: month → text. */
 const NOTES = "partners_notes";
 export async function readNotes(): Promise<Record<string, string>> {
-  try { const j = JSON.parse((await getSetting(NOTES)) || "{}"); return j && typeof j === "object" ? j : {}; } catch { return {}; }
+  const raw = await getSetting(NOTES);   // a failed read is not "nothing saved"
+  try { const j = JSON.parse(raw || "{}"); return j && typeof j === "object" ? j : {}; } catch { return {}; }
 }
 export async function saveNote(m: string, text: string) {
   const t = text.trim().slice(0, 3000);
@@ -44,7 +45,7 @@ export async function loadPartnersReport(m: string) {
   const [real, goal, supply, comm, notes] = await Promise.all([
     loadRealProfit(inp, fin).catch(() => null),
     loadGoal(inp, today, fiscalMonths(`${m}-01`, fy)[0]).catch(() => null),
-    loadDeals(today).catch(() => []).then(deals => loadSupply({ inp, fin: basis, cash, deals })).catch(() => null),
+    loadDeals(today).then(deals => loadSupply({ inp, fin: basis, cash, deals })).catch(() => null),
     computeCommissions(inp, [m]).catch(() => null),
     readNotes(),
   ]);

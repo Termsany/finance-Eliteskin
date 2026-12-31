@@ -1,7 +1,8 @@
 "use client";
-import { Fragment, useCallback, useEffect, useState } from "react";
-import { useToast } from "@/components/Toast";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { Fragment, useEffect, useState } from "react";
+import { useToast } from "@/components/Toast";
 import { isCompanyLine, type CommBasis, type CommPeriod, type CommPeriodRow, type CommRow, type Tier } from "@/lib/commission";
 import type { CommData } from "@/lib/commission-data";
 import { sar, pct, mLabel, Card, Hint } from "./kit";
@@ -15,22 +16,19 @@ const toDraft = (t: Tier[]) => t.map(x => ({ from: String(x.from), rate: String(
 export function CommissionsTab() {
   const toast = useToast();
   const [from, setFrom] = useState<string | null>(null);
-  const [d, setD] = useState<CommData | null>(null);
-  const [err, setErr] = useState("");
+  const { d, err, load } = useLoad<CommData>(`/api/admin/finance/commissions${from ? `?from=${from}` : ""}`);
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    const r = await fetch(`/api/admin/finance/commissions${from ? `?from=${from}` : ""}`, { cache: "no-store" }).catch(() => null);
-    const j = r?.ok ? await r.json().catch(() => null) as CommData | null : null;
-    if (!j) { setErr("تعذر تحميل العمولات"); return; }
-    setErr(""); setD(j); setEdit(!j.settings.tiers.length);
+  useEffect(() => {
+    if (!d) return;
+    const j = d;
+    setEdit(!j.settings.tiers.length);
     setDraft({ tiers: j.settings.tiers.length ? toDraft(j.settings.tiers) : [{ from: "", rate: "" }], reps: Object.fromEntries(Object.entries(j.settings.reps).map(([k, t]) => [k, toDraft(t)])), basis: j.settings.basis, period: j.settings.period });
     setOpen(j.periods.find(p => p.state === "current")?.key ?? null);
-  }, [from]);
-  useEffect(() => { void load(); }, [load]);
+  }, [d]);
 
-  if (err) return <p className="text-sm text-red-700">{err}</p>;
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!d || !draft) return <p className="text-sm text-[var(--muted)]">جارٍ التحميل…</p>;
   const cur = d.periods.find(p => p.state === "current"), last = [...d.periods].reverse().find(p => p.state === "closed");
   const noTiers = !d.settings.tiers.length;

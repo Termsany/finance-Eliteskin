@@ -9,7 +9,7 @@ const GOALS = "profit_goal", LIFT = "goal_lift";
 export const GROWTH = 0.1;
 type Saved = Record<string, GoalPlan & { saved_at: string }>;
 
-const read = async <T,>(key: string, fallback: T): Promise<T> => { try { const v = await getSetting(key); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
+const read = async <T,>(key: string, fallback: T): Promise<T> => { const v = await getSetting(key); try { return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
 const monthEnd = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 
 /**

@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Open, Tab } from "./AccountsHub";
 import { sar, num, ExcelBtn } from "./kit";
@@ -38,15 +39,10 @@ const CHIP: Record<Tone, string> = { good: "bg-emerald-50 text-emerald-800", war
  */
 export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) => void; open: Open; pickMonth: (m: string) => void; stamp: string; excel: string }) {
   const toast = useToast(), router = useRouter();
-  const [t, setT] = useState<TodayData | null>(null);
-  const [err, setErr] = useState(false);
+  const { d: t, err, load, setD: setT } = useLoad<TodayData>("/api/admin/finance/today"), first = useRef(stamp);
   const [card, setCard] = useState<Card>("cash");
-  const load = useCallback(async () => {
-    const r = await fetch("/api/admin/finance/today", { cache: "no-store" }).catch(() => null);
-    const j = r ? await r.json().catch(() => null) : null;
-    if (r?.ok && j?.money) { setT(j); setErr(false); } else setErr(true);
-  }, []);
-  useEffect(() => { void load(); }, [load, stamp]);
+  // a sync brought new figures
+  useEffect(() => { if (first.current !== stamp) { first.current = stamp; void load(); } }, [load, stamp]);
 
   async function act(id: string | null, mode: "snooze" | "done" | "restore") {
     const r = await sendJson("/api/admin/finance/today", { id, mode });
@@ -59,7 +55,7 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
     try { await navigator.clipboard.writeText(t.briefing.text); toast("نُسخ التقرير، والصقه حيث تشاء", "success"); } catch { toast("تعذر النسخ", "error"); }
   }
 
-  if (err && !t) return <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-800 ring-1 ring-red-200">تعذر تحميل الملخص. <button type="button" onClick={() => void load()} className="font-bold underline">إعادة المحاولة</button></div>;
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!t) return <div className="space-y-5"><div className="grid gap-3.5 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-40 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div><div className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-72 animate-pulse rounded-2xl bg-[var(--card)]" /></div>;
   const m = t.money, b = t.budget;
   const ahead = m.cash.ahead, apLater = Math.max(0, m.ap.total - m.ap.week - m.ap.month);
@@ -155,7 +151,8 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
       <aside className="min-w-0 flex-[1_1_360px] rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
         <div className="flex items-center justify-between gap-2"><h3 className="text-[16px] font-bold text-[var(--navy)]">قائمة اليوم</h3>
           <span className="text-[12px] text-[var(--muted)]">{t.actions.list.length} بنود{t.actions.hidden > 0 && <> · <button type="button" onClick={() => void act(null, "restore")} className="font-semibold text-[var(--navy)] hover:underline">أعد {t.actions.hidden} مخفي</button></>}</span></div>
-        {!t.actions.list.length && <div className="py-8 text-center text-sm text-[var(--muted)]">لا شيء عاجل اليوم</div>}
+        {t.missing.length > 0 && <p role="alert" className="mt-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-amber-200">تعذرت قراءة: {t.missing.join("، ")}. قد تنقص القائمة بنوداً. <button type="button" onClick={() => void load()} className="font-bold underline">إعادة المحاولة</button></p>}
+        {!t.actions.list.length && !t.missing.length && <div className="py-8 text-center text-sm text-[var(--muted)]">لا شيء عاجل اليوم</div>}
         <div className="mt-2">{t.actions.list.map(a => <div key={a.id} className="flex items-start gap-2.5 border-t border-[var(--border)] py-3 first:border-t-0">
           <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${DOT[a.level]}`} aria-hidden="true" />
           <div className="min-w-0 flex-1">

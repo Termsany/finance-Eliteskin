@@ -30,10 +30,10 @@ describe("readSetting", () => {
     h.db.store.set("password_hash", "x");
     expect(await readSetting("password_hash")).toBe("x");
   });
-  it("throws a SettingReadError when the query fails, where getSetting still answers null", async () => {
+  it("throws a SettingReadError when the query fails, and so does getSetting: a failed read is not a missing row", async () => {
     h.db.failOn(failSelect("password_hash"));
     await expect(readSetting("password_hash")).rejects.toBeInstanceOf(SettingReadError);
-    expect(await getSetting("password_hash")).toBeNull();
+    await expect(getSetting("password_hash")).rejects.toBeInstanceOf(SettingReadError);
   });
 });
 

@@ -25,7 +25,7 @@ export async function loadExpenses(today = riyadhToday()) {
        WHERE kind = 'expense' AND ($1::date IS NULL OR entry_date >= $1) AND entry_date <= $2 ORDER BY entry_date`, [st, today]),
     query<Account & { id: string }>("SELECT id, code, name FROM daftra_accounts"),
     query<{ account_id: string; treatment: Treatment }>("SELECT account_id, treatment FROM fin_account_overrides"),
-    query<{ account_id: string; category: string }>("SELECT account_id, category FROM fin_account_categories").catch(() => ({ rows: [] as Array<{ account_id: string; category: string }> })),
+    query<{ account_id: string; category: string }>("SELECT account_id, category FROM fin_account_categories"),
     query<{ m: string; net: number }>(`SELECT to_char(invoice_date, 'YYYY-MM') m, sum(net * ${FACTOR})::float8 net FROM daftra_invoices
        WHERE ($1::date IS NULL OR invoice_date >= $1) AND invoice_date <= $2 GROUP BY 1`, [st, today]),
     getSetting("prepaid_spread"), getSetting("opex_budget"),
@@ -33,7 +33,7 @@ export async function loadExpenses(today = riyadhToday()) {
        description, entity_type, entity_id::float8 entity_id FROM daftra_journal_entries
        WHERE ($1::date IS NULL OR entry_date >= $1) AND entry_date <= $2`, [st, today]),   // a failed read fails the page: it is not "no journal lines" (that would switch the source to the vouchers unseen)
   ]);
-  const plan = parseStore(await getSetting("opex_budget_plan").catch(() => null)).months;
+  const plan = parseStore(await getSetting("opex_budget_plan")).months;
   const spread = parseSpread(spreadRaw);
   const acc = new Map(accounts.rows.map(a => [Number(a.id), { ...a, id: Number(a.id) }]));
   const ov = Object.fromEntries(overrides.rows.map(o => [Number(o.account_id), o.treatment])) as Record<number, Treatment>;

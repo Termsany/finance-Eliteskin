@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useState } from "react";
 import { useToast } from "@/components/Toast";
 import { followUpText, KINDS, type Kind, type SalesFocus } from "@/lib/sales-focus";
 import { sar, Card } from "./kit";
@@ -14,15 +15,9 @@ const VALUE: Record<Kind, string> = { lapsed: "ربح شهري متوقف", push
 /* ─── where to focus selling: one action per customer, from the last 12 months ─── */
 export function SalesFocusCard() {
   const toast = useToast();
-  const [f, setF] = useState<SalesFocus | null>(null);
-  const [err, setErr] = useState(false);
+  const { d: f, err, load } = useLoad<SalesFocus>("/api/admin/finance/sales-focus");
   const [only, setOnly] = useState<Kind | null>(null);
   const [all, setAll] = useState(false);
-  useEffect(() => {
-    let live = true;
-    fetch("/api/admin/finance/sales-focus").then(r => r.ok ? r.json() : Promise.reject()).then(d => { if (live) setF(d); }).catch(() => { if (live) setErr(true); });
-    return () => { live = false; };
-  }, []);
 
   const copy = async () => {
     if (!f) return;
@@ -31,7 +26,7 @@ export function SalesFocusCard() {
   };
 
   const head = { title: "أين نركّز البيع", hint: "توصية واحدة لكل عميل يحتاج إجراءً، محسوبة على آخر 12 شهراً أياً كانت الفترة المختارة في الصفحة." };
-  if (err) return <Card {...head}><p className="text-sm text-[var(--muted)]">تعذر تحميل التوصيات.</p></Card>;
+  if (err) return <Card {...head}><LoadFailed error={err} retry={() => void load()} /></Card>;
   if (!f) return <Card {...head}><p className="text-sm text-[var(--muted)]">جارٍ التحليل…</p></Card>;
   if (!f.customers.length && !f.products.push.length && !f.products.review.length)
     return <Card {...head}><p className="text-sm text-[var(--muted)]">لا توجد توصيات الآن: لا عميل منقطعاً أو متأخراً أو خاسراً.</p></Card>;

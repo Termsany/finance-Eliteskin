@@ -9,9 +9,10 @@ export const PROMISES_KEY = "collection_promises";
 const valid = (v: unknown): PayPromise[] =>
   Array.isArray(v) ? v.filter((p): p is PayPromise => !!p && typeof p.id === "string" && typeof p.key === "string" && Number(p.amount) > 0 && typeof p.date === "string") : [];
 
-/** For showing only: an unreadable list shows as empty. Changes go through `updateSettingJson`, which never writes over it. */
+/** For showing only: a damaged list shows as empty. Changes go through `updateSettingJson`, which never writes over it. */
 export async function readPromises(): Promise<PayPromise[]> {
-  try { return valid(JSON.parse(await getSetting(PROMISES_KEY) || "[]")); } catch { return []; }
+  const raw = await getSetting(PROMISES_KEY);
+  try { return valid(JSON.parse(raw || "[]")); } catch { return []; }
 }
 
 export async function addPromise(p: Omit<PayPromise, "id" | "made">, today: string) {
