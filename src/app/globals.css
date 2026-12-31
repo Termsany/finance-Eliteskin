@@ -372,3 +372,47 @@ html[data-theme="dark"] img:not([src$=".svg"]) { filter: brightness(.92); }
 .es-dark-show { display: none; }
 html[data-theme="dark"] .es-dark-hide { display: none; }
 html[data-theme="dark"] .es-dark-show { display: inline; }
+
+/* ═════════ «الملخص»: calm glass (the summary page only; scoped by .fx-stage) ═════════
+   Soft tinted page behind translucent cards. No red here: the red shades read as a calm clay and the orange ones as sand,
+   so a warning still stands apart by its words and its tone without shouting. */
+.es-page:has(.fx-stage) { background:
+  radial-gradient(900px 620px at 92% -40px, #d7e7de 0, transparent 70%), radial-gradient(820px 640px at -40px 520px, #d6e3ee 0, transparent 70%),
+  radial-gradient(900px 700px at 70% 1500px, #efe6d2 0, transparent 70%), radial-gradient(820px 640px at 8% 2400px, #d7e7de 0, transparent 70%), #ecf0f1; }
+.fx-stage { --bg: rgba(222,231,236,.55); --border: rgba(29,51,70,.1); --border-strong: rgba(29,51,70,.2);
+  --color-red-50: #f1e1d2; --color-red-200: #e3c8b0; --color-red-600: #9a5a2c; --color-red-700: #7d4720; --color-red-800: #74431a; --color-red-900: #5e3513;
+  --color-orange-50: #f3ead6; --color-orange-600: #b98a2e; --color-orange-700: #7f5d17; --color-orange-800: #765615;
+  --color-emerald-50: #dcebe3; --color-emerald-600: #3d8a6c; --color-emerald-700: #2f6d55; --color-emerald-800: #2a5f4c; --color-emerald-900: #234f3f; }
+.fx-stage .rounded-2xl.bg-\[var\(--card\)\], .fx-glass { background: rgba(255,255,255,.54); border: 1px solid rgba(255,255,255,.82);
+  -webkit-backdrop-filter: blur(18px) saturate(135%); backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 10px 30px rgba(29,51,70,.07); }
+.fx-stage button.rounded-2xl.bg-\[var\(--card\)\], .fx-stage a.rounded-2xl.bg-\[var\(--card\)\] { transition: background-color .15s, border-color .15s, box-shadow .15s; }
+.fx-stage button.rounded-2xl.bg-\[var\(--card\)\]:hover, .fx-stage a.rounded-2xl.bg-\[var\(--card\)\]:hover { background: rgba(255,255,255,.8); border-color: rgba(44,106,134,.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 14px 34px rgba(29,51,70,.11); }
+.fx-panel { background: rgba(255,255,255,.34); border: 1px solid rgba(255,255,255,.72); -webkit-backdrop-filter: blur(22px) saturate(130%); backdrop-filter: blur(22px) saturate(130%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 14px 36px rgba(29,51,70,.07); }
+.fx-solid { background: #2f4b62; color: #fff; box-shadow: 0 10px 26px rgba(47,75,98,.22); }
+.fx-solid .fx-dim { color: #dbe6ee; }
+.fx-scrim { background: rgba(29,51,70,.26); }
+.fx-peek { background: rgba(250,252,252,.88); border-inline-end: 1px solid rgba(255,255,255,.9); -webkit-backdrop-filter: blur(26px) saturate(140%); backdrop-filter: blur(26px) saturate(140%);
+  box-shadow: 12px 0 44px rgba(29,51,70,.16); animation: fx-in .22s var(--es-ease); }
+.fx-peek-stage { --bg: rgba(222,231,236,.6); --border: rgba(29,51,70,.1); --border-strong: rgba(29,51,70,.2); }
+@keyframes fx-in { from { transform: translateX(-24px); opacity: 0; } }
+html[data-theme="dark"] .es-page:has(.fx-stage) { background:
+  radial-gradient(900px 620px at 92% -40px, #14303a 0, transparent 70%), radial-gradient(820px 640px at -40px 520px, #15293f 0, transparent 70%),
+  radial-gradient(900px 700px at 70% 1500px, #2a2618 0, transparent 70%), #0b1622; }
+html[data-theme="dark"] .fx-stage, html[data-theme="dark"] .fx-peek-stage { --bg: rgba(255,255,255,.05); --border: rgba(255,255,255,.09); --border-strong: rgba(255,255,255,.18); }
+html[data-theme="dark"] .fx-stage { --color-red-50: #33261b; --color-red-200: #4a3524; --color-red-600: #d9a273; --color-red-700: #e3b48a; --color-red-800: #ecc6a3; --color-red-900: #f3d9c0;
+  --color-orange-50: #2e2817; --color-orange-600: #d4b25c; --color-orange-700: #dfc37a; --color-orange-800: #e8d296;
+  --color-emerald-50: #15302a; --color-emerald-600: #6fbf9f; --color-emerald-700: #8fd0b4; --color-emerald-800: #a9dcc6; --color-emerald-900: #c5e9d9; }
+html[data-theme="dark"] .fx-stage .rounded-2xl.bg-\[var\(--card\)\], html[data-theme="dark"] .fx-glass, html[data-theme="dark"] .fx-panel { background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.1);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 10px 30px rgba(0,0,0,.25); }
+html[data-theme="dark"] .fx-stage button.rounded-2xl.bg-\[var\(--card\)\]:hover, html[data-theme="dark"] .fx-stage a.rounded-2xl.bg-\[var\(--card\)\]:hover { background: rgba(255,255,255,.09); border-color: rgba(128,187,217,.45); }
+html[data-theme="dark"] .fx-solid { background: #a9d0e6; color: #0b1622; box-shadow: none; }
+html[data-theme="dark"] .fx-solid .fx-dim { color: #1d3346; }
+html[data-theme="dark"] .fx-scrim { background: rgba(0,0,0,.45); }
+html[data-theme="dark"] .fx-peek { background: rgba(18,33,49,.9); border-color: rgba(255,255,255,.1); box-shadow: 12px 0 44px rgba(0,0,0,.4); }
+@media (prefers-reduced-motion: reduce) { .fx-peek { animation: none; } }
+@media (prefers-reduced-transparency: reduce) {
+  .fx-stage .rounded-2xl.bg-\[var\(--card\)\], .fx-glass, .fx-panel, .fx-peek { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

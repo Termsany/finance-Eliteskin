@@ -137,7 +137,8 @@ export async function loadToday() {
     cash: { total: cash.balance.total, source: cash.balance.source, floor: run.floor, ok: verdict.ok, verdict: verdict.text,
       bank: cash.balance.bank, treasury: cash.balance.treasury,
       // the forecast month-end balances (this month first) — the cash card's line and detail
-      ahead: shown.slice(0, 4).map(r => ({ label: r.label, balance: r2(r.balance) })) },
+      // `in` and `out` are what the forecast expects to enter and leave in that month, so today's balance + in − out = its month-end
+      ahead: shown.slice(0, 4).map(r => ({ label: r.label, balance: r2(r.balance), in: r2(r.collections + r.inject), out: r2(r.collections + r.inject - r.net) })) },
     ar: { total: r2(fin.ar.total), overdue: r2(cp.totals.overdue), overdue_parties: cp.totals.overdue_parties,
       buckets: Object.fromEntries(Object.entries(fin.ar.buckets).map(([k, v]) => [k, r2(v as number)])) as Record<string, number> },
     ap: { total: r2(fin.ap.total), offsets, week: r2(apWeek.reduce((s, o) => s + o.unpaid, 0)),

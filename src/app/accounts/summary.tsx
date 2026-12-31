@@ -7,7 +7,10 @@ import type { Open, Tab } from "./AccountsHub";
 import { sar, num, ExcelBtn } from "./kit";
 import { useToast } from "@/components/Toast";
 import { GoalCard } from "./goal";
-import { Overview } from "./overview";
+import { OPENS, Overview, Ring, Trend } from "./overview";
+import { Peek, PEEK_CHIP, type PeekData, type PeekTone } from "./peek";
+import { tabLabel } from "@/lib/nav";
+import type { OverviewCard } from "@/lib/overview";
 import { MONTHS_AR as MONTHS } from "@/lib/fmt";
 import type { TodayData } from "@/lib/today-data";
 import type { Action } from "@/lib/today";
@@ -29,18 +32,23 @@ const money = (n: number | null) => n === null ? "—" : num(n);
 const Rs = () => <span className="text-[13px] font-medium text-[var(--muted)]">ر.س</span>;
 
 type Card = "cash" | "ar" | "ap" | "stock";
-type Tone = "good" | "warn" | "bad" | "plain";
-const CHIP: Record<Tone, string> = { good: "bg-emerald-50 text-emerald-800", warn: "bg-orange-50 text-orange-800", bad: "bg-red-50 text-red-800", plain: "bg-[var(--bg)] text-[var(--ink-soft)]" };
+type Tone = PeekTone;
+const CHIP = PEEK_CHIP;
+/** How an item of today's list is marked when it is not the first. */
+const LEVEL: Record<Action["level"], [string, Tone]> = { danger: ["عاجل", "bad"], warn: ["يحتاج متابعة", "warn"], info: ["للعلم", "plain"] };
+const CARD = "flex min-w-0 flex-col rounded-2xl border border-[var(--border)] bg-[var(--card)] px-[18px] py-4 text-right";
 
 /**
  * «الملخص»: the owner's morning page. Always today and the current month (no period), built by the same server builder as the morning
- * report: where the money is today (four cards, one opened below), whether the month is on track, the last six months and one ranked
- * list of what needs the owner.
+ * report. It opens with the month's verdict in one sentence, then the three things that need the owner today, the cash up to the
+ * month's end against the safe floor, what customers owe, what is owed and the stock, and the company at a glance. Every card opens
+ * its few details beside the page (`Peek`) and the full section is one step from there. Below: is the month on track, the year's
+ * goal, the last six months and the rest of today's list.
  */
 export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) => void; open: Open; pickMonth: (m: string) => void; stamp: string; excel: string }) {
   const toast = useToast(), router = useRouter();
   const { d: t, err, load, setD: setT } = useLoad<TodayData>("/api/admin/finance/today"), first = useRef(stamp);
-  const [card, setCard] = useState<Card>("cash");
+  const [peek, setPeek] = useState<PeekData | null>(null), shut = () => setPeek(null);
   // a sync brought new figures
   useEffect(() => { if (first.current !== stamp) { first.current = stamp; void load(); } }, [load, stamp]);
 
@@ -86,46 +94,90 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
     stock: { title: "تفاصيل المخزون", tab: "products", link: "المنتجات والأسعار", rows: [rows("قيمة المخزون", m.stock.value), rows("متوسط تكلفة المبيعات الشهرية", m.stock.cogs_avg),
       rows(`طلب ${m.stock.order.label}`, m.stock.order.count > 0 ? m.stock.order.total : null)] },
   };
-  const d = detail[card];
+  const h = t.overview?.headline, a0 = ahead[0], top = t.actions.list.slice(0, 3), rest = t.actions.list.slice(3);
+  const run = (a: Action) => a.href === "#goal" ? toGoal() : a.href ? router.push(a.href) : a.party && a.kind ? open(a.kind, a.party) : go(a.tab as Tab);
+  const chipOf = (a: Action, i: number): [string, Tone] => i === 0 ? ["الأهم اليوم", "top"] : LEVEL[a.level];
+  const peekAction = (a: Action, i: number) => setPeek({ title: a.title, value: a.amount !== null ? num(a.amount) : null, unit: "ر.س", chip: chipOf(a, i), why: a.text,
+    primary: { label: a.cta, run: () => { shut(); run(a); } },
+    more: [{ label: "ذكّرني غدًا", title: "يُخفى حتى الغد", run: () => { shut(); void act(a.id, "snooze"); } }, { label: "تم", title: "يُخفى أسبوعًا، ويعود إن بقي قائمًا", run: () => { shut(); void act(a.id, "done"); } }] });
+  const peekMoney = (id: Card) => { const c = cards.find(x => x.id === id)!, x = detail[id];
+    setPeek({ title: c.label, value: money(c.value), unit: "ر.س", chip: c.chip, why: c.sub, rows: x.rows.map(r => ({ k: r.k, v: money(r.v), color: r.color })), primary: { label: `افتح ${x.link}`, run: () => { shut(); go(x.tab); } } }); };
+  const flow = (title: string, value: number, sign: string, why: string, pick: (a: typeof a0) => number) => setPeek({ title, value: `${sign}${num(value)}`, unit: "ر.س", why,
+    rows: ahead.map(a => ({ k: a.label, v: `${sign}${num(pick(a))}` })), primary: { label: "افتح توقع النقد", run: () => { shut(); go("cash"); } } });
+  const peekTile = (c: OverviewCard) => setPeek({ title: c.label, value: c.value, unit: c.unit, chip: c.chip ? [c.chip.text, c.chip.tone] : null, why: c.sub,
+    extra: <div className="rounded-xl bg-[var(--bg)] px-3.5 py-3">{c.trend.length > 1 && <><div className="text-[13px] text-[var(--muted)]">الاتجاه في الأشهر الأخيرة، والأحدث إلى اليسار</div><div className="flex"><Trend values={c.trend} /></div></>}
+      <div className="mt-1 text-[12.5px] text-[var(--muted)]">المصدر: {c.source}</div></div>,
+    primary: c.id === "coverage" ? (t.overview?.coverage_url ? { label: "افتح التغطية في «الميدان»", href: t.overview.coverage_url } : undefined) : { label: `افتح ${tabLabel(OPENS[c.id])}`, run: () => { const to = OPENS[c.id as keyof typeof OPENS]; shut(); go(to); } } });
+  const gap = a0 && m.cash.total !== null ? a0.balance - m.cash.floor : null;
+  const cell = "flex min-w-0 flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-4 py-3.5 text-right";
 
-  return <div className="space-y-5">
-    {/* greeting */}
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
+  return <div className="fx-stage space-y-7">
+    {/* the month in one sentence */}
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <div className="min-w-0 flex-[1_1_420px]">
         <div className="text-[13px] text-[var(--muted)]">{longDate(t.today)} · {t.month.label}: اليوم {b.day} من {b.days}{stamp && <> · آخر مزامنة مع دفترة {ago(stamp)}</>}</div>
-        <h2 className="mt-1 text-[22px] font-bold text-[var(--navy)] sm:text-[26px]">صباح الخير — ملخص اليوم</h2>
+        <h2 className="mt-1 text-[24px] font-bold leading-snug text-[var(--navy)] sm:text-[30px]">{h?.title || "ملخص اليوم"}</h2>
+        {h && (h.push || h.support) && <div className="mt-2 space-y-0.5 text-[14px] text-[var(--ink-soft)]">
+          {h.push && <p><span className="font-semibold text-[var(--navy)]">أكبر دافع:</span> {h.push}</p>}
+          {h.support && <p><span className="font-semibold text-orange-800">يحتاج إلى دعم:</span> {h.support}</p>}
+        </div>}
+        {h?.note && <p className="mt-2 text-[12.5px] text-[var(--muted)]">{h.note}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => void copy()} className="h-10 rounded-[10px] border border-[var(--border-strong)] bg-[var(--card)] px-4 text-sm font-semibold text-[var(--navy)] transition hover:border-[var(--navy)]" title="نص التقرير الصباحي نفسه الذي يُرسَل تلقائياً">انسخ التقرير</button>
-        <a href="/report/month" target="_blank" rel="noreferrer" className="flex h-10 items-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--card)] px-4 text-sm font-semibold text-[var(--navy)] transition hover:border-[var(--navy)]" title="تقرير شهري من صفحتين للشركاء، يُطبع أو يُحفظ PDF">تقرير الشركاء</a>
-        <ExcelBtn href={excel} />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        {h && h.pct !== null && <Ring pct={h.pct} />}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => void copy()} className="fx-glass h-10 rounded-[10px] px-4 text-sm font-semibold text-[var(--navy)]" title="نص التقرير الصباحي نفسه الذي يُرسَل تلقائياً">انسخ التقرير</button>
+          <a href="/report/month" target="_blank" rel="noreferrer" className="fx-glass flex h-10 items-center rounded-[10px] px-4 text-sm font-semibold text-[var(--navy)]" title="تقرير شهري من صفحتين للشركاء، يُطبع أو يُحفظ PDF">تقرير الشركاء</a>
+          <ExcelBtn href={excel} />
+        </div>
       </div>
     </header>
 
-    {/* the company at a glance: ahead or behind, and eight figures that open their sections */}
-    {t.overview && <Overview data={t.overview} go={go} />}
+    {/* 1 — what needs the owner today: the first three of the ranked list */}
+    <section aria-labelledby="need-title">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h3 id="need-title" className="text-[17px] font-bold text-[var(--navy)]">يحتاج قرارك اليوم</h3>
+        <span className="text-[12.5px] text-[var(--muted)]">{top.length > 0 && "مرتبة بالأهم، وكل بطاقة تفتح تفاصيلها هنا"}{t.actions.hidden > 0 && <>{top.length > 0 && " · "}<button type="button" onClick={() => void act(null, "restore")} className="font-semibold text-[var(--navy)] hover:underline">أعد {t.actions.hidden} مخفي</button></>}</span></div>
+      {t.missing.length > 0 && <p role="alert" className="mb-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-amber-200">تعذرت قراءة: {t.missing.join("، ")}. قد تنقص القائمة بنوداً. <button type="button" onClick={() => void load()} className="font-bold underline">إعادة المحاولة</button></p>}
+      {!top.length ? <div className={`${CARD} items-center py-7 text-sm text-[var(--muted)]`}>لا شيء عاجل اليوم</div>
+        : <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">{top.map((a, i) => { const [text, tone] = chipOf(a, i);
+          return <button key={a.id} type="button" onClick={() => peekAction(a, i)} className={`${CARD} gap-1.5`}>
+            <span className={`self-start rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${CHIP[tone]}`}>{text}</span>
+            <span className="mt-1 text-[15px] font-semibold leading-snug text-[var(--ink)]">{a.title}</span>
+            {a.amount !== null && <span className="text-[28px] font-bold leading-tight tabular-nums text-[var(--navy)]"><span dir="ltr">{num(a.amount)}</span> <Rs /></span>}
+            <span className="line-clamp-2 text-[13.5px] leading-6 text-[var(--ink-soft)]">{a.text}</span>
+            <span className="mt-auto pt-1 text-[13.5px] font-bold text-[var(--sky-deep)]">{a.cta} ‹</span>
+          </button>; })}</div>}
+    </section>
 
-    {/* 1 — where the money is today: four cards, the chosen one opens below */}
-    <section aria-label="أين أموالك اليوم">
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4" role="tablist" aria-label="أين أموالك اليوم">
-        {cards.map(c => { const on = card === c.id; return <button key={c.id} type="button" role="tab" aria-selected={on} onClick={() => setCard(c.id)}
-          className={`flex min-w-0 flex-col rounded-2xl border-[1.5px] bg-[var(--card)] px-[18px] py-4 text-right transition ${on ? "border-[var(--navy)] shadow-[0_4px_16px_rgba(9,35,61,.10)]" : "border-[var(--border)] hover:border-[var(--border-strong)]"}`}>
-          <div className="flex w-full items-center justify-between gap-2"><span className="text-[13px] font-semibold text-[var(--muted)]">{c.label}</span>
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${CHIP[c.chip[1]]}`}>{c.chip[0]}</span></div>
-          <div className={`mt-1.5 text-[26px] font-bold tabular-nums leading-tight ${c.bad ? "text-red-700" : "text-[var(--navy)]"}`}>{money(c.value)} <Rs /></div>
-          <div className="mt-1 line-clamp-2 min-h-[2.4em] text-[12.5px] text-[var(--muted)]">{c.sub}</div>
-          <div className="mt-2">{c.viz}</div>
-        </button>; })}
-      </div>
-      <div className="mt-3.5 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]" role="tabpanel">
-        <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-[16px] font-bold text-[var(--navy)]">{d.title}</h3>
-          <button type="button" onClick={() => go(d.tab)} className="text-[13px] font-semibold text-[var(--navy)] hover:underline">{d.link} ‹</button></div>
-        <div className="mt-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
-          {d.rows.map(r => <div key={r.k} className="rounded-xl bg-[var(--bg)] px-3.5 py-3"><div className="text-[12px] text-[var(--muted)]">{r.k}</div>
-            <div className={`mt-0.5 text-[17px] font-bold tabular-nums ${r.color || "text-[var(--ink)]"}`}>{money(r.v)}</div></div>)}
+    {/* 2 — the cash from today to the month's end, against the safe floor */}
+    <section aria-labelledby="cash-title" className="fx-panel rounded-[24px] px-5 py-5 sm:px-6">
+      <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2"><h3 id="cash-title" className="text-[17px] font-bold text-[var(--navy)]">{a0 ? `النقد حتى آخر ${a0.label}` : "النقد"}</h3>
+        <span className="text-[13px] text-[var(--ink-soft)]">{m.cash.verdict}</span></div>
+      {m.cash.total === null || !a0 ? <button type="button" onClick={() => go("cash")} className={`${cell} w-full`}><span className="text-[14px] text-[var(--ink-soft)]">لا يوجد رصيد مسجَّل. افتح توقع النقد لتسجيله ‹</span></button>
+        : <><div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <button type="button" onClick={() => peekMoney("cash")} className={cell}><span className="text-[13.5px] text-[var(--muted)]">الرصيد اليوم</span><span dir="ltr" className="text-right text-[22px] font-bold tabular-nums text-[var(--navy)] sm:text-[24px]">{num(m.cash.total)}</span></button>
+          <button type="button" onClick={() => flow("متوقع يدخل", a0.in, "+", "تحصيل الفواتير المفتوحة في مواعيدها والمبيعات المتوقعة، كما في توقع النقد.", a => a.in)} className={cell}><span className="text-[13.5px] text-[var(--muted)]">متوقع يدخل</span><span dir="ltr" className="text-right text-[22px] font-bold tabular-nums text-[var(--navy)] sm:text-[24px]">+{num(a0.in)}</span></button>
+          <button type="button" onClick={() => flow("مستحق يخرج", a0.out, "−", "الموردون والبضاعة والمصروفات والضريبة والأقساط، كما في توقع النقد.", a => a.out)} className={cell}><span className="text-[13.5px] text-[var(--muted)]">مستحق يخرج</span><span dir="ltr" className="text-right text-[22px] font-bold tabular-nums text-[var(--navy)] sm:text-[24px]">−{num(a0.out)}</span></button>
+          <button type="button" onClick={() => flow("الرصيد آخر الشهر", a0.balance, "", `الحد الآمن ${num(m.cash.floor)} ر.س.`, a => a.balance)} className="fx-solid flex min-w-0 flex-col gap-1 rounded-2xl px-4 py-3.5 text-right"><span className="fx-dim text-[13.5px]">الرصيد آخر الشهر</span><span dir="ltr" className="text-right text-[22px] font-bold tabular-nums sm:text-[24px]">{num(a0.balance)}</span></button>
         </div>
+        {gap !== null && <p className="mt-3 text-[13px] text-[var(--ink-soft)]">{gap >= 0 ? "فوق" : "دون"} الحد الآمن (<span dir="ltr" className="tabular-nums">{num(m.cash.floor)}</span>) بمبلغ <b dir="ltr" className={`tabular-nums ${gap < 0 ? "text-red-700" : "text-[var(--ink)]"}`}>{num(Math.abs(gap))}</b> ر.س</p>}</>}
+    </section>
+
+    {/* 3 — what customers owe, what is owed, and the stock */}
+    <section aria-label="المستحقات والمخزون">
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+        {cards.filter(c => c.id !== "cash").map(c => <button key={c.id} type="button" onClick={() => peekMoney(c.id)} className={CARD}>
+          <div className="flex w-full items-center justify-between gap-2"><span className="text-[13.5px] font-semibold text-[var(--muted)]">{c.label}</span>
+            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${CHIP[c.chip[1]]}`}>{c.chip[0]}</span></div>
+          <div className="mt-1.5 text-[26px] font-bold tabular-nums leading-tight text-[var(--navy)]"><span dir="ltr">{money(c.value)}</span> <Rs /></div>
+          <div className="mt-1 line-clamp-2 min-h-[2.4em] text-[13px] text-[var(--ink-soft)]">{c.sub}</div>
+          <div className="mt-2">{c.viz}</div>
+        </button>)}
       </div>
     </section>
+
+    {/* 4 — the company at a glance */}
+    {t.overview && <Overview data={t.overview} peek={peekTile} />}
 
     <div className="flex flex-wrap items-start gap-5">
       <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
@@ -147,19 +199,17 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
         <Months data={t.chart} today={t.today} onOpen={mm => { pickMonth(mm); go("pnl"); }} />
       </div>
 
-      {/* 4 — today's list */}
-      <aside className="min-w-0 flex-[1_1_360px] rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
-        <div className="flex items-center justify-between gap-2"><h3 className="text-[16px] font-bold text-[var(--navy)]">قائمة اليوم</h3>
-          <span className="text-[12px] text-[var(--muted)]">{t.actions.list.length} بنود{t.actions.hidden > 0 && <> · <button type="button" onClick={() => void act(null, "restore")} className="font-semibold text-[var(--navy)] hover:underline">أعد {t.actions.hidden} مخفي</button></>}</span></div>
-        {t.missing.length > 0 && <p role="alert" className="mt-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-amber-200">تعذرت قراءة: {t.missing.join("، ")}. قد تنقص القائمة بنوداً. <button type="button" onClick={() => void load()} className="font-bold underline">إعادة المحاولة</button></p>}
-        {!t.actions.list.length && !t.missing.length && <div className="py-8 text-center text-sm text-[var(--muted)]">لا شيء عاجل اليوم</div>}
-        <div className="mt-2">{t.actions.list.map(a => <div key={a.id} className="flex items-start gap-2.5 border-t border-[var(--border)] py-3 first:border-t-0">
+      {/* the rest of today's list, after the three cards above */}
+      {(rest.length > 0 || t.actions.more > 0) && <aside className="min-w-0 flex-[1_1_360px] rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-[18px]">
+        <div className="flex items-center justify-between gap-2"><h3 className="text-[16px] font-bold text-[var(--navy)]">باقي قائمة اليوم</h3>
+          <span className="text-[12px] text-[var(--muted)]">{rest.length} بنود</span></div>
+        <div className="mt-2">{rest.map(a => <div key={a.id} className="flex items-start gap-2.5 border-t border-[var(--border)] py-3 first:border-t-0">
           <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${DOT[a.level]}`} aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <div className="text-[14px] font-semibold text-[var(--ink)]">{a.title}</div>
             <div className="mt-0.5 text-[12.5px] text-[var(--muted)]">{a.text}</div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <button type="button" onClick={() => a.href === "#goal" ? toGoal() : a.href ? router.push(a.href) : a.party && a.kind ? open(a.kind, a.party) : go(a.tab as Tab)} className="rounded-lg bg-[var(--sky-soft)] px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--navy)] hover:bg-[var(--sky-border)]">{a.cta}</button>
+              <button type="button" onClick={() => run(a)} className="rounded-lg bg-[var(--sky-soft)] px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--navy)] hover:bg-[var(--sky-border)]">{a.cta}</button>
               <button type="button" onClick={() => void act(a.id, "snooze")} title="أخفه حتى الغد" className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-2.5 py-1.5 text-[12.5px] text-[var(--muted)] hover:text-[var(--navy)]">غداً</button>
               <button type="button" onClick={() => void act(a.id, "done")} title="أخفه أسبوعاً" className="rounded-lg border border-[var(--border-strong)] bg-[var(--card)] px-2.5 py-1.5 text-[12.5px] text-[var(--muted)] hover:text-emerald-700">تم</button>
             </div>
@@ -167,8 +217,9 @@ export function Summary({ go, open, pickMonth, stamp, excel }: { go: (t: Tab) =>
           {a.amount !== null && <span className="shrink-0 whitespace-nowrap text-[13px] font-bold tabular-nums text-[var(--navy)]">{num(a.amount)}</span>}
         </div>)}</div>
         {t.actions.more > 0 && <div className="mt-1 border-t border-[var(--border)] pt-3 text-center text-[12px] text-[var(--muted)]">و{t.actions.more} بنود أقل أهمية تظهر بعد إنجاز ما فوقها</div>}
-      </aside>
+      </aside>}
     </div>
+    {peek && <Peek d={peek} onClose={shut} />}
   </div>;
 }
 
