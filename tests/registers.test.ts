@@ -13,6 +13,11 @@ describe("registers", () => {
     expect(eosb({ id: 1, name: "a", salary: 10000, hired: "2024-01-01" }, "2026-01-01").amount).toBeCloseTo(10000, -2);
     expect(eosb({ id: 1, name: "a", salary: 10000, hired: "2018-01-01" }, "2026-01-01").amount).toBeCloseTo(55000, -2);
   });
+  it("end of service stops growing on the day the employee leaves", () => {
+    const e = { id: 1, name: "a", salary: 6000, hired: "2029-01-01", left_on: "2031-01-01" };
+    expect(eosb(e, "2033-01-01")).toEqual(eosb({ ...e, left_on: null }, "2031-01-01"));
+    expect(eosb(e, "2030-01-01")).toEqual(eosb({ ...e, left_on: null }, "2030-01-01"));
+  });
   it("zakat base is never below the net profit", () => {
     expect(zakatEstimate({ equity: 500000, long_term_liabilities: 20000, net_fixed_assets: 120000, net_profit: 90000 }).base).toBe(400000);
     expect(zakatEstimate({ equity: 50000, long_term_liabilities: 0, net_fixed_assets: 120000, net_profit: 90000 })).toMatchObject({ base: 90000, min_profit: true });

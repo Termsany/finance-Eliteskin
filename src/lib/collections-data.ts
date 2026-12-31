@@ -52,12 +52,11 @@ export type CollectionPlan = NonNullable<Awaited<ReturnType<typeof collectionExt
 /** How each customer with an open balance usually pays (same figures as their statement), keyed like the plan's parties. */
 async function paymentHabits(sales: Array<{ id: number; date: string; total: number; party_id: number | null }>, ids: Set<number>) {
   if (!ids.size) return {};
-  const none = () => ({ rows: [] as never[] });
   const list = [...ids];
   const pays = (await query<{ client_id: string; date: string; amount: number; invoice_id: string | null }>(
-    "SELECT client_id, pay_date::text date, amount::float8, invoice_id FROM daftra_payments_all WHERE client_id = ANY($1::bigint[])", [list]).catch(none)).rows;
+    "SELECT client_id, pay_date::text date, amount::float8, invoice_id FROM daftra_payments_all WHERE client_id = ANY($1::bigint[])", [list])).rows;
   const returns = (await query<{ client_id: string; date: string; amount: number }>(
-    "SELECT client_id, pay_date::text date, amount::float8 FROM daftra_standalone_returns WHERE client_id = ANY($1::bigint[])", [list]).catch(none)).rows;
+    "SELECT client_id, pay_date::text date, amount::float8 FROM daftra_standalone_returns WHERE client_id = ANY($1::bigint[])", [list])).rows;
   const out: Record<string, { label: string; avg_days: number | null }> = {};
   for (const id of list) {
     const r = rateCustomer(sales.filter(d => d.party_id === id).map(d => ({ id: d.id, date: d.date, total: d.total })),

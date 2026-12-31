@@ -1,6 +1,7 @@
 "use client";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { sendJson } from "@/lib/send-json";
+import { send, sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import React, { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { Card, Kpi, sar, num, C, Pill, MONTHS } from "./kit";
@@ -31,16 +32,10 @@ function Progress({ done, total, expected }: { done: number; total: number; expe
 /** Clinic agreements: an incentive in return for a purchase commitment, followed month by month from the clinic's Daftra invoices. */
 export function DealsTab() {
   const toast = useToast();
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [choices, setChoices] = useState<Choices | null>(null);
+  const { d: got, err, load } = useLoad<{ rows: Row[] } & Partial<Choices>>("/api/admin/deals?choices=1"), rows = got?.rows ?? null;
+  const choices: Choices | null = got?.clients ? { clients: got.clients, products: got.products!, incentive_kinds: got.incentive_kinds!, reward_kinds: got.reward_kinds!, devices: got.devices || {} } : null;
   const [form, setForm] = useState<Row | "new" | null>(null);
   const [showAll, setShowAll] = useState(false), [sort, setSort] = useState<"date" | "profit">("date");
-  const load = useCallback(async () => {
-    const j = await fetch("/api/admin/deals?choices=1", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
-    setRows(j?.rows || []);
-    if (j?.clients) setChoices({ clients: j.clients, products: j.products, incentive_kinds: j.incentive_kinds, reward_kinds: j.reward_kinds, devices: j.devices || {} });
-  }, []);
-  useEffect(() => { void load(); }, [load]);
 
   const live = (rows || []).filter(r => ["upcoming", "on_track", "behind"].includes(r.state));
   const list = (rows || []).filter(r => showAll || ["upcoming", "on_track", "behind"].includes(r.state) || r.reward_due)
@@ -59,10 +54,11 @@ export function DealsTab() {
   }
   async function remove(d: Deal) {
     if (!confirm(`حذف الاتفاقية «${d.title}» نهائياً؟`)) return;
-    const r = await fetch(`/api/admin/deals/${d.id}`, { method: "DELETE" });
+    const r = await send(`/api/admin/deals/${d.id}`, { method: "DELETE" });
     if (r.ok) { toast("تم حذف الاتفاقية.", "success"); await load(); } else toast("تعذر الحذف.", "error");
   }
 
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" onClick={() => setForm("new")} disabled={!choices} className="flex items-center gap-1.5 rounded-xl bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"><Icon name="new-visit" size={14} />اتفاقية جديدة</button>
@@ -224,7 +220,7 @@ function DealForm({ row, choices, onClose, onSaved }: { row: Row | null; choices
       status: d?.status || "active", reward_paid: d?.reward_paid || false,
       items: items.filter(it => it.product_id).map(it => ({ product_id: Number(it.product_id), total_qty: Number(it.total_qty), ...(it.custom ? { plan: it.plan.map(Number) } : {}) })),
     };
-    const r = await fetch(d ? `/api/admin/deals/${d.id}` : "/api/admin/deals", { method: d ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await sendJson(d ? `/api/admin/deals/${d.id}` : "/api/admin/deals", body, d ? "PUT" : "POST");
     const j = await r.json().catch(() => null);
     setSaving(false);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ.", "error"); return; }

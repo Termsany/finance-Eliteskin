@@ -19,11 +19,11 @@ export async function readSetting(key: string): Promise<string | undefined> {
 
 /**
  * Key/value app settings (Daftra connection, display options). Secrets are stored encrypted.
- * Lenient read for screens and background jobs: a failed query answers null like a missing row.
- * Anything that decides access (password, session version) must use readSetting instead.
+ * Null only when the row is not there. A failed read throws (SettingReadError): answering null for it showed the
+ * owner's saved settings as empty, and the next save wrote the blanks over them.
  */
 export async function getSetting(key: string): Promise<string | null> {
-  return (await readSetting(key).catch(() => undefined)) ?? null;
+  return (await readSetting(key)) ?? null;
 }
 export async function setSetting(key: string, value: string | null) {
   if (value === null) { await query("DELETE FROM app_settings WHERE key=$1", [key]); return; }

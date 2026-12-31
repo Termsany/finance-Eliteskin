@@ -163,7 +163,8 @@ async function saveCustody(c: PoolClient, d: CrmCustody, from: string) {
 /** The reps' custody balances last copied from «الميدان», on Daftra products (unmapped products are left out). */
 async function heldNow(): Promise<Held[]> {
   let list: CrmHeld[] = [];
-  try { list = JSON.parse((await getSetting("crm_custody")) || "[]"); } catch { list = []; }
+  const raw = await getSetting("crm_custody");   // a failed read is not "nothing saved"
+  try { list = JSON.parse(raw || "[]"); } catch { list = []; }
   if (!list.length) return [];
   const map = new Map((await query<{ crm_product_id: string; product_id: string }>("SELECT crm_product_id, product_id::text FROM sample_product_map WHERE product_id IS NOT NULL")).rows
     .map(m => [m.crm_product_id, Number(m.product_id)]));
@@ -225,7 +226,7 @@ export async function loadInsights(monthIn: string) {
   const [accounts, journal] = await Promise.all([
     query<{ id: string; code: string; name: string }>("SELECT id, code, name FROM daftra_accounts"),
     query<{ month: string; account_id: string; amount: string }>(
-      "SELECT to_char(entry_date, 'YYYY-MM') month, account_id, sum(debit - credit) amount FROM daftra_journal_entries WHERE entry_date BETWEEN $1 AND $2 GROUP BY 1, 2", [from, to]).catch(() => ({ rows: [] })),
+      "SELECT to_char(entry_date, 'YYYY-MM') AS month, account_id, sum(debit - credit) AS amount FROM daftra_journal_entries WHERE entry_date BETWEEN $1 AND $2 GROUP BY 1, 2", [from, to]),
   ]);
   return {
     today, month, months, sync, sources, targets: { sample_pct: d.sample_pct, promo_pct: d.promo_pct },

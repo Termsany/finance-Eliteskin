@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { sendJson } from "@/lib/send-json";
+import { send, sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useState } from "react";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import type { Check, Finding } from "@/lib/fin-audit";
@@ -31,7 +32,7 @@ function FindingRow({ f, subdomain, go, onDone }: { f: Finding; subdomain: strin
     const j = await r.json().catch(() => null); setBusy(false);
     if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { toast("تم تسجيل المراجعة", "success"); onDone(); }
   }
-  async function undo() { setBusy(true); await fetch(`/api/admin/finance/audit?key=${encodeURIComponent(f.key)}`, { method: "DELETE" }); setBusy(false); onDone(); }
+  async function undo() { setBusy(true); const r = await send(`/api/admin/finance/audit?key=${encodeURIComponent(f.key)}`, { method: "DELETE" }); setBusy(false); if (r.ok) onDone(); else toast("تعذر التراجع", "error"); }
   const link = f.link;
   return <li className={`rounded-xl border border-[var(--border)] p-3 ${f.review ? "bg-[var(--bg)]/60" : "bg-white"}`}>
     <div className="flex flex-wrap items-start gap-2">
@@ -75,13 +76,8 @@ function CheckCard({ c, subdomain, go, reload, open: open0 }: { c: Check; subdom
 }
 
 export function AuditTab({ range, subdomain, go }: { range: [string, string]; subdomain: string; go: (t: Tab) => void }) {
-  const toast = useToast();
-  const [d, setD] = useState<Data | null>(null);
-  const load = useCallback(async () => {
-    const j = await fetch(`/api/admin/finance/audit?from=${range[0]}&to=${range[1]}`).then(r => r.json()).catch(() => null);
-    if (j?.checks) setD(j); else toast(j?.error || "تعذر تحميل المراجعة", "error");
-  }, [range, toast]);
-  useEffect(() => { void load(); }, [load]);
+  const { d, err, load } = useLoad<Data>(`/api/admin/finance/audit?from=${range[0]}&to=${range[1]}`);
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!d) return <div className="h-40 animate-pulse rounded-2xl bg-white" />;
   const bad = d.checks.filter(c => c.findings.some(f => !f.review)).sort((a, b) => ({ high: 0, medium: 1, low: 2 }[a.severity] - { high: 0, medium: 1, low: 2 }[b.severity]));
   const good = d.checks.filter(c => !c.findings.some(f => !f.review));

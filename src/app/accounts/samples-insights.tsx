@@ -1,6 +1,7 @@
 "use client";
+import { send, sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
 import React, { useCallback, useEffect, useState } from "react";
-import { sendJson } from "@/lib/send-json";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { Card, Kpi, MonthChart, sar, num, pct, mLabel, C, Pill } from "./kit";
@@ -43,23 +44,16 @@ const roiText = (r: number | null) => r == null ? "—" : `${r > 0 ? "+" : ""}${
 /** Loads the analysis for the 12 months ending `month`. */
 export function useInsights(month: string) {
   const toast = useToast();
-  const [data, setData] = useState<Insights | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { d: data, err, load } = useLoad<Insights>(`/api/admin/samples/insights?month=${month}`);
   const [syncing, setSyncing] = useState(false);
-  const load = useCallback(async () => {
-    setLoading(true);
-    const j = await fetch(`/api/admin/samples/insights?month=${month}`).then(r => r.ok ? r.json() : null).catch(() => null);
-    setData(j); setLoading(false);
-  }, [month]);
-  useEffect(() => { void load(); }, [load]);
   const sync = useCallback(async () => {
     setSyncing(true);
-    const j = await fetch("/api/admin/samples/sync", { method: "POST" }).then(r => r.json()).catch(() => null);
+    const j = await (await send("/api/admin/samples/sync", { method: "POST" })).json().catch(() => null);
     setSyncing(false);
     if (j?.ok) { toast(`تم تحديث عينات الزيارات من «الميدان» (${num(j.rows ?? 0)} سجل).`, "success"); await load(); }
     else toast(j?.error || "تعذر التحديث من «الميدان».", "error");
   }, [load, toast]);
-  return { data, loading, reload: load, sync, syncing };
+  return { data, err, reload: load, sync, syncing };
 }
 
 export function MonthBar({ month, months, onMonth, data, sync, syncing }: { month: string; months: string[]; onMonth: (m: string) => void; data: Insights | null; sync: () => void; syncing: boolean }) {
@@ -182,15 +176,14 @@ export function ByProductPanel({ data }: { data: Insights }) {
 }
 type DrillRow = { date: string; source: "visit" | "outside"; rep: string; clinic: string; doctor: string; purpose: string; units: number; cost: number };
 function DrillModal({ pick, onClose }: { pick: { id: number; name: string; m: string }; onClose: () => void }) {
-  const [rows, setRows] = useState<DrillRow[] | null>(null);
-  useEffect(() => { void fetch(`/api/admin/samples/insights?month=${pick.m}&product=${pick.id}`).then(r => r.json()).then(j => setRows(j.rows || [])).catch(() => setRows([])); }, [pick]);
+  const { d, err, load } = useLoad<{ rows?: DrillRow[] }>(`/api/admin/samples/insights?month=${pick.m}&product=${pick.id}`), rows = d ? d.rows || [] : null;
   const groups = new Map<string, DrillRow[]>();
   for (const r of rows || []) { const k = r.rep || "غير محدد"; (groups.get(k) || groups.set(k, []).get(k)!).push(r); }
   return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={onClose}>
     <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[var(--card)] p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
       <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-bold text-[var(--navy)]">{pick.name} — {mLabel(pick.m, true)}</h3>
         <button type="button" onClick={onClose} className="text-[var(--muted)]"><Icon name="x" size={18} /></button></div>
-      {!rows ? <Loading /> : rows.length === 0 ? <Empty text="لا توجد سجلات." /> : [...groups].map(([rep, list]) => <div key={rep} className="mb-4">
+      {err ? <LoadFailed error={err} retry={() => void load()} /> : !rows ? <Loading /> : rows.length === 0 ? <Empty text="لا توجد سجلات." /> : [...groups].map(([rep, list]) => <div key={rep} className="mb-4">
         <div className="mb-1 flex justify-between text-sm font-bold"><span>{rep}</span><span>{num(list.reduce((s, r) => s + r.units, 0))} وحدة · {sar(list.reduce((s, r) => s + r.cost, 0))}</span></div>
         <table className="w-full text-xs"><tbody>{list.map((r, i) => <tr key={i} className="border-b border-[var(--border)] last:border-0">
           <td className={td}>{r.date}</td>
@@ -275,28 +268,24 @@ export function StockPanel({ data }: { data: Insights }) {
 type OutsideRow = { id: number; date: string; product_name: string | null; quantity: number; unit_cost: number; purpose: string; recipient: string; client_name: string | null; rep_name: string | null; notes: string };
 export function OutsidePanel({ month, months, onMonth, onChange }: { month: string; months: string[]; onMonth: (m: string) => void; onChange: () => void }) {
   const toast = useToast();
-  const [rows, setRows] = useState<OutsideRow[] | null>(null);
-  const [purposes, setPurposes] = useState<Record<string, string>>({});
-  const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
+  const { d, err, load } = useLoad<{ rows?: OutsideRow[]; purposes?: Record<string, string>; clients?: Array<{ id: string; name: string }> }>(`/api/admin/samples/outside?month=${month}`);
+  const rows = d ? d.rows || [] : null, purposes = d?.purposes || {}, clients = d?.clients || [];
   const [adding, setAdding] = useState(false);
-  const load = useCallback(async () => {
-    const j = await fetch(`/api/admin/samples/outside?month=${month}`).then(r => r.json()).catch(() => null);
-    setRows(j?.rows || []); setPurposes(j?.purposes || {}); setClients(j?.clients || []);
-  }, [month]);
-  useEffect(() => { void load(); }, [load]);
   async function del(id: number) {
     if (!confirm("هل تريد حذف هذا السجل؟")) return;
-    await fetch(`/api/admin/samples/outside/${id}`, { method: "DELETE" }); await load(); onChange();
+    const r = await send(`/api/admin/samples/outside/${id}`, { method: "DELETE" });
+    if (!r.ok) { toast((await r.json().catch(() => null))?.error || "تعذر الحذف.", "error"); return; }
+    await load(); onChange();
   }
   const total = (rows || []).reduce((s, r) => s + r.quantity * r.unit_cost, 0);
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-3">
       <select value={month} onChange={e => onMonth(e.target.value)} className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-bold">{months.map(m => <option key={m} value={m}>{mLabel(m, true)}</option>)}</select>
       <button type="button" onClick={() => setAdding(true)} className="flex items-center gap-1.5 rounded-xl bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="samples" size={14} />تسجيل عينات خارج الزيارات</button>
-      <span className="text-xs text-[var(--muted)]">إجمالي التكلفة: <b>{sar(total)}</b></span>
+      <span className="text-xs text-[var(--muted)]">إجمالي التكلفة: <b>{rows ? sar(total) : "…"}</b></span>
     </div>
     <Card title="العينات المصروفة خارج الزيارات" hint="المؤتمرات والمعارض والهدايا وطلبات الأطباء والمواد التسويقية. تُحتسب في تكلفة العينات وفي رصيد المندوب إن حُدِّد.">
-      {!rows ? <Loading /> : rows.length === 0 ? <Empty text="لا توجد سجلات في هذا الشهر." /> : <div className="overflow-x-auto"><table className="w-full text-xs">
+      {err ? <LoadFailed error={err} retry={() => void load()} /> : !rows ? <Loading /> : rows.length === 0 ? <Empty text="لا توجد سجلات في هذا الشهر." /> : <div className="overflow-x-auto"><table className="w-full text-xs">
         <thead><tr className="border-b border-[var(--border)] text-[11px] text-[var(--muted)]"><th className={th}>التاريخ</th><th className={th}>الصنف</th><th className={th}>الكمية</th><th className={th}>التكلفة</th><th className={th}>الغرض</th><th className={th}>الجهة المستلمة</th><th className={th}>المندوب</th><th className={th} /></tr></thead>
         <tbody>{rows.map(r => <tr key={r.id} className="border-b border-[var(--border)] last:border-0" title={r.notes}>
           <td className={td}>{r.date}</td><td className={`${td} font-bold`}>{r.product_name || "—"}</td><td className={td}>{num(r.quantity)}</td><td className={td}>{sar(r.quantity * r.unit_cost)}</td>
@@ -322,8 +311,7 @@ function OutsideForm({ purposes, clients, onClose, onSave }: { purposes: Record<
   const prod = products.find(p => p.id === f.product_id), qty = Number(f.quantity) || 0;
   async function save() {
     setSaving(true);
-    const r = await fetch("/api/admin/samples/outside", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...f, product_id: Number(f.product_id) || null, quantity: qty, client_id: Number(f.client_id) || null, rep_id: Number(f.rep_id) || null }) });
+    const r = await sendJson("/api/admin/samples/outside", { ...f, product_id: Number(f.product_id) || null, quantity: qty, client_id: Number(f.client_id) || null, rep_id: Number(f.rep_id) || null }, "POST");
     const j = await r.json().catch(() => null);
     setSaving(false);
     if (!r.ok) { toast(j?.error || "تعذر الحفظ.", "error"); return; }
@@ -383,20 +371,14 @@ export function ReconcilePanel({ data }: { data: Insights }) {
 type MapRow = { crm_product_id: string; crm_name: string; items: string[]; product_id: string | null; product_name: string | null; manual: boolean };
 export function MapPanel({ onChange }: { onChange: () => void }) {
   const toast = useToast();
-  const [rows, setRows] = useState<MapRow[] | null>(null);
-  const [products, setProducts] = useState<Array<{ id: string; name: string }>>([]);
-  const load = useCallback(async () => {
-    const j = await fetch("/api/admin/samples/map").then(r => r.json()).catch(() => null);
-    setRows(j?.map || []); setProducts(j?.products || []);
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  const { d, err, load } = useLoad<{ map?: MapRow[]; products?: Array<{ id: string; name: string }> }>("/api/admin/samples/map"), rows = d ? d.map || [] : null, products = d?.products || [];
   async function save(crm: string, pid: string) {
     const r = await sendJson("/api/admin/samples/map", { crm_product_id: crm, product_id: Number(pid) || null });
     if (!r.ok) { toast("تعذر الحفظ.", "error"); return; }
     toast(pid ? "تم ربط الصنف." : "أُعيد الصنف إلى الربط التلقائي، وسيُطبَّق عند التحديث القادم.", "success"); await load(); onChange();
   }
   return <Card title="ربط أصناف «الميدان» بأصناف دفترة" hint="يُربط كل صنف تلقائياً عبر أسماء أصناف دفترة المربوطة به في «الميدان». يمكن تعديل الربط يدوياً، ويظل الربط اليدوي ثابتاً عند التحديث.">
-    {!rows ? <Loading /> : rows.length === 0 ? <Empty text="لا توجد أصناف بعد. اضغط «تحديث من «الميدان»» لجلبها." /> : <div className="overflow-x-auto"><table className="w-full text-xs">
+    {err ? <LoadFailed error={err} retry={() => void load()} /> : !rows ? <Loading /> : rows.length === 0 ? <Empty text="لا توجد أصناف بعد. اضغط «تحديث من «الميدان»» لجلبها." /> : <div className="overflow-x-auto"><table className="w-full text-xs">
       <thead><tr className="border-b border-[var(--border)] text-[11px] text-[var(--muted)]"><th className={th}>صنف «الميدان»</th><th className={th}>صنف دفترة</th><th className={th}>طريقة الربط</th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.crm_product_id} className="border-b border-[var(--border)] last:border-0">
         <td className={`${td} font-bold`}>{r.crm_name}</td>

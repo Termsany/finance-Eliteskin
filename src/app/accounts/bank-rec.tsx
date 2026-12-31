@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useEffect, useRef, useState } from "react";
 import { parseStatement, type BankMatch, type StRow } from "@/lib/bank-rec";
 import { bankClosing } from "@/lib/input-payloads";
 
@@ -19,16 +20,14 @@ function List({ title, xs, hint }: { title: string; xs: Array<{ date: string; de
 
 /** Bank reconciliation: the bank's CSV statement against the bank account's journal movements for the period. Nothing is saved. */
 export function BankRec({ range }: { range: [string, string] }) {
-  const [accs, setAccs] = useState<Acc[] | null>(null); const [acc, setAcc] = useState("");
+  const { d: got, err: failed, load } = useLoad<{ accounts?: Acc[] }>(`/api/admin/finance/bank-rec?to=${range[1]}`), accs = got ? got.accounts || [] : null; const [acc, setAcc] = useState("");
   const [rows, setRows] = useState<StRow[]>([]); const [note, setNote] = useState(""); const [closing, setClosing] = useState("");
   const [res, setRes] = useState<Res | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   // any change to the period, file, account or closing balance drops the result shown and any answer still on its way
   const seq = useRef(0);
   const stale = () => { seq.current++; setRes(null); };
   useEffect(() => { seq.current++; setRes(null); }, [range]);
-  useEffect(() => {
-    void fetch(`/api/admin/finance/bank-rec?to=${range[1]}`, { cache: "no-store" }).then(r => r.json()).then(j => { setAccs(j.accounts || []); if (j.accounts?.length === 1) setAcc(String(j.accounts[0].id)); }).catch(() => setAccs([]));
-  }, [range]);
+  useEffect(() => { if (got?.accounts?.length === 1) setAcc(String(got.accounts[0].id)); }, [got]);
   async function readFile(f: File | undefined) {
     if (!f) return;
     stale(); const p = parseStatement(await f.text());
@@ -48,6 +47,7 @@ export function BankRec({ range }: { range: [string, string] }) {
     } catch { if (mine === seq.current) setErr("تعذر الاتصال بالخادم؛ أعد المحاولة."); }
     finally { setBusy(false); }
   }
+  if (failed) return <LoadFailed error={failed} retry={() => void load()} />;
   return <div className="space-y-4">
     <p className="text-[12px] leading-6 text-[var(--muted)]">صدّر كشف الحساب من البنك بصيغة CSV للفترة نفسها ({range[0]} → {range[1]})، ثم اختر حساب البنك في دفترة. تُطابَق كل حركة في الكشف مع قيد بالمبلغ نفسه خلال ٥ أيام، ويظهر ما بقي في كل جانب. لا يُحفظ شيء.</p>
     <div className="flex flex-wrap items-end gap-3">

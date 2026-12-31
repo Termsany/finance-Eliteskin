@@ -12,7 +12,7 @@ const prices = (fin: Fin) => fin.pricing.map(p => ({ key: p.key, name: p.name, l
 export async function loadDiscounts(from: string, to: string) {
   const today = riyadhToday(), inp = await loadInput(today);
   const fin = computeFinance(inp, from, to);
-  const [owners, real] = await Promise.all([productOwners().catch(() => ({} as Record<string, string>)), loadRealProfit(inp, fin).catch(() => null)]);
+  const [owners, real] = await Promise.all([productOwners(), loadRealProfit(inp, fin).catch(() => null)]);
   const ids = new Set(fin.profit_lines.map(l => l.client_id).filter((x): x is number => x !== null));
   const ratings: Record<string, string> = {};
   for (const id of ids) ratings[`c${id}`] = rateCustomer(

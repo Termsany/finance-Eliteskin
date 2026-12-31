@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { sendJson } from "@/lib/send-json";
+import { getJson, sendJson } from "@/lib/send-json";
+import { LoadFailed } from "@/components/useLoad";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseAmount } from "@/lib/amount";
 import { forecastSales, optionalMoney } from "@/lib/input-payloads";
 import { Icon } from "@/components/Icon";
@@ -38,9 +39,12 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
   const [badNums, setBadNums] = useState<Record<string, string>>({});
   const markBad = useCallback((key: string, error: string) => setBadNums(x => { const y = { ...x }; if (error) y[key] = error; else delete y[key]; return y; }), []);
 
+  const [failed, setFailed] = useState(""), turn = useRef(0), has = useRef(false);
   const load = useCallback(async (keepEdits = false) => {
-    const j = await fetch("/api/admin/finance/forecast", { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    if (!j?.basis) { toast(j?.error || "تعذر تحميل السيولة", "error"); return; }
+    const mine = ++turn.current, r = await getJson<CashBasisData>("/api/admin/finance/forecast");
+    if (mine !== turn.current) return;
+    if (!r.ok) { if (has.current) toast(r.error, "error"); else setFailed(r.error); return; }
+    const j = r.data; has.current = true; setFailed("");
     setD(j);
     const vat_due = Object.values(j.basis.vat_open as Record<string, number>).reduce((s, v) => s + v, 0);
     onNow?.({ balance: j.balance, vat_due: Math.max(0, vat_due) });
@@ -71,6 +75,7 @@ export function CashSection({ go, onNow }: { go: (t: Tab) => void; onNow?: (x: C
   const acc = useMemo(() => d ? accuracy(d.saved.sales, d.actual, d.basis.today) : [], [d]);
   const termRows = useMemo(() => b && o && terms ? compareTerms(b, o, S, inj, fl, 10) : [], [b, o, S, inj, fl, terms]);
 
+  if (failed) return <LoadFailed error={failed} retry={() => void load()} />;
   if (!d || !b || !o || !fc) return <div className="h-40 animate-pulse rounded-2xl bg-white" />;
   const below = fc.below(fl);
   const edit = (f: () => void) => { f(); setDirty(true); setSug(null); setErr(""); };

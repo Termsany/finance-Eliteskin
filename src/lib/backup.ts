@@ -14,7 +14,7 @@ import { pool } from "@/lib/db";
 /** Every table the owner fills by hand. Daftra's mirror and the copies from «الميدان» re-sync, so they are left out. */
 export const APP_TABLES = [
   "fin_settings", "fin_account_overrides", "fin_account_categories", "fin_audit_reviews", "ledger_map", "closed_months",
-  "app_expenses", "fixed_assets", "staff_eosb",
+  "app_expenses", "fixed_assets", "staff_eosb", "payroll_months", "payroll_slips", "payroll_lines",
   "offset_prices", "offset_orders", "offset_order_items",
   "reps", "promo_expenses", "sample_records", "sample_outside", "sample_product_map",
   "product_budget_pct", "product_budgets",

@@ -1,6 +1,7 @@
 "use client";
-import React, { useCallback, useEffect, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import React, { useState } from "react";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { Card, Kpi, sar, num, mLabel, C, Pill } from "./kit";
@@ -12,14 +13,8 @@ export type Budget = {
 };
 
 export function useBudgets(month: string) {
-  const [rows, setRows] = useState<Budget[] | null>(null);
-  const [freezeDay, setFreezeDay] = useState(7);
-  const load = useCallback(async () => {
-    const j = await fetch(`/api/admin/budgets?month=${month}`, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
-    setRows(j?.rows || []); if (j?.freeze_day) setFreezeDay(j.freeze_day);
-  }, [month]);
-  useEffect(() => { void load(); }, [load]);
-  return { rows, freezeDay, reload: load };
+  const { d, err, load } = useLoad<{ rows?: Budget[]; freeze_day?: number }>(`/api/admin/budgets?month=${month}`);
+  return { rows: d ? d.rows || [] : null, err, freezeDay: d?.freeze_day || 7, reload: load };
 }
 
 const th = "pb-2 px-1.5 text-right font-bold whitespace-nowrap", td = "py-2 px-1.5 whitespace-nowrap";
@@ -31,7 +26,7 @@ const Bar = ({ used, budget }: { used: number; budget: number }) => {
 /** Monthly sample and promotion budgets per product, computed from last month's sales and editable. */
 export function BudgetsPanel({ month, months, onMonth }: { month: string; months: string[]; onMonth: (m: string) => void }) {
   const toast = useToast();
-  const { rows, freezeDay, reload } = useBudgets(month);
+  const { rows, err, freezeDay, reload } = useBudgets(month);
   const [edit, setEdit] = useState<Budget | null>(null);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,13 +49,13 @@ export function BudgetsPanel({ month, months, onMonth }: { month: string; months
       تتحدّث الأرقام مع كل مزامنة حتى يوم {freezeDay} من الشهر لاستيعاب الفواتير المتأخرة، ثم تثبت. ويمكن تعديل النسبة أو الرقم لأي صنف، ويظل الرقم المعدّل يدوياً ثابتاً.
     </div>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <Kpi label={`ميزانية العينات — ${mLabel(month, true)}`} value={sar(tot.s)} sub="بمتوسط تكلفة الصنف" icon="samples" color={C.violet} />
-      <Kpi label="المستخدم من العينات" value={sar(tot.su)} icon="wallet" color={tot.su > tot.s ? C.red : C.teal} />
-      <Kpi label="ميزانية الدعاية" value={sar(tot.p)} icon="gift" color={C.amber} />
-      <Kpi label="المستخدم من الدعاية" value={sar(tot.pu)} icon="wallet" color={tot.pu > tot.p ? C.red : C.teal} />
+      <Kpi label={`ميزانية العينات — ${mLabel(month, true)}`} value={rows ? sar(tot.s) : "…"} sub="بمتوسط تكلفة الصنف" icon="samples" color={C.violet} />
+      <Kpi label="المستخدم من العينات" value={rows ? sar(tot.su) : "…"} icon="wallet" color={tot.su > tot.s ? C.red : C.teal} />
+      <Kpi label="ميزانية الدعاية" value={rows ? sar(tot.p) : "…"} icon="gift" color={C.amber} />
+      <Kpi label="المستخدم من الدعاية" value={rows ? sar(tot.pu) : "…"} icon="wallet" color={tot.pu > tot.p ? C.red : C.teal} />
     </div>
     <Card title="الميزانيات حسب الصنف">
-      {!rows ? <div className="h-32 animate-pulse rounded-xl bg-[var(--bg)]" /> : list.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">لا توجد أصناف مربوطة بمناديب. اربط المناديب بأصنافهم من تبويب «المناديب»، أو فعّل «عرض جميع الأصناف المبيعة».</p> :
+      {err ? <LoadFailed error={err} retry={() => void reload()} /> : !rows ? <div className="h-32 animate-pulse rounded-xl bg-[var(--bg)]" /> : list.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">لا توجد أصناف مربوطة بمناديب. اربط المناديب بأصنافهم من تبويب «المناديب»، أو فعّل «عرض جميع الأصناف المبيعة».</p> :
         <div className="overflow-x-auto"><table className="w-full text-xs">
           <thead><tr className="border-b border-[var(--border)] text-[11px] text-[var(--muted)]">
             <th className={th}>الصنف</th><th className={th}>مبيعات {mLabel(prevOf(month), true)}</th>

@@ -1,7 +1,8 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { send, sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/Toast";
-import { sendJson } from "@/lib/send-json";
 import { goalBody, goalPreviewTotal } from "@/lib/input-payloads";
 import { parseAmount } from "@/lib/amount";
 import { planFeasible, SEASONS, splitGoal, type Lift, type Season } from "@/lib/goal";
@@ -16,25 +17,25 @@ const yearLabel = (ms: string[]) => ms[0].slice(0, 4) === ms[11].slice(0, 4) ? `
 export function GoalCard({ stamp }: { stamp: string }) {
   const toast = useToast();
   const [from, setFrom] = useState<string | null>(null);
-  const [d, setD] = useState<GoalData | null>(null);
+  const { d, err: failed, load } = useLoad<GoalData>(`/api/admin/finance/goal${from ? `?from=${from}` : ""}`, true), first = useRef(stamp);
   const [edit, setEdit] = useState(false);
   const [total, setTotal] = useState("");
   const [lift, setLift] = useState<Record<Season, string>>({ ramadan: "0", adha: "0", yearend: "0" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const load = useCallback(async () => {
-    const r = await fetch(`/api/admin/finance/goal${from ? `?from=${from}` : ""}`, { cache: "no-store" }).catch(() => null);
-    const j = r?.ok ? await r.json().catch(() => null) as GoalData | null : null;
-    if (!j?.plan) return;
-    setD(j); setEdit(!j.saved); setTotal(String(Math.round(j.plan.total)));
+  useEffect(() => {
+    if (!d) return;
+    const j = d;
+    setEdit(!j.saved); setTotal(String(Math.round(j.plan.total)));
     setLift(Object.fromEntries(j.lift.map(l => [l.season, String(Math.round(l.value * 100))])) as Record<Season, string>);
-  }, [from]);
-  useEffect(() => { void load(); }, [load, stamp]);
+  }, [d]);
+  useEffect(() => { if (first.current !== stamp) { first.current = stamp; void load(); } }, [load, stamp]);
 
   const liftNum = useMemo(() => Object.fromEntries((Object.keys(SEASONS) as Season[]).map(s => { const v = parseAmount(lift[s], { allowNegative: true, decimals: 1 }); return [s, (v.ok ? v.value ?? 0 : 0) / 100]; })) as Lift, [lift]);
   const typedTotal = goalPreviewTotal(total);
   // the preview rounds the goal to whole riyals, as the save does
   const preview = useMemo(() => d && edit && typedTotal !== null ? splitGoal(Math.round(typedTotal), d.months, d.gm / 100, d.opex, liftNum, d.opex_by) : null, [d, edit, typedTotal, liftNum]);
+  if (failed) return <LoadFailed error={`هدف السنة: ${failed}`} retry={() => void load()} />;
   if (!d) return null;
   const plan = preview ?? d.plan, p = d.progress, cur = d.today.slice(0, 7);
   const max = Math.max(1, ...plan.split.map(x => Math.abs(x.profit)), ...p.rows.map(r => Math.abs(r.actual_profit ?? 0)));
@@ -44,13 +45,13 @@ export function GoalCard({ stamp }: { stamp: string }) {
     if (busy) return;
     const built = goalBody(d!.months[0], total, d!.lift.map(l => ({ season: l.season, label: l.label, value: lift[l.season], learned: l.learned })));
     if (!built.ok) { setErr(built.error); return; }   // nothing is sent; the saved goal stays as it is
-    await send(() => sendJson("/api/admin/finance/goal", built.body, "PUT"), "اعتُمد هدف السنة، وأصبح هدف كل شهر منه");
+    await submit(() => sendJson("/api/admin/finance/goal", built.body, "PUT"), "اعتُمد هدف السنة، وأصبح هدف كل شهر منه");
   }
   async function remove() {
     if (busy || !confirm(`حذف هدف الربح لـ${yearLabel(d!.months)}؟ تبقى نسب المواسم كما هي.`)) return;
-    await send(() => fetch(`/api/admin/finance/goal?from=${d!.months[0]}`, { method: "DELETE" }), "حُذف هدف السنة");
+    await submit(() => send(`/api/admin/finance/goal?from=${d!.months[0]}`, { method: "DELETE" }), "حُذف هدف السنة");
   }
-  async function send(call: () => Promise<Response>, ok: string) {
+  async function submit(call: () => Promise<Response>, ok: string) {
     setBusy(true); setErr("");
     try {
       const r = await call(), j = await r.json().catch(() => null);

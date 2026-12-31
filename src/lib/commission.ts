@@ -29,7 +29,31 @@ export function cleanSettings(v: unknown): CommSettings {
   for (const [k, t] of Object.entries(x.reps && typeof x.reps === "object" ? x.reps : {})) { const c = cleanTiers(t); if (c.length && k.trim()) reps[k.trim().slice(0, 100)] = c; }
   return { tiers: cleanTiers(x.tiers), reps, basis: x.basis === "collected" ? "collected" : "invoiced", period: x.period === "quarter" ? "quarter" : "month" };
 }
-export const tiersOf = (s: CommSettings, rep: string) => s.reps[rep] ?? s.tiers;
+/** The company's own line in «الميدان» (its «eliteSkin» row): it takes the products of reps who left. Its sales count; it is not a rep and earns no commission. */
+export const isCompanyLine = (rep: string | null | undefined) => (rep ?? "").trim().toLowerCase() === "eliteskin";
+export const tiersOf = (s: CommSettings, rep: string) => isCompanyLine(rep) ? [] : s.reps[rep] ?? s.tiers;
+
+/** Who owned a product (its key) in a month. */
+export type OwnerIn = (key: string, month: string) => string | undefined;
+/**
+ * Owners month by month, so a product that changes hands leaves its past months with the rep who had it: the rep on that
+ * month's target; for a past month with no target, the rep on the last target before it; else today's owner (`now`).
+ * Two «الميدان» products sold as one Daftra product: today's owner when he is one of the month's reps, else the larger target.
+ */
+export function monthOwners(rows: Array<{ month: string; key: string; rep: string; target: number }>, now: Record<string, string>, today: string): OwnerIn {
+  const by = new Map<string, Map<string, { rep: string; target: number }>>(), cur = today.slice(0, 7);
+  for (const r of rows) {
+    const m = by.get(r.key) ?? new Map<string, { rep: string; target: number }>(), had = m.get(r.month);
+    if (!had || (had.rep !== now[r.key] && (r.rep === now[r.key] || r.target > had.target))) m.set(r.month, { rep: r.rep, target: r.target });
+    by.set(r.key, m);
+  }
+  return (key, month) => {
+    const m = by.get(key), own = m?.get(month);
+    if (own) return own.rep;
+    const before = m && month < cur ? [...m.keys()].filter(x => x < month).sort().pop() : undefined;
+    return before ? m!.get(before)!.rep : now[key];
+  };
+}
 
 /** The tier reached at an achievement % (null: below the first), and the next one up. */
 export function tierAt(tiers: Tier[], pct: number | null) {
@@ -49,19 +73,26 @@ export function periodOf(m: string, period: CommPeriod, fy: number) {
 export type CommLine = { inv: number | null; date: string; key: string; net: number };
 export type CommPay = { invoice_id: number; date: string; amount: number };
 
-/** Each rep's sales by month: product lines (net, returns negative) by their owner; on the collected basis, payments shared by the rep's part of each invoice. */
-export function repSales(lines: CommLine[], owners: Record<string, string>, basis: CommBasis, pays: CommPay[] = [], owed: Record<number, number> = {}) {
+/**
+ * Each rep's sales by month: product lines (net, returns negative) by their owner; on the collected basis, payments shared
+ * by the rep's part of each invoice. The owner is the one of the month counted (the sale's, or the payment's when
+ * collected): the month whose target it is measured against.
+ */
+export function repSales(lines: CommLine[], owners: Record<string, string> | OwnerIn, basis: CommBasis, pays: CommPay[] = [], owed: Record<number, number> = {}) {
+  const ownerIn: OwnerIn = typeof owners === "function" ? owners : key => owners[key];
   const out: Record<string, Record<string, number>> = {};
   const add = (m: string, rep: string, v: number) => { const r = out[m] ??= {}; r[rep] = (r[rep] || 0) + v; };
-  if (basis === "invoiced") { for (const l of lines) { const rep = owners[l.key]; if (rep) add(l.date.slice(0, 7), rep, l.net); } }
+  if (basis === "invoiced") { for (const l of lines) { const m = l.date.slice(0, 7), rep = ownerIn(l.key, m); if (rep) add(m, rep, l.net); } }
   else {
-    // the rep's part of each invoice (net of VAT) over what the invoice asks for (with VAT): the part of each payment that is his sales
+    // each product's part of the invoice (net of VAT) over what the invoice asks for (with VAT): the part of each payment that is its rep's sales
     const part = new Map<number, Record<string, number>>();
-    for (const l of lines) { const rep = owners[l.key]; if (!rep || l.inv === null) continue; const p = part.get(l.inv) || {}; p[rep] = (p[rep] || 0) + l.net; part.set(l.inv, p); }
+    for (const l of lines) { if (l.inv === null) continue; const p = part.get(l.inv) || {}; p[l.key] = (p[l.key] || 0) + l.net; part.set(l.inv, p); }
     for (const p of pays) {
-      const share = part.get(p.invoice_id), total = owed[p.invoice_id];
-      if (!share || !(total > 0)) continue;
-      for (const [rep, net] of Object.entries(share)) if (net > 0) add(p.date.slice(0, 7), rep, p.amount * Math.min(1, net / total));
+      const items = part.get(p.invoice_id), total = owed[p.invoice_id], m = p.date.slice(0, 7);
+      if (!items || !(total > 0)) continue;
+      const share: Record<string, number> = {};
+      for (const [key, net] of Object.entries(items)) { const rep = ownerIn(key, m); if (rep) share[rep] = (share[rep] || 0) + net; }
+      for (const [rep, net] of Object.entries(share)) if (net > 0) add(m, rep, p.amount * Math.min(1, net / total));
     }
   }
   for (const r of Object.values(out)) for (const k of Object.keys(r)) r[k] = r2(r[k]);

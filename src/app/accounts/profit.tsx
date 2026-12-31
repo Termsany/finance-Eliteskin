@@ -1,4 +1,5 @@
 "use client";
+import { LoadFailed, useLoad } from "@/components/useLoad";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { analyze, CATS, type XEntry, type SalesByMonth, type CatKey } from "@/lib/expenses";
@@ -16,10 +17,9 @@ const sign = (n: number) => `${n < 0 ? "−" : "+"}${Math.round(Math.abs(n)).toL
 
 /* ═══════════════ الأرباح والسيولة ═══════════════ */
 export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMonth: (m: string) => void; go: (t: Tab) => void; focusCash?: boolean }) {
-  const [ex, setEx] = useState<ExpData | null>(null);
+  const { d: ex, err: exErr, load: loadEx } = useLoad<ExpData>("/api/admin/finance/expenses");
   const [cash, setCash] = useState<CashNow | null>(null);
   const cashRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { void fetch("/api/admin/finance/expenses", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => j?.entries && setEx(j)).catch(() => null); }, []);
   useEffect(() => { if (focusCash) setTimeout(() => cashRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 300); }, [focusCash]);
   const onCash = useCallback((c: CashNow) => setCash(c), []);
 
@@ -53,12 +53,14 @@ export function ProfitCash({ d, pickMonth, go, focusCash }: { d: AccData; pickMo
     {/* ── why profit changed (analytical, from invoices) ── */}
     {why && <WhyChanged why={why} />}
 
+    {exErr && <LoadFailed error={`تفصيل المصروفات: ${exErr}`} retry={() => void loadEx()} />}
     <div className="grid gap-4 lg:grid-cols-2">
       <Waterfall steps={steps} byCat={a?.byCat || []} go={go} />
       <MoneyNow money={money} go={go} />
     </div>
 
     {d.real_profit && <RealProfitCard p={d.real_profit} go={go} />}
+    {d.real_profit === null && <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-800 ring-1 ring-red-200">تعذر حساب «الربح الحقيقي» الآن. حدّث الصفحة لإعادة المحاولة.</p>}
     <SalesFocusCard />
 
     <details className="group rounded-2xl border border-[var(--border)] bg-white">

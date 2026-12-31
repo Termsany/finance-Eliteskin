@@ -10,7 +10,7 @@ export async function loadSalesFocus(pre?: { inp: Awaited<ReturnType<typeof load
   const today = pre?.inp.today ?? riyadhToday();
   const inp = pre?.inp ?? await loadInput(today);
   const fin = computeFinance(inp, addDays(today, -364), today);
-  const [real, owners] = await Promise.all([loadRealProfit(inp, fin), productOwners().catch(() => ({} as Record<string, string>))]);
+  const [real, owners] = await Promise.all([loadRealProfit(inp, fin), productOwners()]);
   return salesFocus({
     today, lines: fin.profit_lines, clients: real.clients.rows, products: real.products.rows,
     sales: inp.sales.map(d => ({ id: d.id, date: d.date, total: d.total, refund: d.refund, party_id: d.party_id })),
