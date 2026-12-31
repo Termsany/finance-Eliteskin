@@ -1,4 +1,5 @@
 import { pool, query } from "@/lib/db";
+import { recordId } from "@/lib/request-ids";
 import { addMonths, monthLabel, r2 } from "@/lib/fmt";
 import { crmConfigured, crmGet } from "@/lib/samples-data";
 import { CODES, DAY_CODES, crmLines, dayAmount, kindOf, onPayroll, paidDays, slipTotals, type CrmRep, type Line, type Totals } from "@/lib/payroll";
@@ -192,11 +193,11 @@ export async function reopenMonth(month: string) {
 
 /** Adds or edits an employee. `salary` is the whole monthly wage; `basic` and `housing` only say how the slip shows it. */
 export async function saveStaff(b: Record<string, unknown>) {
-  const id = b.id ? Number(b.id) : null, name = String(b.name || "").trim().replace(/\s+/g, " ").slice(0, 200), job = String(b.job || "").trim().slice(0, 100);
+  const id = b.id ? recordId(b.id) : null, name = String(b.name || "").trim().replace(/\s+/g, " ").slice(0, 200), job = String(b.job || "").trim().slice(0, 100);
   const salary = r2(Number(b.salary)), basic = b.basic === null || b.basic === undefined || b.basic === "" ? null : r2(Number(b.basic)), housing = r2(Number(b.housing || 0));
   const hired = String(b.hired || ""), left = String(b.left_on || "") || null, rep = String(b.crm_rep_id || "").trim().slice(0, 64) || null;
   if (!name) throw new PayrollError("أدخل اسم الموظف");
-  if (id !== null && !Number.isSafeInteger(id)) throw new PayrollError("طلب غير صحيح");
+  if (b.id && id === null) throw new PayrollError("طلب غير صحيح");
   if (!(salary > 0 && salary <= 1_000_000)) throw new PayrollError("أدخل الراتب الشهري الكامل");
   if (!DAY.test(hired)) throw new PayrollError("أدخل تاريخ التعيين");
   if (left && (!DAY.test(left) || left < hired)) throw new PayrollError("تاريخ ترك العمل غير صحيح");
