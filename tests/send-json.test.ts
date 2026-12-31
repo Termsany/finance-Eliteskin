@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getJson, send, sendJson } from "@/lib/send-json";
+import { forgetReads, getJson, recall, remember, send, sendJson } from "@/lib/send-json";
 
 afterEach(() => vi.unstubAllGlobals());
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
@@ -42,5 +42,17 @@ describe("reading", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "تعذرت القراءة" }, 500))); expect(await getJson("/x")).toEqual({ ok: false, error: "تعذرت القراءة" });
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 502 }))); expect(await getJson("/x")).toMatchObject({ ok: false });
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("x"); })); expect(await getJson("/x")).toMatchObject({ ok: false, error: expect.stringContaining("تعذر الاتصال") });
+  });
+
+  it("keeps a section's last answer for moving between sections, and drops every answer once something is saved", async () => {
+    forgetReads(); remember("/a", { n: 1 }); remember("/b", { n: 2 });
+    expect(recall("/a")).toEqual({ n: 1 }); expect(recall("/c")).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "x" }), { status: 400 })));
+    await sendJson("/save-refused", { v: 1 }); expect(recall("/b")).toEqual({ n: 2 });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    await sendJson("/save", { v: 1 }); expect(recall("/a")).toBeNull(); expect(recall("/b")).toBeNull();
+  });
+  it("does not show an answer older than five minutes", () => {
+    vi.useFakeTimers(); try { forgetReads(); remember("/old", { n: 1 }); vi.advanceTimersByTime(5 * 60_000 + 1); expect(recall("/old")).toBeNull(); } finally { vi.useRealTimers(); }
   });
 });

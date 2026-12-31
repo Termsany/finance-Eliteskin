@@ -117,8 +117,8 @@ function StartBar({ d, onSaved }: { d: AccData; onSaved: () => void }) {
   const [edit, setEdit] = useState<string | null>(null);
   async function save(v: string) { const e = await put({ products_start: v }); if (e) toast(e, "error"); else { toast(v ? `بيانات الأصناف من ${v}` : "بيانات الأصناف من أول فاتورة", "success"); setEdit(null); onSaved(); } }
   return <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[var(--sky-light)] px-4 py-2.5 text-[12.5px]">
-    {edit === null ? <button type="button" onClick={() => setEdit(b?.products_start || "")} className="font-bold text-[var(--navy)] hover:underline">
-      بيانات الأصناف من {b?.products_start || "أول فاتورة"}<Hint text="الأصناف التي لم تُبَع أو تُشترَ منذ هذا التاريخ تُعدّ قديمة: تظهر ما دام لها رصيد، ولا تُقترح في طلب الشهر، وتختفي عند نفاد رصيدها. ومعدل البيع يُحسب منذ هذا التاريخ." /></button>
+    {edit === null ? <span><button type="button" onClick={() => setEdit(b?.products_start || "")} className="font-bold text-[var(--navy)] hover:underline">
+      بيانات الأصناف من {b?.products_start || "أول فاتورة"}</button><Hint text="الأصناف التي لم تُبَع أو تُشترَ منذ هذا التاريخ تُعدّ قديمة: تظهر ما دام لها رصيد، ولا تُقترح في طلب الشهر، وتختفي عند نفاد رصيدها. ومعدل البيع يُحسب منذ هذا التاريخ." /></span>
       : <span className="flex items-center gap-2"><input type="date" value={edit} onChange={e => setEdit(e.target.value)} className="rounded-lg border border-[var(--border)] bg-white px-2 py-1" dir="ltr" />
         <button type="button" onClick={() => void save(edit)} className="rounded-lg bg-[var(--navy)] px-3 py-1 text-xs font-bold text-white">حفظ</button>
         <button type="button" onClick={() => setEdit(null)} className="text-xs text-[var(--muted)]">إلغاء</button></span>}

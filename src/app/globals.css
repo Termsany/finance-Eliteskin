@@ -373,46 +373,62 @@ html[data-theme="dark"] img:not([src$=".svg"]) { filter: brightness(.92); }
 html[data-theme="dark"] .es-dark-hide { display: none; }
 html[data-theme="dark"] .es-dark-show { display: inline; }
 
-/* ═════════ «الملخص»: calm glass (the summary page only; scoped by .fx-stage) ═════════
-   Soft tinted page behind translucent cards. No red here: the red shades read as a calm clay and the orange ones as sand,
-   so a warning still stands apart by its words and its tone without shouting. */
-.es-page:has(.fx-stage) { background:
-  radial-gradient(900px 620px at 92% -40px, #d7e7de 0, transparent 70%), radial-gradient(820px 640px at -40px 520px, #d6e3ee 0, transparent 70%),
-  radial-gradient(900px 700px at 70% 1500px, #efe6d2 0, transparent 70%), radial-gradient(820px 640px at 8% 2400px, #d7e7de 0, transparent 70%), #ecf0f1; }
-.fx-stage { --bg: rgba(222,231,236,.55); --border: rgba(29,51,70,.1); --border-strong: rgba(29,51,70,.2);
-  --color-red-50: #f1e1d2; --color-red-200: #e3c8b0; --color-red-600: #9a5a2c; --color-red-700: #7d4720; --color-red-800: #74431a; --color-red-900: #5e3513;
-  --color-orange-50: #f3ead6; --color-orange-600: #b98a2e; --color-orange-700: #7f5d17; --color-orange-800: #765615;
-  --color-emerald-50: #dcebe3; --color-emerald-600: #3d8a6c; --color-emerald-700: #2f6d55; --color-emerald-800: #2a5f4c; --color-emerald-900: #234f3f; }
-.fx-stage .rounded-2xl.bg-\[var\(--card\)\], .fx-glass { background: rgba(255,255,255,.54); border: 1px solid rgba(255,255,255,.82);
-  -webkit-backdrop-filter: blur(18px) saturate(135%); backdrop-filter: blur(18px) saturate(135%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 10px 30px rgba(29,51,70,.07); }
-.fx-stage button.rounded-2xl.bg-\[var\(--card\)\], .fx-stage a.rounded-2xl.bg-\[var\(--card\)\] { transition: background-color .15s, border-color .15s, box-shadow .15s; }
-.fx-stage button.rounded-2xl.bg-\[var\(--card\)\]:hover, .fx-stage a.rounded-2xl.bg-\[var\(--card\)\]:hover { background: rgba(255,255,255,.8); border-color: rgba(44,106,134,.45);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 14px 34px rgba(29,51,70,.11); }
-.fx-panel { background: rgba(255,255,255,.34); border: 1px solid rgba(255,255,255,.72); -webkit-backdrop-filter: blur(22px) saturate(130%); backdrop-filter: blur(22px) saturate(130%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 14px 36px rgba(29,51,70,.07); }
+/* ═════════ Calm glass: the whole app (everything inside the shell) ═════════
+   A soft tinted page behind translucent white cards. The page behind a card is a smooth wash, so a card needs no backdrop blur
+   to read as glass: only what floats over content (the side panel, the phone bars) blurs, which keeps long lists cheap to scroll.
+   No red inside the shell: the red shades read as a calm clay and the orange ones as sand, so a warning still stands apart by
+   its words and its tone without shouting. The printed reports are outside the shell and keep their own colours. */
+.es-shell { background:
+  radial-gradient(1100px 680px at 78% -60px, #d7e7de 0, transparent 70%), radial-gradient(900px 680px at -60px 560px, #d6e3ee 0, transparent 70%),
+  radial-gradient(1000px 720px at 60% 1500px, #efe6d2 0, transparent 70%), radial-gradient(900px 680px at 8% 2500px, #d7e7de 0, transparent 70%),
+  radial-gradient(1000px 720px at 70% 3600px, #d6e3ee 0, transparent 70%), #ecf0f1; }
+.es-shell, .fx-peek-stage { --bg: rgba(220,229,234,.5); --border: rgba(29,51,70,.1); --border-strong: rgba(29,51,70,.2); --sky-light: rgba(214,227,238,.5);
+  --color-red-50: #f1e1d2; --color-red-100: #ead3bf; --color-red-200: #e3c8b0; --color-red-300: #d2ab8b; --color-red-500: #b0683a; --color-red-600: #9a5a2c; --color-red-700: #7d4720; --color-red-800: #74431a; --color-red-900: #5e3513;
+  --color-orange-50: #f3ead6; --color-orange-200: #e6d5ab; --color-orange-600: #b98a2e; --color-orange-700: #7f5d17; --color-orange-800: #765615;
+  --color-amber-50: #f5edda; --color-amber-200: #e8d9b2; --color-amber-700: #7f5d17; --color-amber-800: #765615; --color-amber-900: #5f4510;
+  --color-emerald-50: #dcebe3; --color-emerald-200: #bcd9cb; --color-emerald-600: #3d8a6c; --color-emerald-700: #2f6d55; --color-emerald-800: #2a5f4c; --color-emerald-900: #234f3f; }
+.es-page { --card: rgba(255,255,255,.58); }
+/* what floats over other content, and a table's pinned column, stays solid */
+.es-page .absolute, .es-page .fixed, .es-page .sticky { --card: #f8fafa; --bg: #e7edf0; }
+.es-page .bg-white { background-color: var(--card); }
+.es-page .rounded-2xl.bg-\[var\(--card\)\], .es-page .rounded-2xl.bg-white, .fx-glass { border: 1px solid rgba(255,255,255,.85);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 10px 30px rgba(29,51,70,.06); }
+.fx-glass { background: rgba(255,255,255,.58); }
+.es-page button.rounded-2xl.bg-\[var\(--card\)\], .es-page a.rounded-2xl.bg-\[var\(--card\)\], .es-page button.rounded-2xl.bg-white { transition: background-color .15s, border-color .15s, box-shadow .15s; }
+.es-page button.rounded-2xl.bg-\[var\(--card\)\]:hover, .es-page a.rounded-2xl.bg-\[var\(--card\)\]:hover, .es-page button.rounded-2xl.bg-white:hover { background-color: rgba(255,255,255,.84); border-color: rgba(44,106,134,.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 14px 34px rgba(29,51,70,.1); }
+/* a field must still read as a field on glass */
+.es-page input, .es-page select, .es-page textarea { border-color: rgba(29,51,70,.24); }
+html[data-theme="dark"] .es-page input, html[data-theme="dark"] .es-page select, html[data-theme="dark"] .es-page textarea { border-color: rgba(255,255,255,.22); }
+.es-shell .es-sidebar { background: rgba(255,255,255,.46); border-color: rgba(255,255,255,.85); }
+.fx-panel { background: rgba(255,255,255,.34); border: 1px solid rgba(255,255,255,.72); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 14px 36px rgba(29,51,70,.06); }
 .fx-solid { background: #2f4b62; color: #fff; box-shadow: 0 10px 26px rgba(47,75,98,.22); }
 .fx-solid .fx-dim { color: #dbe6ee; }
 .fx-scrim { background: rgba(29,51,70,.26); }
 .fx-peek { background: rgba(250,252,252,.88); border-inline-end: 1px solid rgba(255,255,255,.9); -webkit-backdrop-filter: blur(26px) saturate(140%); backdrop-filter: blur(26px) saturate(140%);
   box-shadow: 12px 0 44px rgba(29,51,70,.16); animation: fx-in .22s var(--es-ease); }
-.fx-peek-stage { --bg: rgba(222,231,236,.6); --border: rgba(29,51,70,.1); --border-strong: rgba(29,51,70,.2); }
 @keyframes fx-in { from { transform: translateX(-24px); opacity: 0; } }
-html[data-theme="dark"] .es-page:has(.fx-stage) { background:
-  radial-gradient(900px 620px at 92% -40px, #14303a 0, transparent 70%), radial-gradient(820px 640px at -40px 520px, #15293f 0, transparent 70%),
-  radial-gradient(900px 700px at 70% 1500px, #2a2618 0, transparent 70%), #0b1622; }
-html[data-theme="dark"] .fx-stage, html[data-theme="dark"] .fx-peek-stage { --bg: rgba(255,255,255,.05); --border: rgba(255,255,255,.09); --border-strong: rgba(255,255,255,.18); }
-html[data-theme="dark"] .fx-stage { --color-red-50: #33261b; --color-red-200: #4a3524; --color-red-600: #d9a273; --color-red-700: #e3b48a; --color-red-800: #ecc6a3; --color-red-900: #f3d9c0;
-  --color-orange-50: #2e2817; --color-orange-600: #d4b25c; --color-orange-700: #dfc37a; --color-orange-800: #e8d296;
-  --color-emerald-50: #15302a; --color-emerald-600: #6fbf9f; --color-emerald-700: #8fd0b4; --color-emerald-800: #a9dcc6; --color-emerald-900: #c5e9d9; }
-html[data-theme="dark"] .fx-stage .rounded-2xl.bg-\[var\(--card\)\], html[data-theme="dark"] .fx-glass, html[data-theme="dark"] .fx-panel { background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.1);
+/* a section arriving: one short fade, so moving between sections does not jump */
+.fx-tab { animation: fx-tab .18s var(--es-ease); }
+@keyframes fx-tab { from { opacity: 0; transform: translateY(6px); } }
+html[data-theme="dark"] .es-shell { background:
+  radial-gradient(1100px 680px at 78% -60px, #14303a 0, transparent 70%), radial-gradient(900px 680px at -60px 560px, #15293f 0, transparent 70%),
+  radial-gradient(1000px 720px at 60% 1500px, #2a2618 0, transparent 70%), radial-gradient(900px 680px at 8% 2500px, #14303a 0, transparent 70%), #0b1622; }
+html[data-theme="dark"] .es-shell, html[data-theme="dark"] .fx-peek-stage { --bg: rgba(255,255,255,.05); --border: rgba(255,255,255,.09); --border-strong: rgba(255,255,255,.18); --sky-light: rgba(255,255,255,.04);
+  --color-red-50: #33261b; --color-red-100: #3d2d1f; --color-red-200: #4a3524; --color-red-300: #6b4a30; --color-red-500: #c98f5f; --color-red-600: #d9a273; --color-red-700: #e3b48a; --color-red-800: #ecc6a3; --color-red-900: #f3d9c0;
+  --color-orange-50: #2e2817; --color-orange-200: #4a3f20; --color-orange-600: #d4b25c; --color-orange-700: #dfc37a; --color-orange-800: #e8d296;
+  --color-amber-50: #2e2817; --color-amber-200: #4a3f20; --color-amber-700: #dfc37a; --color-amber-800: #e8d296; --color-amber-900: #f0dfb0;
+  --color-emerald-50: #15302a; --color-emerald-200: #1f4a3e; --color-emerald-600: #6fbf9f; --color-emerald-700: #8fd0b4; --color-emerald-800: #a9dcc6; --color-emerald-900: #c5e9d9; }
+html[data-theme="dark"] .es-page { --card: rgba(255,255,255,.05); }
+html[data-theme="dark"] .es-page .absolute, html[data-theme="dark"] .es-page .fixed, html[data-theme="dark"] .es-page .sticky { --card: #14253a; --bg: #101e2e; }
+html[data-theme="dark"] .es-page .rounded-2xl.bg-\[var\(--card\)\], html[data-theme="dark"] .es-page .rounded-2xl.bg-white, html[data-theme="dark"] .fx-glass, html[data-theme="dark"] .fx-panel { border-color: rgba(255,255,255,.1);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 10px 30px rgba(0,0,0,.25); }
-html[data-theme="dark"] .fx-stage button.rounded-2xl.bg-\[var\(--card\)\]:hover, html[data-theme="dark"] .fx-stage a.rounded-2xl.bg-\[var\(--card\)\]:hover { background: rgba(255,255,255,.09); border-color: rgba(128,187,217,.45); }
+html[data-theme="dark"] .fx-glass, html[data-theme="dark"] .fx-panel { background: rgba(255,255,255,.05); }
+html[data-theme="dark"] .es-page button.rounded-2xl.bg-\[var\(--card\)\]:hover, html[data-theme="dark"] .es-page a.rounded-2xl.bg-\[var\(--card\)\]:hover, html[data-theme="dark"] .es-page button.rounded-2xl.bg-white:hover { background-color: rgba(255,255,255,.09); border-color: rgba(128,187,217,.45); }
+html[data-theme="dark"] .es-shell .es-sidebar { background: rgba(255,255,255,.03); border-color: rgba(255,255,255,.08); }
 html[data-theme="dark"] .fx-solid { background: #a9d0e6; color: #0b1622; box-shadow: none; }
 html[data-theme="dark"] .fx-solid .fx-dim { color: #1d3346; }
 html[data-theme="dark"] .fx-scrim { background: rgba(0,0,0,.45); }
 html[data-theme="dark"] .fx-peek { background: rgba(18,33,49,.9); border-color: rgba(255,255,255,.1); box-shadow: 12px 0 44px rgba(0,0,0,.4); }
-@media (prefers-reduced-motion: reduce) { .fx-peek { animation: none; } }
-@media (prefers-reduced-transparency: reduce) {
-  .fx-stage .rounded-2xl.bg-\[var\(--card\)\], .fx-glass, .fx-panel, .fx-peek { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
+@media (prefers-reduced-motion: reduce) { .fx-peek, .fx-tab { animation: none; } }
+@media (prefers-reduced-transparency: reduce) { .fx-peek { background: #f8fafa; -webkit-backdrop-filter: none; backdrop-filter: none; } .es-page { --card: #f8fafa; } }

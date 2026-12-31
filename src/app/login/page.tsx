@@ -16,14 +16,14 @@ export default function Login() {
     // replace the login entry, then refresh so the server components re-render with the new session cookie
     if (r?.ok) { router.replace("/"); router.refresh(); } else setErr(j?.error || "تعذّر تسجيل الدخول.");
   }
-  return <div dir="rtl" className="flex min-h-screen items-center justify-center p-4" style={{ background: "radial-gradient(900px 480px at 50% -8%, #e5f1f8 0%, #f9f8f5 60%, #f9f8f5 100%)" }}>
+  return <div dir="rtl" className="flex min-h-screen items-center justify-center p-4" style={{ background: "radial-gradient(900px 560px at 80% -6%, #d7e7de 0, transparent 70%), radial-gradient(820px 560px at 0% 60%, #d6e3ee 0, transparent 70%), radial-gradient(820px 560px at 70% 110%, #efe6d2 0, transparent 70%), #ecf0f1" }}>
     <div className="w-full max-w-[420px]">
       <div className="mb-6 text-center">
         <Logo variant="full" tone="onLight" markSize={170} className="mb-2 h-auto w-[230px] sm:w-[260px]" />
         <div className="text-[15px] font-bold text-[#a8823f]">المالية</div>
         <div className="mt-0.5 text-xs text-[#5f6b7a]">الحسابات والعملاء والموردين والمصروفات</div>
       </div>
-      <form onSubmit={submit} className="rounded-[18px] border border-[#e9e5dc] border-t-[3px] border-t-[#c8a56a] bg-white p-6 shadow-[0_20px_60px_-28px_rgba(9,35,61,.3)]">
+      <form onSubmit={submit} className="fx-glass rounded-[22px] p-6">
         <label className="block text-sm font-bold text-[#1a2533]" htmlFor="pw">كلمة المرور</label>
         <input id="pw" type="password" autoComplete="current-password" autoFocus value={pw} onChange={e => setPw(e.target.value)} required
           className="mt-1.5 w-full rounded-xl border border-[#d9d3c7] bg-white px-4 py-3 text-base text-[#1a2533] outline-none transition focus:border-[#123755] focus:ring-4 focus:ring-[#80bbd9]/25" />

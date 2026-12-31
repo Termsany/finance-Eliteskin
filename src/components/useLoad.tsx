@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getJson } from "@/lib/send-json";
+import { getJson, recall, remember } from "@/lib/send-json";
 import { useToast } from "@/components/Toast";
 
 /**
@@ -19,16 +19,18 @@ export function useLoad<T>(url: string | null, keep = false) {
     if (!url) return null;
     const mine = ++turn.current;
     setLoading(true);
+    // opened before, and nothing was saved since: show that answer now and read again behind it (a refresh that fails says so)
+    if (shown.current !== url) { const was = recall<T>(url); if (was) put(url, was); }
     const r = await getJson<T>(url);
     if (mine !== turn.current) return null;
     setLoading(false);
-    if (r.ok) { setErr(""); put(url, r.data); return r.data; }
+    if (r.ok) { setErr(""); remember(url, r.data); put(url, r.data); return r.data; }
     if (shown.current === url) toast(r.error, "error"); else { setErr(r.error); put(url, null); }
     return null;
   }, [url, toast, put]);
   useEffect(() => { setErr(""); void load(); }, [load]);
   // what a save answered with replaces the data, and any read still on its way
-  const setD = useCallback((d: T) => { turn.current++; setLoading(false); setErr(""); put(url, d); }, [url, put]);
+  const setD = useCallback((d: T) => { turn.current++; setLoading(false); setErr(""); if (url) remember(url, d); put(url, d); }, [url, put]);
   return { d: keep || s.url === url ? s.d : null, err, loading, load, setD };
 }
 

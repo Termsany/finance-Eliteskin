@@ -121,8 +121,8 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     </div>}
 
     {/* salary slips are the app's own records: they show even when the Daftra figures have not loaded */}
-    {tab === "payroll" ? <PayrollTab /> : err ? <LoadFailed error={err} retry={() => void load()} /> : !d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
-      : <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
+    {tab === "payroll" ? <div key="payroll" className="fx-tab"><PayrollTab /></div> : err ? <LoadFailed error={err} retry={() => void load()} /> : !d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
+      : <div key={tab} className={`fx-tab transition-opacity ${loading ? "opacity-50" : ""}`}>
         {tab === "summary" && <Summary go={go} open={open} pickMonth={pickMonth} stamp={d.sync?.finished_at || ""} excel={x("summary")} />}
         {tab === "clients" && <Receivables d={d} kind="client" subdomain={subdomain} open={open} x={x} />}
         {tab === "suppliers" && <Receivables d={d} kind="supplier" subdomain={subdomain} open={open} x={x} />}

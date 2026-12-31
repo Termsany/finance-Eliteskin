@@ -23,7 +23,8 @@ type RepRow = { id: number; name: string; product_id: number | null; product_nam
 type Attendee = { id: string; name: string; clinic: string; client_id: number | null };
 
 const PROMO_LABELS: Record<string, string> = { pms: "PMS", lunch: "دعوة غداء", rtd: "RTD", other: "أخرى" };
-const months = () => { const d = new Date(); const list: string[] = []; for (let i = 0; i < 12; i++) { list.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); d.setMonth(d.getMonth() - 1); } return list; };
+/** The last twelve months, newest first. From the 1st, so a month's 29th–31st never skips a shorter month and repeats another. */
+const months = () => { const d = new Date(); d.setDate(1); const list: string[] = []; for (let i = 0; i < 12; i++) { list.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); d.setMonth(d.getMonth() - 1); } return list; };
 const curMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
 export function SamplesTab() {
@@ -423,7 +424,7 @@ function RepForm({ rep, onClose, onSave }: { rep: RepRow | null; onClose: () => 
    Reports panel
    ═══════════════════════════════════════════════════════════════ */
 function ReportsPanel() {
-  const [from, setFrom] = useState(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
+  const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 2); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
   const [to, setTo] = useState(curMonth);
   const { d: data, err, load } = useLoad<{ reps: Array<{ rep_id: number; rep_name: string; product_name: string; months: Array<{ month: string; sample_budget: number; sample_used: number; sample_cost: number; promo_budget: number; promo_used: number; overrides: number }> }> }>(`/api/admin/samples/report?from=${from}&to=${to}`), loading = !data && !err;
 
