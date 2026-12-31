@@ -16,7 +16,7 @@ import { readPromises } from "@/lib/promises-data";
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 
 export async function readSaved(): Promise<Saved> {
-  const raw = await getSetting("cash_forecast").catch(() => null);
+  const raw = await getSetting("cash_forecast");
   try {
     const j = raw ? JSON.parse(raw) : null;
     return { sales: j?.sales || {}, floor: j?.floor ?? null, injections: Array.isArray(j?.injections) ? j.injections : [], opex: typeof j?.opex === "number" ? j.opex : null };
@@ -36,11 +36,11 @@ export async function loadCashBasis(pre?: { inp: Input; fin: ReturnType<typeof c
   const fin = pre?.fin ?? computeFinance(inp, ...basisRange(today));
   const [balance, orders, app, st, saved, promises] = await Promise.all([
     cashBalance(),
-    loadOrders().catch(() => []),
-    query<AppExpense>(`SELECT id, name, cat, amount::float8, type, start, "end", stop, date::text, note FROM app_expenses`).then(r => r.rows).catch(() => [] as AppExpense[]),
+    loadOrders(),
+    query<AppExpense>(`SELECT id, name, cat, amount::float8, type, start, "end", stop, date::text, note FROM app_expenses`).then(r => r.rows),
     finSettings(),
     readSaved(),
-    readPromises().catch(() => []),
+    readPromises(),
   ]);
   const months = fin.monthly as Array<{ m: string; sales: number; opex: number; vat_out: number; vat_in: number }>;
   const mo = (m: string) => months.find(x => String(x.m) === m);

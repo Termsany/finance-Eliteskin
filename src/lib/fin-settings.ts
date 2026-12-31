@@ -15,6 +15,6 @@ export async function finSettings(): Promise<FinSettings | undefined> {
   const r = await query<FinSettings>(`SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text,
       cash_balance::float8, cash_as_of::text,
       vat_filing, cash_collect_pct::int, sample_pct::float8, promo_pct::float8, fiscal_year_start::int, money_cost_pct::float8
-    FROM fin_settings WHERE id=1`).catch(() => ({ rows: [] as FinSettings[] }));
+    FROM fin_settings WHERE id=1`);
   return r.rows[0];
 }

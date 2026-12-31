@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crmLines, dayAmount, kindOf, onPayroll, slipTotals, type Line } from "@/lib/payroll";
+import { crmLines, dayAmount, kindOf, onPayroll, slipTotals, type Line, paidDays } from "@/lib/payroll";
 
 const line = (kind: Line["kind"], code: string, amount: number, days: number | null = null): Line => ({ kind, code, label: "", amount, days, source: "manual" });
 
@@ -47,5 +47,17 @@ describe("salary slip", () => {
       ["deduction", "unpaid_leave", 400, "leave:L1:2027-01"], ["deduction", "advance", 1000, "advance:A1:2027-01"],
       ["reimbursement", "expense", 150, "expense:E1"], ["reimbursement", "advertising", 400, "expense:E2"]]);
     expect(rows[0].days).toBe(2);
+  });
+  it("counts a part month on 30 days, whatever the month's length", () => {
+    const d = (hired: string, left_on: string | null, m: string) => paidDays({ hired, left_on }, m);
+    expect(d("2030-01-01", null, "2031-02")).toBe(30);
+    expect(d("2031-03-01", null, "2031-03")).toBe(30);
+    expect(d("2031-03-16", null, "2031-03")).toBe(15);
+    expect(d("2031-03-31", null, "2031-03")).toBe(1);
+    expect(d("2030-01-01", "2031-02-28", "2031-02")).toBe(30);   // the last day of February is the month's end
+    expect(d("2030-01-01", "2031-03-10", "2031-03")).toBe(10);
+    expect(d("2031-03-05", "2031-03-10", "2031-03")).toBe(6);
+    expect(d("2030-01-01", "2031-02-10", "2031-03")).toBe(0);
+    expect(d("2031-04-01", null, "2031-03")).toBe(0);
   });
 });

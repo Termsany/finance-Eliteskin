@@ -14,7 +14,7 @@ import { budgetAlerts, budgetOf, checkYear, goalCheck, monthTotal, yearSales, pa
 const KEY = "opex_budget_plan";
 const MONTH = /^20\d\d-(0[1-9]|1[0-2])$/;
 
-export const readStore = async () => parseStore(await getSetting(KEY).catch(() => null));
+export const readStore = async () => parseStore(await getSetting(KEY));
 /** Read-modify-write of the store under a lock, after a strict read: a failed read or corrupt JSON throws and nothing is written. */
 const change = (f: (s: BudgetStore) => void) => withSettings(async (tx: SettingsTx) => {
   const raw = await tx.read<Record<string, unknown> | null>(KEY, null);

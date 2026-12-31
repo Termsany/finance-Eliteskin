@@ -1,7 +1,8 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { send, sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
-import { sendJson } from "@/lib/send-json";
 import { budgetBody, budgetCell } from "@/lib/input-payloads";
 import { CATS, CAT_KEYS, type CatKey } from "@/lib/expenses";
 import { KIND_LABEL, monthTotal, yearLabel, type MonthBudget } from "@/lib/opex-budget";
@@ -19,21 +20,15 @@ const toGrid = (months: string[], src: (m: string) => MonthBudget): Grid =>
 export function BudgetSection({ onChange }: { onChange: () => void }) {
   const toast = useToast();
   const [from, setFrom] = useState<string | null>(null);
-  const [d, setD] = useState<OpexBudgetData | null>(null);
-  const [err, setErr] = useState(false);
+  const { d, err, load } = useLoad<OpexBudgetData>(`/api/admin/finance/opex-budget${from ? `?from=${from}` : ""}`);
   const [grid, setGrid] = useState<Grid | null>(null);
   const [busy, setBusy] = useState(false);
   const [saveErr, setSaveErr] = useState("");
 
-  const load = useCallback(async () => {
-    setErr(false);
-    const j = await fetch(`/api/admin/finance/opex-budget${from ? `?from=${from}` : ""}`, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
-    if (j?.months) setD(j); else setErr(true);
-  }, [from]);
-  useEffect(() => { setGrid(null); setSaveErr(""); void load(); }, [load]);
+  useEffect(() => { setGrid(null); setSaveErr(""); }, [from]);
 
   const head = { title: "الموازنة", hint: "موازنة لكل بند من بنود المصروفات في كل شهر من السنة المالية، تُقارن بما سُجّل في دفترة. لا يُكتب شيء في دفترة." };
-  if (err) return <Card {...head}><p className="text-sm text-[var(--muted)]">تعذر تحميل الموازنة.</p></Card>;
+  if (err) return <Card {...head}><LoadFailed error={err} retry={() => void load()} /></Card>;
   if (!d) return <Card {...head}><p className="text-sm text-[var(--muted)]">جارٍ الحساب…</p></Card>;
 
   const t = d.track, p = d.proposal, months = d.months;
@@ -59,7 +54,7 @@ export function BudgetSection({ onChange }: { onChange: () => void }) {
   };
   const remove = async () => {
     if (!confirm(`حذف موازنة سنة ${d.label}؟`)) return;
-    await act(() => fetch(`/api/admin/finance/opex-budget?from=${months[0]}`, { method: "DELETE" }), "حُذفت الموازنة");
+    await act(() => send(`/api/admin/finance/opex-budget?from=${months[0]}`, { method: "DELETE" }), "حُذفت الموازنة");
   };
   const link = (on: boolean) => act(() => sendJson("/api/admin/finance/opex-budget", { link: on }, "PUT"),
     on ? "تُستخدم الموازنة الآن في توقع السيولة ونقطة التعادل وهدف الربح" : "عادت التوقعات إلى متوسط المصروفات المعتاد");

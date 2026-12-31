@@ -1,10 +1,11 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useState } from "react";
 import { useToast } from "@/components/Toast";
 
 type Asset = { id: number; name: string; cost: number; salvage: number; life_months: number; start: string; monthly: number; charge: number; accumulated: number; book_value: number; done: boolean };
-type Staff = { id: number; name: string; salary: number; hired: string; years: number; amount: number };
+type Staff = { id: number; name: string; salary: number; hired: string; left_on: string | null; years: number; amount: number };
 type Aging = { rows: Array<{ key: string; name: string; qty: number; unit: number; value: number; buckets: number[]; oldest_days: number; provision: number }>; buckets: number[]; value: number; provision: number; shelf_months: number; books_inventory: number };
 const BUCKETS = ["حتى ٦ أشهر", "٦–١٢ شهراً", "١٢–١٨ شهراً", "أكثر من ١٨ شهراً"];
 type Data = { aging: Aging; assets: Asset[]; staff: Staff[]; totals: { cost: number; charge: number; accumulated: number; book_value: number; eosb: number };
@@ -23,14 +24,9 @@ function Gap({ label, register, books, entry }: { label: string; register: numbe
 /** Fixed asset register, end-of-service liability and zakat estimate for the statements' period. */
 export function Registers({ range }: { range: [string, string] }) {
   const toast = useToast();
-  const [d, setD] = useState<Data | null>(null);
+  const { d, err, load } = useLoad<Data>(`/api/admin/finance/registers?from=${range[0]}&to=${range[1]}`);
   const [a, setA] = useState({ name: "", cost: "", salvage: "", life_months: "60", start: "" });
   const [s, setS] = useState({ name: "", salary: "", hired: "" });
-  const load = useCallback(async () => {
-    const j = await fetch(`/api/admin/finance/registers?from=${range[0]}&to=${range[1]}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    if (j?.assets) setD(j); else toast(j?.error || "تعذر التحميل", "error");
-  }, [range, toast]);
-  useEffect(() => { void load(); }, [load]);
   async function save(body: Record<string, unknown>, reset: () => void) {
     const r = await sendJson("/api/admin/finance/registers", body, "PUT"); const j = await r.json().catch(() => null);
     if (!r.ok) toast(j?.error || "تعذر الحفظ", "error"); else { reset(); void load(); }
@@ -39,6 +35,7 @@ export function Registers({ range }: { range: [string, string] }) {
     if (!confirm("حذف من السجل؟")) return;
     const r = await sendJson("/api/admin/finance/registers", { kind, id }, "DELETE"); if (r.ok) void load(); else toast("تعذر الحذف", "error");
   }
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!d) return <div className="h-40 animate-pulse rounded-xl bg-[var(--bg)]" />;
   const th = "p-1.5 text-right font-bold text-[var(--muted)]", td = "p-1.5 tabular-nums", z = d.zakat;
   return <div className="space-y-6 text-[13px]">
@@ -72,7 +69,7 @@ export function Registers({ range }: { range: [string, string] }) {
       <h3 className="text-[14px] font-bold text-[var(--navy)]">مكافأة نهاية الخدمة (نظام العمل م٨٤)</h3>
       <p className="text-[11.5px] text-[var(--muted)]">نصف راتب شهر عن كل سنة من السنوات الخمس الأولى، وراتب شهر كامل عن كل سنة بعدها، على آخر أجر (الأساسي والبدلات الثابتة). المحسوب هنا هو الالتزام لو انتهى العقد في {range[1]}.</p>
       <table className="w-full"><thead><tr className="border-b border-[var(--border)] text-[11px]"><th className={th}>الموظف</th><th className={th}>تاريخ التعيين</th><th className={th}>الأجر الشهري</th><th className={th}>سنوات الخدمة</th><th className={th}>المكافأة المستحقة</th><th /></tr></thead>
-        <tbody>{d.staff.map(x => <tr key={x.id} className="border-b border-[var(--border)]"><td className="p-1.5">{x.name}</td><td className={td} dir="ltr">{x.hired}</td><td className={td}>{n(x.salary)}</td><td className={td}>{x.years.toFixed(1)}</td><td className={td}>{n(x.amount)}</td>
+        <tbody>{d.staff.map(x => <tr key={x.id} className="border-b border-[var(--border)]"><td className="p-1.5">{x.name}{x.left_on && <span className="mr-1 text-[10px] text-[var(--muted)]">(ترك العمل {x.left_on})</span>}</td><td className={td} dir="ltr">{x.hired}</td><td className={td}>{n(x.salary)}</td><td className={td}>{x.years.toFixed(1)}</td><td className={td}>{n(x.amount)}</td>
           <td><button type="button" onClick={() => void del("staff", x.id)} className="text-[11px] text-red-700">حذف</button></td></tr>)}
           {d.staff.length > 0 && <tr className="font-bold"><td className="p-1.5" colSpan={4}>الإجمالي</td><td className={td}>{n(d.totals.eosb)}</td><td /></tr>}</tbody></table>
       <div className="flex flex-wrap items-end gap-2">

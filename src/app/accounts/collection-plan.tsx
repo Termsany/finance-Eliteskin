@@ -1,7 +1,7 @@
 "use client";
+import { send, sendJson } from "@/lib/send-json";
 import { useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
-import { sendJson } from "@/lib/send-json";
 import { STATES, type PromiseRow, type PromiseState } from "@/lib/promises";
 import type { CollectionPlan } from "@/lib/collections-data";
 import { sar } from "./kit";
@@ -63,7 +63,7 @@ export function PromisesSection({ plan, reload }: { plan: CollectionPlan; reload
     لا توجد وعود بالسداد بعد. سجّل الوعد من زر «سجّل وعداً» في بطاقة العميل أو في كشف حسابه، ويتابعه التطبيق من دفعات دفترة.</section>;
   const del = async (id: string) => {
     if (!confirm("حذف هذا الوعد؟")) return;
-    const r = await fetch(`/api/admin/finance/promises?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    const r = await send(`/api/admin/finance/promises?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     if (r.ok) { toast("حُذف الوعد", "success"); reload(); } else toast("تعذر الحذف", "error");
   };
   const shown = all ? rows : rows.slice(0, 8);

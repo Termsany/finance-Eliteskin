@@ -1,5 +1,7 @@
 "use client";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { send, sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import React, { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { Card, Kpi, sar, num, C } from "./kit";
@@ -29,13 +31,14 @@ export function SamplesTab() {
   const [month, setMonth] = useState(curMonth);
   const ins = useInsights(month);
   const monthList = months();
-  const ready = ins.data && !ins.loading;
+  const ready = !!ins.data;
   return <div className="space-y-4">
     <div className="flex gap-1 overflow-x-auto rounded-[10px] bg-[var(--bg)] p-[3px] ring-1 ring-[var(--border)]">
       {SUB_TABS.map(([k, l, ic]) => <button key={k} type="button" onClick={() => setSub(k)} className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold transition ${sub === k ? "bg-[var(--card)] text-[var(--navy)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--navy)]"}`}><Icon name={ic} size={14} />{l}</button>)}
     </div>
     {(INSIGHT_TABS.includes(sub) || sub === "reconcile") && <MonthBar month={month} months={monthList} onMonth={setMonth} data={ins.data} sync={() => void ins.sync()} syncing={ins.syncing} />}
-    {(INSIGHT_TABS.includes(sub) || sub === "reconcile") && !ready && <div className="h-40 animate-pulse rounded-2xl bg-[var(--bg)]" />}
+    {(INSIGHT_TABS.includes(sub) || sub === "reconcile") && ins.err && <LoadFailed error={ins.err} retry={() => void ins.reload()} />}
+    {(INSIGHT_TABS.includes(sub) || sub === "reconcile") && !ready && !ins.err && <div className="h-40 animate-pulse rounded-2xl bg-[var(--bg)]" />}
     {sub === "overview" && ready && <OverviewPanel data={ins.data!} />}
     {sub === "products" && ready && <ByProductPanel data={ins.data!} />}
     {sub === "roi" && ready && <RoiPanel data={ins.data!} />}
@@ -55,17 +58,8 @@ export function SamplesTab() {
    ═══════════════════════════════════════════════════════════════ */
 function SamplesPanel() {
   const [month, setMonth] = useState(curMonth);
-  const [records, setRecords] = useState<SampleRec[]>([]);
-  const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const j = await fetch(`/api/admin/samples?month=${month}`).then(r => r.json()).catch(() => null);
-    if (j?.reps) { setRecords(j.records || []); setBudgets(j.budgets || []); }
-    setLoading(false);
-  }, [month]);
-  useEffect(() => { void load(); }, [load]);
+  const { d, err, load } = useLoad<{ records?: SampleRec[]; budgets?: Budget[] }>(`/api/admin/samples?month=${month}`);
+  const records = d?.records || [], budgets = d?.budgets || [], loading = !d && !err;
 
   // budgets are per product (shared by the reps on it)
   const shown = budgets.filter(b => b.reps.length > 0 || b.sample_used > 0);
@@ -81,11 +75,12 @@ function SamplesPanel() {
       <a href="https://crm.eliteskinsa.com/admin/custody" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-xl bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="samples" size={14} />تسليم العينات من «العهدة» في «الميدان»</a>
       <span className="text-[11px] text-[var(--muted)]">التسليم والإرجاع يُسجَّلان في «الميدان» ويظهران هنا بعد المزامنة.</span>
     </div>
+    {err ? <LoadFailed error={err} retry={() => void load()} /> : <>
     <div className="grid gap-3 sm:grid-cols-4">
-      <Kpi label="ميزانية العينات (وحدات)" value={num(totalBudgetUnits)} icon="samples" color={C.violet} />
-      <Kpi label="المستخدم (وحدات)" value={num(totalUsedUnits)} icon="wallet" color={totalUsedUnits > totalBudgetUnits ? C.red : C.teal} />
-      <Kpi label="المتبقي (وحدات)" value={num(totalBudgetUnits - totalUsedUnits)} icon="check" color={totalBudgetUnits - totalUsedUnits < 0 ? C.red : C.green} />
-      <Kpi label="تكلفة المصروف" value={sar(totalUsedCost)} icon="wallet" color={C.amber} />
+      <Kpi label="ميزانية العينات (وحدات)" value={loading ? "…" : num(totalBudgetUnits)} icon="samples" color={C.violet} />
+      <Kpi label="المستخدم (وحدات)" value={loading ? "…" : num(totalUsedUnits)} icon="wallet" color={totalUsedUnits > totalBudgetUnits ? C.red : C.teal} />
+      <Kpi label="المتبقي (وحدات)" value={loading ? "…" : num(totalBudgetUnits - totalUsedUnits)} icon="check" color={totalBudgetUnits - totalUsedUnits < 0 ? C.red : C.green} />
+      <Kpi label="تكلفة المصروف" value={loading ? "…" : sar(totalUsedCost)} icon="wallet" color={C.amber} />
     </div>
     <Card title="ميزانية العينات لكل صنف هذا الشهر" hint="تُحسب من الوحدات المبيعة في الشهر السابق × نسبة العينات، ويمكن تعديلها من تبويب «الميزانيات الشهرية».">
       {loading ? <div className="h-20 animate-pulse rounded-xl bg-[var(--bg)]" /> :
@@ -118,7 +113,7 @@ function SamplesPanel() {
       {shown.length === 0 && !loading && <p className="py-4 text-center text-sm text-[var(--muted)]">لا توجد أصناف لها مندوب مسؤول. يُحدَّد المسؤول عن كل صنف في «الميدان».</p>}
     </Card>
     <Card title="سجل التسليمات">
-      {records.length === 0 && <p className="py-4 text-center text-sm text-[var(--muted)]">لا توجد تسليمات مسجلة في هذا الشهر.</p>}
+      {records.length === 0 && !loading && <p className="py-4 text-center text-sm text-[var(--muted)]">لا توجد تسليمات مسجلة في هذا الشهر.</p>}
       {records.map(r => {
         const repName = r.rep_name;
         return <div key={r.id} className={`mb-2 rounded-xl border p-3 text-sm ${r.over_budget ? "border-red-200 bg-red-50" : "border-[var(--border)]"}`}>
@@ -136,6 +131,7 @@ function SamplesPanel() {
         </div>;
       })}
     </Card>
+    </>}
   </div>;
 }
 
@@ -150,23 +146,11 @@ function BudgetBar({ pct }: { pct: number }) {
 function PromoPanel() {
   const toast = useToast();
   const [month, setMonth] = useState(curMonth);
-  const [reps, setReps] = useState<RepSummary[]>([]);
-  const [expenses, setExpenses] = useState<PromoRow[]>([]);
-  const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [loading, setLoading] = useState(true);
+  const sm = useLoad<{ reps?: RepSummary[]; budgets?: Budget[] }>(`/api/admin/samples?month=${month}`), pm = useLoad<{ expenses?: PromoRow[] }>(`/api/admin/promo?month=${month}`);
+  const reps = sm.d?.reps || [], budgets = sm.d?.budgets || [], expenses = pm.d?.expenses || [], err = sm.err || pm.err, loading = !err && (!sm.d || !pm.d);
+  const load = async () => { await Promise.all([sm.load(), pm.load()]); };
   const [adding, setAdding] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const [sj, pj] = await Promise.all([
-      fetch(`/api/admin/samples?month=${month}`).then(r => r.json()).catch(() => null),
-      fetch(`/api/admin/promo?month=${month}`).then(r => r.json()).catch(() => null),
-    ]);
-    if (sj?.reps) { setReps(sj.reps); setBudgets(sj.budgets || []); }
-    if (pj?.expenses) setExpenses(pj.expenses);
-    setLoading(false);
-  }, [month]);
-  useEffect(() => { void load(); }, [load]);
 
   // budgets are per product (shared by the reps on it)
   const shown = budgets.filter(b => b.reps.length > 0 || b.promo_used > 0);
@@ -180,10 +164,11 @@ function PromoPanel() {
       </select>
       <button type="button" onClick={() => setAdding(true)} className="flex items-center gap-1.5 rounded-xl bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white"><Icon name="gift" size={14} />تسجيل مصروف دعائي</button>
     </div>
+    {err ? <LoadFailed error={err} retry={() => void load()} /> : <>
     <div className="grid gap-3 sm:grid-cols-3">
-      <Kpi label="ميزانية الدعاية" value={sar(totalBudget)} icon="gift" color={C.violet} />
-      <Kpi label="المستخدم" value={sar(totalUsed)} icon="wallet" color={totalUsed > totalBudget ? C.red : C.teal} />
-      <Kpi label="المتبقي" value={sar(totalBudget - totalUsed)} icon="check" color={totalBudget - totalUsed < 0 ? C.red : C.green} />
+      <Kpi label="ميزانية الدعاية" value={loading ? "…" : sar(totalBudget)} icon="gift" color={C.violet} />
+      <Kpi label="المستخدم" value={loading ? "…" : sar(totalUsed)} icon="wallet" color={totalUsed > totalBudget ? C.red : C.teal} />
+      <Kpi label="المتبقي" value={loading ? "…" : sar(totalBudget - totalUsed)} icon="check" color={totalBudget - totalUsed < 0 ? C.red : C.green} />
     </div>
     <Card title="ميزانية الدعاية لكل صنف هذا الشهر" hint="تُحسب من صافي مبيعات الشهر السابق × نسبة الدعاية، ويمكن تعديلها من تبويب «الميزانيات الشهرية».">
       {loading ? <div className="h-20 animate-pulse rounded-xl bg-[var(--bg)]" /> :
@@ -213,7 +198,7 @@ function PromoPanel() {
         </table></div>}
     </Card>
     <Card title="سجل المصروفات">
-      {expenses.length === 0 && <p className="py-4 text-center text-sm text-[var(--muted)]">لا توجد مصروفات دعائية في هذا الشهر.</p>}
+      {expenses.length === 0 && !loading && <p className="py-4 text-center text-sm text-[var(--muted)]">لا توجد مصروفات دعائية في هذا الشهر.</p>}
       {expenses.map(e => <div key={e.id} className={`mb-2 rounded-xl border p-3 text-sm ${e.over_budget ? "border-red-200 bg-red-50" : "border-[var(--border)]"}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="font-bold">{e.rep_name}</span>
@@ -229,6 +214,7 @@ function PromoPanel() {
         {e.override_reason && <p className="mt-1 text-xs text-red-700">سبب التجاوز: {e.override_reason}</p>}
       </div>)}
     </Card>
+    </>}
     {adding && <PromoForm reps={reps} budgets={budgets} onClose={() => setAdding(false)} onSave={async () => { setAdding(false); await load(); toast("تم التسجيل.", "success"); }} />}
   </div>;
 }
@@ -275,10 +261,7 @@ function PromoForm({ reps, budgets, onClose, onSave }: { reps: RepSummary[]; bud
     if (!repId || !amount || !expenseDate) { toast("يُرجى استكمال البيانات.", "error"); return; }
     if (promoType === "other" && !otherDesc.trim()) { toast("يُرجى كتابة وصف النوع.", "error"); return; }
     setSaving(true);
-    const r = await fetch("/api/admin/promo", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ rep_id: repId, expense_date: expenseDate, promo_type: promoType, other_desc: otherDesc, amount: Number(amount), place, attendee_list: doctors, product_id: Number(productId) || null, attendees: Number(attendees) || 0, notes, override_reason: reason }),
-    });
+    const r = await sendJson("/api/admin/promo", { rep_id: repId, expense_date: expenseDate, promo_type: promoType, other_desc: otherDesc, amount: Number(amount), place, attendee_list: doctors, product_id: Number(productId) || null, attendees: Number(attendees) || 0, notes, override_reason: reason }, "POST");
     const j = await r.json().catch(() => null);
     setSaving(false);
     if (!r.ok && j?.over_budget) { setOverBudgetInfo({ budget: j.budget, used: j.used, requested: j.requested }); return; }
@@ -363,21 +346,13 @@ function PromoForm({ reps, budgets, onClose, onSave }: { reps: RepSummary[]; bud
    ═══════════════════════════════════════════════════════════════ */
 function RepsPanel() {
   const toast = useToast();
-  const [reps, setReps] = useState<RepRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { d, err, load } = useLoad<{ reps?: RepRow[] }>("/api/admin/reps"), reps = d?.reps || [], loading = !d && !err;
   const [editing, setEditing] = useState<RepRow | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const j = await fetch("/api/admin/reps").then(r => r.json()).catch(() => null);
-    if (j?.reps) setReps(j.reps);
-    setLoading(false);
-  }, []);
-  useEffect(() => { void load(); }, [load]);
 
   return <Card title="المناديب" right={<button type="button" onClick={() => setAdding(true)} className="flex items-center gap-1 rounded-xl bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white"><Icon name="new-visit" size={14} />إضافة مندوب</button>}>
-    {loading ? <div className="animate-pulse h-20 rounded-xl bg-[var(--bg)]" /> :
+    {err ? <LoadFailed error={err} retry={() => void load()} /> : loading ? <div className="animate-pulse h-20 rounded-xl bg-[var(--bg)]" /> :
       <div className="overflow-x-auto"><table className="w-full text-sm">
         <thead><tr className="border-b border-[var(--border)] text-[11px] text-[var(--muted)]">
           <th className="pb-2 text-right font-bold">الاسم</th>
@@ -392,7 +367,7 @@ function RepsPanel() {
           <td className="py-2.5"><button type="button" onClick={() => setEditing(r)} className="text-xs font-bold text-[var(--navy)] hover:underline">تعديل</button></td>
         </tr>)}</tbody>
       </table></div>}
-    {reps.length === 0 && !loading && <p className="py-6 text-center text-sm text-[var(--muted)]">لا يوجد مندوبون. اضغط «إضافة مندوب» للبدء.</p>}
+    {reps.length === 0 && !loading && !err && <p className="py-6 text-center text-sm text-[var(--muted)]">لا يوجد مندوبون. اضغط «إضافة مندوب» للبدء.</p>}
     {(adding || editing) && <RepForm rep={editing} onClose={() => { setAdding(false); setEditing(null); }} onSave={async () => { setAdding(false); setEditing(null); await load(); toast("تم الحفظ", "success"); }} />}
   </Card>;
 }
@@ -408,7 +383,7 @@ function RepForm({ rep, onClose, onSave }: { rep: RepRow | null; onClose: () => 
     setSaving(true);
     const body = { name: name.trim(), active };
     const url = rep ? `/api/admin/reps/${rep.id}` : "/api/admin/reps";
-    const r = await fetch(url, { method: rep ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await sendJson(url, body, rep ? "PUT" : "POST");
     setSaving(false);
     if (!r.ok) { const j = await r.json().catch(() => null); toast(j?.error || "تعذر الحفظ.", "error"); return; }
     onSave();
@@ -416,8 +391,8 @@ function RepForm({ rep, onClose, onSave }: { rep: RepRow | null; onClose: () => 
 
   async function del() {
     if (!rep || !confirm("هل تريد حذف المندوب؟")) return;
-    const r = await fetch(`/api/admin/reps/${rep.id}`, { method: "DELETE" }).catch(() => null);
-    if (!r?.ok) { const j = await r?.json().catch(() => null); toast(j?.error || "تعذر حذف المندوب.", "error"); return; }
+    const r = await send(`/api/admin/reps/${rep.id}`, { method: "DELETE" });
+    if (!r.ok) { const j = await r.json().catch(() => null); toast(j?.error || "تعذر حذف المندوب.", "error"); return; }
     onSave();
   }
 
@@ -450,16 +425,7 @@ function RepForm({ rep, onClose, onSave }: { rep: RepRow | null; onClose: () => 
 function ReportsPanel() {
   const [from, setFrom] = useState(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
   const [to, setTo] = useState(curMonth);
-  const [data, setData] = useState<{ reps: Array<{ rep_id: number; rep_name: string; product_name: string; months: Array<{ month: string; sample_budget: number; sample_used: number; sample_cost: number; promo_budget: number; promo_used: number; overrides: number }> }> } | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const j = await fetch(`/api/admin/samples/report?from=${from}&to=${to}`).then(r => r.json()).catch(() => null);
-    if (j?.reps) setData(j);
-    setLoading(false);
-  }, [from, to]);
-  useEffect(() => { void load(); }, [load]);
+  const { d: data, err, load } = useLoad<{ reps: Array<{ rep_id: number; rep_name: string; product_name: string; months: Array<{ month: string; sample_budget: number; sample_used: number; sample_cost: number; promo_budget: number; promo_used: number; overrides: number }> }> }>(`/api/admin/samples/report?from=${from}&to=${to}`), loading = !data && !err;
 
   const allMonths = useMemo(() => {
     if (!data?.reps.length) return [];
@@ -479,6 +445,7 @@ function ReportsPanel() {
         {months().map(m => <option key={m} value={m}>{m}</option>)}
       </select>
     </div>
+    {err && <LoadFailed error={err} retry={() => void load()} />}
     {loading && <div className="h-20 animate-pulse rounded-xl bg-[var(--bg)]" />}
     {data && !loading && <Card title="تقرير العينات والدعاية">
       <div className="overflow-x-auto"><table className="w-full text-xs">

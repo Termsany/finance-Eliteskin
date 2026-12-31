@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
 import { analyze, CATS, CAT_KEYS, type Alert, type CatKey, type Filter, type SalesByMonth, type XEntry } from "@/lib/expenses";
@@ -20,7 +21,7 @@ const entryWord = (k: number) => k === 1 ? "قيد واحد" : k === 2 ? "قيد
 /** Where the company's money goes — Daftra's expense accounts as its income statement counts them, grouped into headings the owner can read. */
 export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: AccData; range: [string, string]; pickMonth: (m: string) => void; reload: () => void; subdomain: string }) {
   const toast = useToast();
-  const [d, setD] = useState<Data | null>(null);
+  const { d, err, load } = useLoad<Data>("/api/admin/finance/expenses");
   const [f, setF] = useState<Filter>({});
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("date");
@@ -30,11 +31,6 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
   const [openCat, setOpenCat] = useState<CatKey | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(async () => {
-    const j = await fetch("/api/admin/finance/expenses", { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    if (j?.entries) setD(j); else toast(j?.error || "تعذر تحميل المصروفات", "error");
-  }, [toast]);
-  useEffect(() => { void load(); }, [load]);
   useEffect(() => { setF({}); setAllRows(false); }, [range]);
 
   const a = useMemo(() => d ? analyze(d.entries, range[0], range[1], d.today, d.sales, f) : null, [d, range, f]);
@@ -58,6 +54,7 @@ export function Expenses({ d: fin, range, pickMonth, reload, subdomain }: { d: A
     ? void put("/api/admin/finance/overrides", { account_id, treatment }, "تغيّرت معاملة الحساب في البرنامج فقط، دون تغيير في دفترة.")
     : toast("هذه القيود ليس لها حساب في دفترة.", "error");
 
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!d || !a) return <div className="space-y-4"><div className="h-48 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-24 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-72 animate-pulse rounded-2xl bg-[var(--card)]" /></div>;
 
   const fixedPct = a.recurring.avg ? Math.min(100, a.recurring.floor / a.recurring.avg * 100) : 0;

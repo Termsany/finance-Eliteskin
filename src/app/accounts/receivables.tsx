@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { Icon } from "@/components/Icon";
 import { addMonths } from "@/lib/fmt";
@@ -48,7 +49,7 @@ const ROW_CLS: Record<Row["status"], string> = { overdue: "bg-red-50 text-red-70
 export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; d: AccData; subdomain: string; open: Open; x: (s: string) => string }) {
   const toast = useToast();
   const isC = kind === "client", whoPl = isC ? "العملاء" : "الموردون";
-  const [d, setD] = useState<Data | null>(null);
+  const { d, err, load } = useLoad<Data>(`/api/admin/finance/collections?kind=${kind}`);
   const [view, setView] = useState<View>("due");
   const [pick, setPick] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -64,11 +65,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
   const [linking, setLinking] = useState(false);
   const [promiseFor, setPromiseFor] = useState<PartyLine | null>(null);
 
-  const load = useCallback(async () => {
-    const j = await fetch(`/api/admin/finance/collections?kind=${kind}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
-    if (j?.totals) setD(j); else toast(j?.error || "تعذر تحميل البيانات", "error");
-  }, [kind, toast]);
-  useEffect(() => { setD(null); setPick(null); setOpenRow(null); setSel(new Set()); setQ(""); void load(); }, [load]);
+  useEffect(() => { setPick(null); setOpenRow(null); setSel(new Set()); setQ(""); }, [kind]);
 
   const horizon = d ? addMonths(d.current, 5) : "";
   const inPick = useCallback((r: Row) => !pick || !d ? true : view === "week" ? weekOf(r.due, d.today) === pick : view === "due" ? bucketOf(r.due, d.today, horizon) === pick
@@ -118,6 +115,7 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
     count: d.parties.filter(p => p.rows.some(r => weekOf(r.due, d.today) === k)).length })) : [];
   const weekMax = Math.max(1, ...weeks.map(w => w.amount));
 
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!d) return <div className="space-y-4"><div className="h-44 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" /><div className="h-64 animate-pulse rounded-2xl bg-[var(--card)]" /></div>;
 
   const latePct = d.totals.open ? Math.round(d.totals.overdue / d.totals.open * 100) : 0;
@@ -166,6 +164,8 @@ export function Receivables({ kind, d: fin, subdomain, open, x }: { kind: Kind; 
         </button>; })}</div>
     </section>}
 
+    {isC && d.plan === null && <LoadFailed error="تعذر تحميل خطة التحصيل ووعود السداد." retry={() => void load()} />}
+    {!isC && offs.err && <LoadFailed error={`المقاصة: ${offs.err}`} retry={() => void offs.load()} />}
     {/* ── suppliers: offsets in the same place ── */}
     {!isC && <section className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">

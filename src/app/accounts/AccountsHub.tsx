@@ -1,6 +1,7 @@
 "use client";
+import { send, sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { sendJson } from "@/lib/send-json";
 import { useRouter, useSearchParams } from "next/navigation";
 import { tabLabel } from "@/lib/nav";
 import { Icon } from "@/components/Icon";
@@ -50,20 +51,11 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
   const tab: Tab = q && TABS.some(x => x[0] === (ALIAS[q] || q)) ? (ALIAS[q] || q) : "summary";
   const [preset, setPreset] = useState(0);
   const [range, setRange] = useState<[string, string]>(PRESETS[0][1]());
-  const [d, setD] = useState<AccData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { d, err, loading, load } = useLoad<AccData>(`/api/admin/finance?from=${range[0]}&to=${range[1]}`, true);
   const [syncing, setSyncing] = useState(false);
   const [party, setParty] = useState<{ kind: PartyKind; name: string; id?: number | null } | null>(null);
   const [editStart, setEditStart] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const j = await fetch(`/api/admin/finance?from=${range[0]}&to=${range[1]}`, { cache: "no-store" })
-      .then(async r => (await r.json().catch(() => null)) ?? { error: `تعذر تحميل البيانات (خطأ ${r.status})` }).catch(() => null);
-    setLoading(false);
-    if (j?.kpi) setD(j); else toast(j?.error || "تعذر تحميل البيانات", "error");
-  }, [range, toast]);
-  useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!d?.sync?.running) return; const t = setTimeout(() => void load(), 6000); return () => clearTimeout(t); }, [d, load]);
   // the menu (sidebar / bottom bar) and in-page links both move between sections through ?tab=
   const go = useCallback((t: Tab) => { const x = ALIAS[t] || t; router.push(x === "summary" ? "/" : `/?tab=${x}`, { scroll: false }); window.scrollTo({ top: 0, behavior: "smooth" }); }, [router]);
@@ -72,7 +64,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
 
   async function sync() {
     setSyncing(true);
-    const r = await fetch("/api/admin/daftra/sync", { method: "POST" }); const j = await r.json().catch(() => null); setSyncing(false);
+    const r = await send("/api/admin/daftra/sync", { method: "POST" }); const j = await r.json().catch(() => null); setSyncing(false);
     if (!r.ok) toast(j?.error || "تعذرت المزامنة", "error"); else { toast("تم تحديث البيانات من دفترة", "success"); await load(); }
   }
   async function saveStart(v: string | null) {
@@ -129,7 +121,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     </div>}
 
     {/* salary slips are the app's own records: they show even when the Daftra figures have not loaded */}
-    {tab === "payroll" ? <PayrollTab /> : !d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
+    {tab === "payroll" ? <PayrollTab /> : err ? <LoadFailed error={err} retry={() => void load()} /> : !d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
       : <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
         {tab === "summary" && <Summary go={go} open={open} pickMonth={pickMonth} stamp={d.sync?.finished_at || ""} excel={x("summary")} />}
         {tab === "clients" && <Receivables d={d} kind="client" subdomain={subdomain} open={open} x={x} />}

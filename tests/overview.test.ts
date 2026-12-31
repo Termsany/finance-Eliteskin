@@ -93,6 +93,10 @@ describe("reps on target", () => {
     expect(repsOnTarget(rows, 0.5)).toMatchObject({ on: 2, all: 2, unknown: 1, nearest: null });
     expect(repsOnTarget(rows, 0.6)).toMatchObject({ on: 0, all: 2 });
   });
+  it("does not count the company's own line as a rep", () => {
+    const rows = targetSales([target("p1", "أ", "س", 1000), target("p2", "ب", "eliteSkin", 1000)], [line("2026-12-10", "p1", 1000)], "2026-12", T);
+    expect(repsOnTarget(rows, 1)).toMatchObject({ on: 1, all: 1, unknown: 0, nearest: null });
+  });
   it("never shows 100% for a rep who is still short", () => {
     const c = card(base({ targets: [target("p1", "أ", "س", 31000)], lines: [line("2026-12-10", "p1", 17990)] }), "reps");
     expect(c).toMatchObject({ value: "0", unit: "من 1" }); expect(c.sub).toContain("عند 99%");

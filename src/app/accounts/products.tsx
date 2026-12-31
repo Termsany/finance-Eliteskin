@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sendJson } from "@/lib/send-json";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useToast } from "@/components/Toast";
 import type { AccData, Tab } from "./AccountsHub";
@@ -31,13 +32,11 @@ const put = (body: unknown) => sendJson("/api/admin/finance/supply", body)
 
 /** «المنتجات والأسعار»: what to order this month, how to price a product, and every product's price, movement and stock. */
 export function Products({ d, x, reload, go, subdomain }: { d: AccData; x: X; reload: () => void; go: (t: Tab) => void; subdomain: string }) {
-  const [sup, setSup] = useState<SupplyData | null>(null);
+  const { d: sup, err: supErr, load: loadSup } = useLoad<SupplyData>("/api/admin/finance/supply");
   const [f, setF] = useState<string | null>(null);
   const [gm, setGm] = useState(d.settings.target_gross_margin), [nm, setNm] = useState(d.settings.target_net_margin);
   const [pick, setPick] = useState("");
   const orderRef = useRef<HTMLDivElement>(null), calcRef = useRef<HTMLDivElement>(null), tableRef = useRef<HTMLDivElement>(null);
-  const loadSup = useCallback(() => fetch("/api/admin/finance/supply", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => j && setSup(j)).catch(() => {}), []);
-  useEffect(() => { void loadSup(); }, [loadSup]);
   const refresh = () => { reload(); void loadSup(); };
 
   const share = (d.pricing_basis?.expense_share ?? 0) / 100;
@@ -78,7 +77,7 @@ export function Products({ d, x, reload, go, subdomain }: { d: AccData; x: X; re
         sub={monthlyCost > 0 ? `يكفي نحو ${num(stockValue / monthlyCost, 1)} شهر بمعدل البيع الحالي` : "لا يوجد معدل بيع بعد"} />
     </div>
 
-    <div ref={orderRef} className="scroll-mt-4"><Order sup={sup} onChange={refresh} /></div>
+    <div ref={orderRef} className="scroll-mt-4">{supErr ? <LoadFailed error={supErr} retry={() => void loadSup()} /> : <Order sup={sup} onChange={refresh} />}</div>
     <Plan sup={sup} />
     <div ref={calcRef} className="scroll-mt-4"><PriceOne d={d} rows={rows} share={share} gm={gm} nm={nm} setGm={setGm} setNm={setNm} pick={pick} setPick={setPick} prefs={prefs} onSaved={refresh} /></div>
     <DiscountsCard from={d.period.from} to={d.period.to} sub={subdomain} />

@@ -724,17 +724,17 @@ export async function loadInput(today: string): Promise<Input> {
     query("SELECT account_id, treatment FROM fin_account_overrides"),
     query("SELECT id, name, cat, amount::float8, type, start, \"end\", stop, date::text, note FROM app_expenses ORDER BY amount DESC"),
     query("SELECT target_gross_margin::float8, target_net_margin::float8, books_start::text, (SELECT value FROM app_settings WHERE key='cash_forecast') forecast, (SELECT value FROM app_settings WHERE key='products_start') pstart, (SELECT value FROM app_settings WHERE key='supply') supply, (SELECT value FROM app_settings WHERE key='fx_rates') fx, (SELECT value FROM app_settings WHERE key='commission_rates') crates, (SELECT value FROM app_settings WHERE key='prepaid_spread') spread, (SELECT value FROM app_settings WHERE key='opex_budget_plan') obudget FROM fin_settings WHERE id=1"),
-    query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns").catch(() => ({ rows: [] })),
+    query("SELECT pay_date::text date, amount::float8, client_id FROM daftra_standalone_returns"),
     loadCredits(),
-    query("SELECT pay_date::text date, amount::float8, supplier_id client_id FROM daftra_supplier_standalone_returns").catch(() => ({ rows: [] })),
+    query("SELECT pay_date::text date, amount::float8, supplier_id client_id FROM daftra_supplier_standalone_returns"),
     query(`SELECT p.id, p.name, p.opening::float8 amount, coalesce(p.opening_date, (SELECT min(invoice_date) FROM daftra_invoices i WHERE i.client_id = p.id), current_date)::text date
-      FROM daftra_parties p WHERE p.kind='client' AND p.opening <> 0`).catch(() => ({ rows: [] })),
+      FROM daftra_parties p WHERE p.kind='client' AND p.opening <> 0`),
     // each customer's and supplier's own account in Daftra, with its balance (and unlinked accounts, matched to a party by name)
     query(`SELECT CASE WHEN a.entity_type ~* '(client|customer|عميل)' THEN 'client' WHEN a.entity_type ~* '(supplier|vendor|مورد)' THEN 'supplier' END kind,
         CASE WHEN coalesce(a.entity_type, '') = '' THEN NULL ELSE a.entity_id END entity_id, a.name, sum(j.debit - j.credit)::float8 net
       FROM daftra_accounts a JOIN daftra_journal_entries j ON j.account_id = a.id
       WHERE a.entity_type ~* '(client|customer|عميل|supplier|vendor|مورد)' OR a.entity_id IS NULL OR coalesce(a.entity_type, '') = ''
-      GROUP BY a.id, a.entity_type, a.entity_id, a.name`).catch(() => ({ rows: [] })),
+      GROUP BY a.id, a.entity_type, a.entity_id, a.name`),
   ]);
   const app = (fixed.rows as AppExpense[]).map(e => ({ ...e, id: Number(e.id) }));
   const S = readSettings(settings.rows[0] as (Settings & { forecast?: string | null; pstart?: string | null; supply?: string | null; fx?: string | null; crates?: string | null; spread?: string | null; obudget?: string | null }) | undefined);

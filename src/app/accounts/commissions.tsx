@@ -1,8 +1,9 @@
 "use client";
-import { Fragment, useCallback, useEffect, useState } from "react";
-import { useToast } from "@/components/Toast";
 import { sendJson } from "@/lib/send-json";
-import type { CommBasis, CommPeriod, CommPeriodRow, CommRow, Tier } from "@/lib/commission";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { Fragment, useEffect, useState } from "react";
+import { useToast } from "@/components/Toast";
+import { isCompanyLine, type CommBasis, type CommPeriod, type CommPeriodRow, type CommRow, type Tier } from "@/lib/commission";
 import type { CommData } from "@/lib/commission-data";
 import { sar, pct, mLabel, Card, Hint } from "./kit";
 
@@ -15,22 +16,19 @@ const toDraft = (t: Tier[]) => t.map(x => ({ from: String(x.from), rate: String(
 export function CommissionsTab() {
   const toast = useToast();
   const [from, setFrom] = useState<string | null>(null);
-  const [d, setD] = useState<CommData | null>(null);
-  const [err, setErr] = useState("");
+  const { d, err, load } = useLoad<CommData>(`/api/admin/finance/commissions${from ? `?from=${from}` : ""}`);
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    const r = await fetch(`/api/admin/finance/commissions${from ? `?from=${from}` : ""}`, { cache: "no-store" }).catch(() => null);
-    const j = r?.ok ? await r.json().catch(() => null) as CommData | null : null;
-    if (!j) { setErr("تعذر تحميل العمولات"); return; }
-    setErr(""); setD(j); setEdit(!j.settings.tiers.length);
+  useEffect(() => {
+    if (!d) return;
+    const j = d;
+    setEdit(!j.settings.tiers.length);
     setDraft({ tiers: j.settings.tiers.length ? toDraft(j.settings.tiers) : [{ from: "", rate: "" }], reps: Object.fromEntries(Object.entries(j.settings.reps).map(([k, t]) => [k, toDraft(t)])), basis: j.settings.basis, period: j.settings.period });
     setOpen(j.periods.find(p => p.state === "current")?.key ?? null);
-  }, [from]);
-  useEffect(() => { void load(); }, [load]);
+  }, [d]);
 
-  if (err) return <p className="text-sm text-red-700">{err}</p>;
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!d || !draft) return <p className="text-sm text-[var(--muted)]">جارٍ التحميل…</p>;
   const cur = d.periods.find(p => p.state === "current"), last = [...d.periods].reverse().find(p => p.state === "closed");
   const noTiers = !d.settings.tiers.length;
@@ -105,7 +103,7 @@ export function CommissionsTab() {
       </div>
 
       {cur && cur.rows.length > 0 && <Card title={`${periodLabel(cur)}: أين يقف كل مندوب`} hint="الشريط: المبيعات حتى اليوم مقابل الهدف، والعلامات حدود الشرائح.">
-        <div className="space-y-3">{cur.rows.map(r => <RepBar key={r.rep} r={r} tiers={d.reps.find(x => x.name === r.rep)?.tiers ?? d.settings.tiers} />)}</div>
+        <div className="space-y-3">{cur.rows.map(r => <RepBar key={r.rep} r={r} tiers={isCompanyLine(r.rep) ? [] : d.reps.find(x => x.name === r.rep)?.tiers ?? d.settings.tiers} />)}</div>
       </Card>}
 
       <Card title="الفترات">
@@ -120,7 +118,7 @@ export function CommissionsTab() {
             {open === p.key && p.rows.map(r => <tr key={r.rep} className="border-b border-[var(--border)] bg-[var(--bg)]">
               <td className="p-2 pr-6 text-right">{r.rep}</td><td className="p-2 text-center">{r.target ? sar(r.target) : "بلا هدف"}</td><td className="p-2 text-center">{sar(r.sales)}</td>
               <td className="p-2 text-center">{pct(r.pct)}</td><td className="p-2 text-center">{sar(r.commission)}{r.tier && <span className="text-[var(--muted)]"> ({r.tier.rate}%)</span>}</td>
-              <td className="p-2 text-center text-[11.5px] text-[var(--muted)]">{r.next && p.state !== "closed" ? <>ينقصه {sar(r.next.need)} لشريحة {r.next.rate}%</> : r.target ? "" : "لا يُحسب إنجاز بلا هدف"}</td></tr>)}
+              <td className="p-2 text-center text-[11.5px] text-[var(--muted)]">{isCompanyLine(r.rep) ? "خط الشركة، بلا عمولة" : r.next && p.state !== "closed" ? <>ينقصه {sar(r.next.need)} لشريحة {r.next.rate}%</> : r.target ? "" : "لا يُحسب إنجاز بلا هدف"}</td></tr>)}
           </Fragment>)}</tbody>
         </table></div>
       </Card>
@@ -144,10 +142,10 @@ function RepBar({ r, tiers }: { r: CommRow; tiers: Tier[] }) {
   const top = Math.max(120, ...tiers.map(t => t.from + 10), (r.pct ?? 0) + 5), w = (v: number) => `${Math.min(100, v / top * 100)}%`;
   return <div className="text-[12.5px]">
     <div className="mb-1 flex flex-wrap justify-between gap-2"><b>{r.rep}</b>
-      <span className="text-[var(--muted)]">{sar(r.sales)} من {r.target ? sar(r.target) : "بلا هدف"} · {pct(r.pct)} · العمولة <b className="text-[var(--ink)]">{sar(r.commission)}</b>
+      <span className="text-[var(--muted)]">{sar(r.sales)} من {r.target ? sar(r.target) : "بلا هدف"} · {pct(r.pct)} · {isCompanyLine(r.rep) ? "خط الشركة، بلا عمولة" : <>العمولة <b className="text-[var(--ink)]">{sar(r.commission)}</b></>}
         {r.next && <> · ينقصه <b className="text-[var(--ink)]">{sar(r.next.need)}</b> لشريحة {r.next.rate}% (عمولة {sar(r.next.commission)})</>}</span></div>
     <div className="relative h-2.5 rounded-full bg-[var(--bg)] ring-1 ring-[var(--border)]">
-      <div className="h-2.5 rounded-full" style={{ width: w(r.pct ?? 0), background: r.tier ? "#2e8a5c" : "#c2620e" }} />
+      <div className="h-2.5 rounded-full" style={{ width: w(r.pct ?? 0), background: isCompanyLine(r.rep) ? "var(--navy)" : r.tier ? "#2e8a5c" : "#c2620e" }} />
       {tiers.map(t => <span key={t.from} className="absolute top-[-3px] h-4 w-0.5 bg-[var(--navy)]" style={{ right: w(t.from) }} title={`${t.from}% ← ${t.rate}%`} />)}
     </div>
   </div>;

@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useMemo, useState } from "react";
 import type { PartyMatch, MRow } from "@/lib/daftra-match";
 import type { BalanceRecon } from "@/lib/balance-recon";
 
@@ -56,9 +57,8 @@ function Parties({ kind, m }: { kind: "client" | "supplier"; m: PartyMatch }) {
 
 /** Every customer's and supplier's balance, the totals and each account, against Daftra — as they stand today. */
 export function DaftraMatch() {
-  const [d, setD] = useState<Data | null>(null); const [err, setErr] = useState("");
-  useEffect(() => { void fetch("/api/admin/finance/match", { cache: "no-store" }).then(async r => { const j = await r.json(); if (!r.ok) setErr(j.error || "تعذرت المطابقة"); else setD(j); }).catch(() => setErr("تعذرت المطابقة")); }, []);
-  if (err) return <p className="text-sm text-red-700">{err}</p>;
+  const { d, err, load } = useLoad<Data>("/api/admin/finance/match");
+  if (err) return <LoadFailed error={err} retry={() => void load()} />;
   if (!d) return <div className="h-40 animate-pulse rounded-xl bg-[var(--bg)]" />;
   const b = d.books, gaps = b.accounts.gaps;
   return <div className="space-y-6">

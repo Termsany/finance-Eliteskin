@@ -105,4 +105,66 @@ describe.skipIf(!hasPg)("salary slips (PostgreSQL)", () => {
     const id = (await D.monthView("2031-04")).slips.find(x => x.staff_id === hend)!.lines.find(l => l.source === "crm")!.id;
     await expect(D.deleteLine(id)).rejects.toThrow(/الميدان/);
   });
+
+  describe("part of a month, and what «الميدان» still says at approval", () => {
+    const only = (over: Partial<CrmRep>) => rep({ leave: [], advances: [], expenses: [], unpaid_days: 0, ...over });
+    const slip = async (m: string, name: string) => (await D.monthView(m)).slips.find(x => x.name === name)!;
+    const two = (reps: Record<string, CrmRep[]>) => async (path: string) => ({ reps: reps[path.slice(-7)] ?? [] });
+
+    it("pays someone hired or gone during the month for his days only", async () => {
+      await D.saveStaff({ name: "بدأ يوم 26", salary: 6000, basic: 4000, housing: 1000, hired: "2031-05-26" });
+      await D.saveStaff({ name: "غادر يوم 3", salary: 6000, hired: "2030-01-01", left_on: "2031-05-03" });
+      await D.openMonth("2031-05");
+      expect((await slip("2031-05", "بدأ يوم 26")).totals).toMatchObject({ wage: 1000, basic: 666.67, housing: 166.67, other_allowances: 166.66, net_salary: 1000 });
+      expect((await slip("2031-05", "غادر يوم 3")).totals).toMatchObject({ wage: 600, basic: null, net_salary: 600 });
+      expect((await slip("2031-05", "عمر التجريبي")).totals.wage).toBe(8000);
+    });
+    it("does not approve on dates that changed after the slip was made", async () => {
+      await D.saveStaff({ id: omar, name: "عمر التجريبي", job: "محاسب", salary: 8000, basic: 5000, housing: 1250, hired: "2030-06-01", left_on: "2031-05-15" });
+      await expect(D.approveMonth("2031-05")).rejects.toThrow(/عمر التجريبي/);
+      await D.openMonth("2031-05");
+      expect((await slip("2031-05", "عمر التجريبي")).totals.wage).toBe(4000);
+    });
+    it("approval brings an instalment nobody copied and leaves the month a draft until it is seen", async () => {
+      const get = two({ "2031-05": [only({ advances: [{ id: "A2", label: "قسط سلفة", amount: 300 }] })] });
+      await expect(D.approveMonth("2031-05", { get })).rejects.toThrow(/راجع/);
+      expect((await D.monthView("2031-05")).status).toBe("draft");
+      expect((await slip("2031-05", "هند التجريبية")).totals.deductions).toBe(300);
+      await D.approveMonth("2031-05", { get });
+      expect((await D.monthView("2031-05")).status).toBe("approved");
+    });
+    it("asks when «الميدان» does not answer or a rep is not linked, and goes on when told to", async () => {
+      await D.openMonth("2031-06");
+      const down = async () => { throw new Error("timeout"); };
+      await expect(D.approveMonth("2031-06", { get: down })).rejects.toMatchObject({ status: 409, confirm: true });
+      const stranger = two({ "2031-06": [only({ rep_id: "rep-y", name: "غير مربوط", advances: [{ id: "A8", label: "قسط", amount: 50 }] })] });
+      await expect(D.approveMonth("2031-06", { get: stranger })).rejects.toMatchObject({ confirm: true, message: expect.stringContaining("غير مربوط") });
+      await D.approveMonth("2031-06", { get: down, force: true });
+      expect((await D.monthView("2031-06")).status).toBe("approved");
+    });
+    it("a deduction missed in an approved month comes with the next one, once, at that month's wage", async () => {
+      const june = [only({ leave: [{ id: "L6", days: 1 }], advances: [{ id: "A2", label: "قسط سلفة", amount: 300 }] })], july = [only({ advances: [{ id: "A2", label: "قسط سلفة", amount: 300 }] })];
+      await D.saveStaff({ id: hend, name: "هند التجريبية", salary: 12000, hired: "2030-01-01", crm_rep_id: "rep-hend" }); // was 9000 in June
+      await D.openMonth("2031-07");
+      const get = two({ "2031-06": june, "2031-07": july });
+      const r = await D.pullFromCrm("2031-07", get);
+      expect(r).toMatchObject({ added: 3, late: 2, elsewhere: 0 });
+      const s = await slip("2031-07", "هند التجريبية");
+      expect(s.totals.deductions).toBe(900); // 300 + June's 300 + 9000 ÷ 30
+      expect(s.lines.filter(l => l.label.includes("يونيو")).length).toBe(2);
+      await D.openMonth("2031-07"); // bringing the wages up to date does not re-price June's day
+      expect((await slip("2031-07", "هند التجريبية")).totals.deductions).toBe(900);
+      await D.approveMonth("2031-07", { get });
+      await D.openMonth("2031-08");
+      expect(await D.pullFromCrm("2031-08", get)).toMatchObject({ added: 0, late: 0 });
+    });
+    it("does not repeat a late deduction the owner had typed by hand", async () => {
+      await D.addLine("2031-08", hend, { code: "advance", amount: 300 });
+      await D.approveMonth("2031-08");
+      await D.openMonth("2031-09");
+      const r = await D.pullFromCrm("2031-09", two({ "2031-08": [only({ advances: [{ id: "A2", label: "قسط سلفة", amount: 300 }] })] }));
+      expect(r).toMatchObject({ added: 0, late: 0 });
+      expect((await D.monthView("2031-09")).pull_note).toContain("يدويًا");
+    });
+  });
 });

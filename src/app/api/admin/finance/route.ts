@@ -30,14 +30,14 @@ export async function GET(req: Request) {
   const bs = fin.books_start || "";
   const docs: { total: number; before_start: number; in_period: number; returns?: { docs: number; lines: number; refunded: number } } = { total: inp.sales.length, before_start: bs ? inp.sales.filter(s => s.date < bs).length : 0, in_period: inp.sales.filter(s => s.date >= fin.period.from && s.date <= to).length };
   // supplier offsets owed to us (price differences not yet deducted) — used to show the real net on the supplier pages
-  const offOrders = await loadOrders().catch(() => []);
+  const offOrders = await loadOrders();
   const offMap = openBySupplier(offOrders);
   const offsets = { open: Math.round(Object.values(offMap).reduce((s, v) => s + v, 0) * 100) / 100, bySupplier: offMap };
   // the books (journal) for the same period: the official net profit, and why it differs from the invoice view
-  const L = await loadLedger(to).catch(e => { console.error("ledger load", e); return null; });
+  const L = await loadLedger(to);
   // samples handed to reps in «العهدة» this period (issued − returned), at cost: they leave the stock without an invoice
   const moves = await query<{ product_id: string; qty: number }>(`SELECT m.product_id::text, SUM(CASE WHEN f.direction='issue' THEN f.qty ELSE -f.qty END)::float8 qty
-    FROM field_custody_moves f JOIN sample_product_map m ON m.crm_product_id = f.crm_product_id WHERE m.product_id IS NOT NULL AND f.move_date BETWEEN $1 AND $2 GROUP BY 1`, [fin.period.from, to]).catch(() => ({ rows: [] as Array<{ product_id: string; qty: number }> }));
+    FROM field_custody_moves f JOIN sample_product_map m ON m.crm_product_id = f.crm_product_id WHERE m.product_id IS NOT NULL AND f.move_date BETWEEN $1 AND $2 GROUP BY 1`, [fin.period.from, to]);
   const unitCost = new Map(fin.pricing.map(p => [p.key, p.avg_cost]));
   const samples_cost = moves.rows.reduce((t, m) => t + Math.max(0, m.qty) * (unitCost.get(`p${m.product_id}`) || 0), 0);
   const credits = inp.credits || { sale: [], purchase: [] };

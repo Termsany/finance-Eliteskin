@@ -55,8 +55,9 @@ function Rows({ rows, minus }: { rows: Array<[string, string, number]>; minus?: 
 
 function SlipSheet({ s, title, coName, co, draft, hired, period, refNo }: { s: Slip; title: string; coName: string; co: Record<string, string>; draft: boolean; hired?: string; period: string; refNo: string }) {
   const t = s.totals, of = (k: "earning" | "deduction" | "reimbursement") => s.lines.filter(l => l.kind === k).map(l => [CODES[k][l.code] ?? l.code, l.label === (CODES[k][l.code] ?? "") ? "" : l.label, l.amount] as [string, string, number]);
-  const wage: Array<[string, string, number]> = s.basic === null ? [["الراتب الشهري", "", s.salary]]
-    : [["الراتب الأساسي", "", s.basic], ...(s.housing ? [["بدل السكن", "", s.housing] as [string, string, number]] : []), ...(t.other_allowances ? [["بدلات أخرى", "", t.other_allowances] as [string, string, number]] : [])];
+  const days = s.paid_days < 30 ? `عن ${s.paid_days} من 30 يومًا، والراتب الكامل ${m2(s.salary)}` : "";
+  const wage: Array<[string, string, number]> = t.basic === null ? [["الراتب الشهري", days, t.wage]]
+    : [["الراتب الأساسي", days, t.basic], ...(t.housing ? [["بدل السكن", "", t.housing] as [string, string, number]] : []), ...(t.other_allowances ? [["بدلات أخرى", "", t.other_allowances] as [string, string, number]] : [])];
   const earn = of("earning"), ded = of("deduction"), reimb = of("reimbursement");
   return <section className="sheet">
     <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, borderBottom: `2px solid ${C.navy}`, paddingBottom: 12 }}>
