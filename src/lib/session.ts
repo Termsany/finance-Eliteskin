@@ -60,8 +60,8 @@ export async function newToken(version?: string) {
 export async function verifyToken(token: string | undefined) {
   if (!token || !token.includes(".")) return false;
   try {
-    const [body, m] = token.split(".");
-    if (!m || !eq(m, mac(body))) return false;
+    const [body, m, ...rest] = token.split(".");
+    if (!m || rest.length || !eq(m, mac(body))) return false;
     const p = JSON.parse(Buffer.from(body, "base64url").toString()) as { t: number; v: string };
     if (typeof p.t !== "number" || !(Date.now() - p.t < MAX_AGE * 1000) || p.t > Date.now() + 60_000) return false;
     return p.v === await passwordVersion();
@@ -76,8 +76,6 @@ export const cookieOptions = () => ({
 export async function hashPassword(pw: string) { const salt = randomBytes(16); const h = await scrypt(pw, salt, 64); return `scrypt$${salt.toString("base64")}$${h.toString("base64")}`; }
 /** Longest password accepted, so a huge body cannot keep scrypt busy. */
 export const MAX_PASSWORD = 1024;
-/** Shortest NEW password accepted (an existing shorter one keeps working until it is changed). */
-export const MIN_PASSWORD = 12;
 
 /** True/false for a readable state; throws AuthUnavailableError when the stored hash cannot be read or is malformed. */
 export async function checkPassword(pw: string) {

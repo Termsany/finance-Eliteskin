@@ -1,3 +1,4 @@
+import { UserError } from "@/lib/request-ids";
 import { pool, query } from "@/lib/db";
 import { riyadhToday } from "@/lib/riyadh-day";
 import { addMonthsDate, assessDeal, CASH_PCTS, dealRuleBreaks, DEVICES, INCENTIVE_KINDS, itemsValue, ruleBase, REWARD_KINDS, type Deal, type DealItem, type DealLine } from "@/lib/deals";
@@ -58,6 +59,7 @@ export type DealInput = {
 
 /** Puts the committed products' value at Daftra's selling prices on the agreement, replacing whatever the browser sent. */
 export async function priceItems<T extends DealInput | null>(b: T): Promise<T> {
+  if (b !== null && (typeof b !== "object" || (b.items !== undefined && !Array.isArray(b.items)))) return null as T; // not an agreement at all
   if (!b) return b;
   const items = (b.items || []).filter(i => Number(i.product_id) > 0);
   const prices = items.length ? Object.fromEntries((await query<{ id: string; price: number }>(
@@ -111,7 +113,7 @@ export async function saveDeal(b: DealInput, id?: number) {
       const r = await c.query(`UPDATE clinic_deals SET title=$1, client_ids=$2, client_name=$3, start_date=$4, months=$5, incentive_kind=$6, incentive_desc=$7,
         incentive_cost=$8, reward_kind=$9, reward_desc=$10, reward_value=$11, reward_paid=$12, sales_target=$13, status=$14, notes=$15,
         incentive_device=$16, cash_pct=$17, exception_at=CASE WHEN $18 THEN COALESCE(exception_at, now()) END WHERE id=$19`, [...vals, dealId]);
-      if (!r.rowCount) throw new Error("الاتفاقية غير موجودة.");
+      if (!r.rowCount) throw new UserError("الاتفاقية غير موجودة.");
       await c.query("DELETE FROM clinic_deal_items WHERE deal_id=$1", [dealId]);
     } else {
       dealId = (await c.query<{ id: number }>(`INSERT INTO clinic_deals(title, client_ids, client_name, start_date, months, incentive_kind, incentive_desc,
@@ -128,7 +130,7 @@ export async function saveDeal(b: DealInput, id?: number) {
 
 /** Quick changes from the list: status, reward paid. */
 export async function patchDeal(id: number, p: { status?: string; reward_paid?: boolean }) {
-  if (p.status !== undefined && !["active", "closed", "cancelled"].includes(p.status)) throw new Error("حالة غير صحيحة.");
+  if ((p.status !== undefined && !["active", "closed", "cancelled"].includes(p.status)) || (p.reward_paid !== undefined && typeof p.reward_paid !== "boolean")) throw new UserError("حالة غير صحيحة.");
   await query(`UPDATE clinic_deals SET status=COALESCE($2, status), reward_paid=COALESCE($3, reward_paid) WHERE id=$1`,
     [id, p.status ?? null, p.reward_paid ?? null]);
 }

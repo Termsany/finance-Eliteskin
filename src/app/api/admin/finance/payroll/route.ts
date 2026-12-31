@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordId } from "@/lib/request-ids";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { crmConfigured } from "@/lib/samples-data";
 import { PayrollError, addLine, approveMonth, deleteLine, isMonth, monthView, openMonth, pullFromCrm, reopenMonth, saveStaff } from "@/lib/payroll-data";
@@ -27,8 +28,8 @@ export async function PUT(req: Request) {
   try {
     let extra: Record<string, unknown> = {};
     if (b.action === "open") await openMonth(month);
-    else if (b.action === "line") { const id = Number(b.staff_id); if (!Number.isSafeInteger(id)) return bad("موظف غير صحيح"); await addLine(month, id, b); }
-    else if (b.action === "line_delete") { const id = Number(b.id); if (!Number.isSafeInteger(id)) return bad("بند غير صحيح"); await deleteLine(id); }
+    else if (b.action === "line") { const id = recordId(b.staff_id); if (id === null) return bad("موظف غير صحيح"); await addLine(month, id, b); }
+    else if (b.action === "line_delete") { const id = recordId(b.id); if (id === null) return bad("بند غير صحيح"); await deleteLine(id); }
     else if (b.action === "pull") {
       if (!crmConfigured()) return bad("الربط مع «الميدان» غير مُعد على الخادم (CRM_BASE_URL و SHARED_API_KEY).", 503);
       extra = { pull: await pullFromCrm(month) };

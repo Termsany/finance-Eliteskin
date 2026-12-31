@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { forbidden, getCurrentUser } from "@/lib/session";
+import { clientIp } from "@/lib/rate-limit";
 import { buildBackup } from "@/lib/backup";
 import { safeMessage } from "@/lib/backup-disk";
 import { securityEvent } from "@/lib/security-log";
@@ -7,9 +8,9 @@ import { securityEvent } from "@/lib/security-log";
 /** Downloads a backup of the app's own data as JSON (Daftra data re-syncs, so it isn't included).
  *  This is the "download" kind: only allow-listed settings, no password hash, keys, tokens or session data.
  *  If any table cannot be read the download fails instead of handing over an incomplete copy. */
-export async function GET() {
+export async function GET(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
-  await securityEvent("backup_download");
+  await securityEvent("backup_download", { ip: clientIp(req) });
   let backup;
   try { backup = await buildBackup("download"); }
   catch (e) {

@@ -18,7 +18,7 @@ describe("public paths", () => {
   it("opens only the login page, its API, logout, health and the public images", () => {
     for (const p of ["/login", "/api/auth/login", "/api/auth/logout", "/api/health", "/brand/mark.png", "/icons/favicon-32.png"]) {
       const method = p.startsWith("/api/auth/") ? "POST" : "GET";
-      expect(passes(proxy(r(p, { method, headers: { origin: "https://finance.example.test" } }))), p).toBe(true);
+      expect(passes(proxy(r(p, { method, headers: { origin: "https://finance.example.test", "content-length": "20" } }))), p).toBe(true);
     }
   });
   it("no longer opens /api/shared/ (this app serves none) or other /api/auth/ paths", () => {

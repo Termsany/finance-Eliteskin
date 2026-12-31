@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clientIp } from "@/lib/rate-limit";
 import ExcelJS from "exceljs";
 import { forbidden, getCurrentUser } from "@/lib/session";
 import { securityEvent } from "@/lib/security-log";
@@ -13,7 +14,7 @@ export async function GET(req: Request) {
   if (!(await getCurrentUser())) return forbidden();
   const month = new URL(req.url).searchParams.get("month");
   if (!isMonth(month)) return NextResponse.json({ error: "شهر غير صحيح" }, { status: 400 });
-  await securityEvent("export", { report: "payroll" });
+  await securityEvent("export", { ip: clientIp(req), note: "كشف الرواتب" });
   const v = await monthView(month);
   const wb = new ExcelJS.Workbook(); wb.creator = "Elite Skin";
   const ws = wb.addWorksheet(`رواتب ${month}`, { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });

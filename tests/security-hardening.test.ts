@@ -53,16 +53,17 @@ beforeEach(() => {
 
 describe("login attempts", () => {
   it("counts the attempt before the password is tested, and blocks without testing it", async () => {
-    h.rl.hit.mockResolvedValue({ allowed: false, retryAfterMs: 1000 });
+    h.rl.hit.mockResolvedValue({ allowed: false, retryAfterMs: 1000, justBlocked: true });
     const r = await login(req("/api/auth/login", { password: "bootstrap-pass-123" }));
     expect(r.status).toBe(429);
     expect(r.headers.get("set-cookie")).toBeNull();
     expect(h.order).toEqual(["hit", "audit:login_blocked"]);
   });
+  // two counters each time: this address, and all addresses together
   it("records a failed and a successful sign-in without the password", async () => {
     expect((await login(req("/api/auth/login", { password: "wrong-guess" }))).status).toBe(401);
     expect((await login(req("/api/auth/login", { password: "bootstrap-pass-123" }))).status).toBe(200);
-    expect(h.order).toEqual(["hit", "audit:login_failed", "hit", "audit:login_ok"]);
+    expect(h.order).toEqual(["hit", "hit", "audit:login_failed", "hit", "hit", "audit:login_ok"]);
     expect(h.rl.clear).toHaveBeenCalledTimes(1);
   });
 });
@@ -117,7 +118,7 @@ describe("response headers", () => {
     expect(all["Strict-Transport-Security"]).toMatch(/max-age=31536000/);
     expect(all["X-Content-Type-Options"]).toBe("nosniff");
     expect(all["X-Frame-Options"]).toBe("DENY");
-    expect(all["Content-Security-Policy"]).toMatch(/frame-ancestors 'none'/);
+    expect(all["Content-Security-Policy"]).toBeUndefined(); // a fixed one here would replace the per-request policy of src/proxy.ts (tests/security.test.ts)
     expect(rules.find(r => r.source === "/api/:path*")!.headers[0].value).toBe("no-store");
     expect(nextConfig.poweredByHeader).toBe(false);
   });

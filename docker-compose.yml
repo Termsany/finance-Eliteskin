@@ -1,9 +1,15 @@
 # المتابعة المالية v2 — البرنامج + قاعدة بيانات Postgres على نفس السيرفر.
 # nginx بيوجّه finance.eliteskinsa.com للمنفذ 3200 زي النسخة الأولى بالظبط.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
     environment:
       POSTGRES_DB: finance
       POSTGRES_USER: finance
@@ -20,6 +26,9 @@ services:
     build: .
     image: elite-finance-app
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy

@@ -16,7 +16,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const u = await getCurrentUser(); if (!u) return forbidden();
   const b = await req.json().catch(() => null) as { name?: string; sample_pct?: number | null; promo_pct?: number | null } | null;
-  if (!b?.name?.trim()) return NextResponse.json({ error: "اسم المندوب مطلوب" }, { status: 400 });
+  if (typeof b?.name !== "string" || !b.name.trim()) return NextResponse.json({ error: "اسم المندوب مطلوب" }, { status: 400 });
   const name = b.name.trim().slice(0, 100);
   // the rep's product comes from «الميدان» (the product's responsible rep there), filled on every samples sync
   const sPct = b.sample_pct !== undefined && b.sample_pct !== null && Number.isFinite(Number(b.sample_pct)) && Number(b.sample_pct) >= 0 && Number(b.sample_pct) <= 100 ? Number(b.sample_pct) : null;

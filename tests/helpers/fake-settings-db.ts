@@ -7,6 +7,8 @@ export function createFakeSettingsDb(initial: Record<string, string> = {}) {
   const store = new Map<string, string>(Object.entries(initial));
   let failWhen: ((sql: string, params: unknown[]) => boolean) | null = null;
   const log: string[] = [];
+  /** The security events recorded. */
+  const events: string[] = [];
 
   function exec(target: Map<string, string>, sql: string, params: unknown[] = []) {
     log.push(sql.replace(/\s+/g, " ").trim());
@@ -21,6 +23,7 @@ export function createFakeSettingsDb(initial: Record<string, string> = {}) {
       return { rows: [], rowCount: 1 };
     }
     if (/^DELETE FROM app_settings WHERE key=\$1/i.test(sql)) { target.delete(String(params[0])); return { rows: [], rowCount: 1 }; }
+    if (/^INSERT INTO audit_logs/i.test(sql)) { events.push(String(params[1])); return { rows: [], rowCount: 1 }; }
     if (/login_attempts/i.test(sql)) return { rows: [], rowCount: 0 };
     throw new Error(`fake db: unexpected statement ${sql}`);
   }
@@ -43,7 +46,7 @@ export function createFakeSettingsDb(initial: Record<string, string> = {}) {
     };
   };
   return {
-    store, log, query, connect,
+    store, log, events, query, connect,
     failOn(fn: ((sql: string, params: unknown[]) => boolean) | null) { failWhen = fn; },
   };
 }
