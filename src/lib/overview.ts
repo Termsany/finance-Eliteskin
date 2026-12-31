@@ -1,5 +1,6 @@
 import { addDays, addMonths, monthEnd, r1, whole as k } from "@/lib/fmt";
 import type { ProfitLine } from "@/lib/finance";
+import { isCompanyLine } from "@/lib/commission";
 
 /**
  * «نظرة على الشركة» on top of the summary: the month's headline and eight cards, one figure each. Pure: `overview-data.ts`
@@ -58,11 +59,11 @@ export function targetSales(targets: TargetRow[], lines: L[], month: string, end
   for (const t of rows) if (t.key) claimed.set(t.key, (claimed.get(t.key) || 0) + t.target);
   return rows.map(t => ({ ...t, sales: t.key ? (sold.get(t.key) || 0) * t.target / claimed.get(t.key)! : null }));
 }
-/** Reps against their targets prorated by `frac`. A rep with a product whose sales are unknown cannot be judged and is counted apart. */
+/** Reps against their targets prorated by `frac`. A rep with a product whose sales are unknown cannot be judged and is counted apart; the company's own line is not a rep. */
 export function repsOnTarget(rows: ReturnType<typeof targetSales>, frac: number) {
   const reps = new Map<string, { rep: string; target: number; sales: number; known: boolean }>();
   for (const r of rows) {
-    if (!r.rep) continue;
+    if (!r.rep || isCompanyLine(r.rep)) continue;
     const x = reps.get(r.rep) || { rep: r.rep, target: 0, sales: 0, known: true };
     x.target += r.target; if (r.sales === null) x.known = false; else x.sales += r.sales;
     reps.set(r.rep, x);

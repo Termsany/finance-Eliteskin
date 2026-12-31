@@ -1,19 +1,22 @@
 import { pool, query } from "@/lib/db";
-import { r2 } from "@/lib/fmt";
-import { crmGet } from "@/lib/samples-data";
-import { CODES, DAY_CODES, crmLines, dayAmount, kindOf, onPayroll, slipTotals, type CrmRep, type Line, type Totals } from "@/lib/payroll";
+import { addMonths, monthLabel, r2 } from "@/lib/fmt";
+import { crmConfigured, crmGet } from "@/lib/samples-data";
+import { CODES, DAY_CODES, crmLines, dayAmount, kindOf, onPayroll, paidDays, slipTotals, type CrmRep, type Line, type Totals } from "@/lib/payroll";
 
 /**
  * Salary slips in the database: the staff, a month's slips and their lines, and the copy from «الميدان».
  * A month is opened once (the wages are copied onto its slips), filled while it is a draft, then approved; an approved
  * month refuses every change. Nothing here writes to Daftra or to «الميدان».
  */
-export class PayrollError extends Error { constructor(message: string, public status = 400) { super(message); } }
+export class PayrollError extends Error {
+  /** `confirm`: not a mistake to correct but a risk to accept: the owner may repeat the approval with `force`. */
+  constructor(message: string, public status = 400, public confirm = false) { super(message); }
+}
 const MONTH = /^20\d\d-(0[1-9]|1[0-2])$/, DAY = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 export const isMonth = (m: unknown): m is string => typeof m === "string" && MONTH.test(m);
 
 export type Staff = { id: number; name: string; job: string; salary: number; basic: number | null; housing: number; hired: string; left_on: string | null; crm_rep_id: string | null };
-export type Slip = { staff_id: number; name: string; job: string; salary: number; basic: number | null; housing: number; lines: Array<Line & { id: number }>; totals: Totals };
+export type Slip = { staff_id: number; name: string; job: string; salary: number; basic: number | null; housing: number; /** days paid, on a month of 30 */ paid_days: number; lines: Array<Line & { id: number }>; totals: Totals };
 export type MonthView = {
   month: string; status: "none" | "draft" | "approved"; approved_at: string | null; pulled_at: string | null; pull_note: string;
   staff: Staff[]; slips: Slip[]; totals: { wage: number; earnings: number; deductions: number; net_salary: number; reimbursements: number; transfer: number };
@@ -28,7 +31,7 @@ export async function monthView(month: string): Promise<MonthView> {
   const [staff, m, slips, lines] = await Promise.all([
     staffList(),
     query<{ status: "draft" | "approved"; approved_at: string | null; pulled_at: string | null; pull_note: string }>("SELECT status, approved_at, pulled_at, pull_note FROM payroll_months WHERE month=$1", [month]),
-    query<Omit<Slip, "lines" | "totals">>("SELECT staff_id, name, job, salary::float8, basic::float8, housing::float8 FROM payroll_slips WHERE month=$1 ORDER BY name", [month]),
+    query<Omit<Slip, "lines" | "totals">>("SELECT staff_id, name, job, salary::float8, basic::float8, housing::float8, paid_days::int FROM payroll_slips WHERE month=$1 ORDER BY name", [month]),
     query<Line & { id: number; staff_id: number }>("SELECT id, staff_id, kind, code, label, amount::float8, days::float8, source FROM payroll_lines WHERE month=$1 ORDER BY kind, id", [month]),
   ]);
   const out: Slip[] = slips.rows.map(s => { const ls = lines.rows.filter(l => l.staff_id === s.staff_id); return { ...s, lines: ls, totals: slipTotals(s, ls) }; });
@@ -48,21 +51,23 @@ async function draft(month: string) {
   if (m.status !== "draft") throw new PayrollError("الشهر معتمد ولا يُعدَّل. أي تصحيح يدخل في الشهر التالي.", 409);
 }
 
-/** Opens the month, or brings a draft up to date: a slip for everyone on the payroll, at the wage in the staff list today. */
+/** Opens the month, or brings a draft up to date: a slip for everyone on the payroll, at the wage in the staff list today and for his days in the month. */
 export async function openMonth(month: string) {
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
     const m = (await c.query<{ status: string }>("INSERT INTO payroll_months(month) VALUES($1) ON CONFLICT (month) DO UPDATE SET month=EXCLUDED.month RETURNING status", [month])).rows[0];
     if (m.status !== "draft") throw new PayrollError("الشهر معتمد ولا يُعدَّل.", 409);
-    const staff = (await c.query<Staff>(`SELECT ${STAFF} FROM staff_eosb`)).rows.filter(e => onPayroll(e, month));
+    const all = (await c.query<Staff>(`SELECT ${STAFF} FROM staff_eosb`)).rows, staff = all.filter(e => onPayroll(e, month));
+    // a slip made before its employee's dates were corrected: no days, so no wage
+    for (const e of all) if (!onPayroll(e, month)) await c.query("UPDATE payroll_slips SET paid_days=0 WHERE month=$1 AND staff_id=$2", [month, e.id]);
     for (const e of staff) await c.query(
-      `INSERT INTO payroll_slips(month, staff_id, name, job, salary, basic, housing) VALUES($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT (month, staff_id) DO UPDATE SET name=EXCLUDED.name, job=EXCLUDED.job, salary=EXCLUDED.salary, basic=EXCLUDED.basic, housing=EXCLUDED.housing`,
-      [month, e.id, e.name, e.job, e.salary, e.basic, e.housing]);
-    // a line counted in days follows the wage it is priced on
+      `INSERT INTO payroll_slips(month, staff_id, name, job, salary, basic, housing, paid_days) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (month, staff_id) DO UPDATE SET name=EXCLUDED.name, job=EXCLUDED.job, salary=EXCLUDED.salary, basic=EXCLUDED.basic, housing=EXCLUDED.housing, paid_days=EXCLUDED.paid_days`,
+      [month, e.id, e.name, e.job, e.salary, e.basic, e.housing, paidDays(e, month)]);
+    // a line counted in days follows the wage it is priced on; a late one stays at the wage of its own month
     await c.query(`UPDATE payroll_lines l SET amount = round(s.salary / 30 * l.days, 2) FROM payroll_slips s
-      WHERE l.month=$1 AND s.month=l.month AND s.staff_id=l.staff_id AND l.days IS NOT NULL AND l.code = ANY($2::text[]) AND s.salary > 0`, [month, DAY_CODES]);
+      WHERE l.month=$1 AND s.month=l.month AND s.staff_id=l.staff_id AND l.days IS NOT NULL AND l.code = ANY($2::text[]) AND s.salary > 0 AND (l.source_ref IS NULL OR l.source_ref LIKE '%:' || $1)`, [month, DAY_CODES]);
     await c.query("COMMIT");
   } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
 }
@@ -93,20 +98,32 @@ export async function deleteLine(id: number) {
 /**
  * Copies the month's unpaid leave, advance instalments and approved expenses from «الميدان» onto the slips. Run again at
  * any time while the month is a draft: the month's copied lines are replaced by what «الميدان» says now. An expense
- * already on another month's slip is left there. A rep with no employee linked to him is reported, never guessed.
+ * already on another month's slip is left there. A leave or an instalment of one of the last LATE_MONTHS approved months
+ * that is on no slip (granted after the approval, or never copied) comes with this month, at that month's wage, unless
+ * the owner had typed a line of its kind on that slip. A rep with no employee linked to him is reported, never guessed.
  */
-export async function pullFromCrm(month: string, get: (path: string) => Promise<{ reps: CrmRep[] }> = crmGet) {
+const LATE_MONTHS = 3;
+type CrmGet = (path: string) => Promise<{ reps: CrmRep[] }>;
+export async function pullFromCrm(month: string, get: CrmGet = crmGet) {
   await draft(month);
-  const { reps } = await get(`/api/shared/payroll?month=${month}`);
-  if (!Array.isArray(reps)) throw new PayrollError("رد «الميدان» غير مفهوم", 502);
+  const read = async (m: string) => {
+    const { reps } = await get(`/api/shared/payroll?month=${m}`);
+    if (!Array.isArray(reps)) throw new PayrollError("رد «الميدان» غير مفهوم", 502);
+    return reps;
+  };
+  const closed = (await query<{ month: string }>("SELECT month FROM payroll_months WHERE status='approved' AND month < $1 AND month >= $2 ORDER BY month", [month, addMonths(month, -LATE_MONTHS)])).rows.map(r => r.month);
+  const [reps, ...before] = await Promise.all([month, ...closed].map(read));
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
     const staff = (await c.query<{ id: number; name: string; crm_rep_id: string | null }>("SELECT id, name, crm_rep_id FROM staff_eosb")).rows;
-    const slips = new Map((await c.query<{ staff_id: number; salary: number }>("SELECT staff_id, salary::float8 FROM payroll_slips WHERE month=$1", [month])).rows.map(s => [s.staff_id, s.salary]));
+    const slipsOf = async (m: string) => new Map((await c.query<{ staff_id: number; salary: number }>("SELECT staff_id, salary::float8 FROM payroll_slips WHERE month=$1", [m])).rows.map(s => [s.staff_id, s.salary]));
+    const slips = await slipsOf(month);
     await c.query("DELETE FROM payroll_lines WHERE month=$1 AND source='crm'", [month]);
     const norm = (s: string) => s.trim().replace(/\s+/g, " ");
-    let added = 0, elsewhere = 0; const unlinked: string[] = [], noSlip: string[] = [];
+    let added = 0, elsewhere = 0, late = 0, typed = 0; const unlinked: string[] = [], noSlip: string[] = [];
+    const put = async (staffId: number, l: ReturnType<typeof crmLines>[number], label = l.label) => !!(await c.query("INSERT INTO payroll_lines(month, staff_id, kind, code, label, amount, days, source, source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,'crm',$8) ON CONFLICT (source_ref) WHERE source_ref IS NOT NULL DO NOTHING",
+      [month, staffId, l.kind, l.code, label.slice(0, 200), l.amount, l.days, l.ref])).rowCount;
     for (const rep of reps) {
       let e = staff.find(x => x.crm_rep_id === rep.rep_id);
       if (!e) { // first time: the same full name, once, links the two for good
@@ -116,23 +133,51 @@ export async function pullFromCrm(month: string, get: (path: string) => Promise<
       if (!e) { unlinked.push(rep.name); continue; }
       if (!slips.has(e.id)) { noSlip.push(rep.name); continue; }
       for (const l of crmLines(rep, slips.get(e.id)!, month)) {
-        const r = await c.query("INSERT INTO payroll_lines(month, staff_id, kind, code, label, amount, days, source, source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,'crm',$8) ON CONFLICT (source_ref) WHERE source_ref IS NOT NULL DO NOTHING",
-          [month, e.id, l.kind, l.code, l.label.slice(0, 200), l.amount, l.days, l.ref]);
-        if (r.rowCount) added++; else elsewhere++;
+        if (await put(e.id, l)) added++; else elsewhere++;
       }
     }
-    const note = [`${added} بند`, elsewhere ? `${elsewhere} بند مصروف سبق إدراجه في شهر آخر` : "", unlinked.length ? `غير مربوطين بموظف: ${unlinked.join("، ")}` : "", noSlip.length ? `بلا قسيمة هذا الشهر: ${noSlip.join("، ")}` : ""].filter(Boolean).join(" · ");
+    for (const [i, m] of closed.entries()) {
+      const then = await slipsOf(m);
+      const byHand = new Set((await c.query<{ k: string }>("SELECT DISTINCT staff_id || ':' || code k FROM payroll_lines WHERE month=$1 AND source='manual'", [m])).rows.map(r => r.k));
+      for (const rep of before[i]) {
+        const e = staff.find(x => x.crm_rep_id === rep.rep_id);
+        if (!e || !slips.has(e.id) || !then.has(e.id)) continue;
+        for (const l of crmLines({ ...rep, expenses: [] }, then.get(e.id)!, m)) {
+          if ((await c.query("SELECT 1 FROM payroll_lines WHERE source_ref=$1", [l.ref])).rowCount) continue;
+          if (byHand.has(`${e.id}:${l.code}`)) { typed++; continue; }
+          if (await put(e.id, l, `${l.label} · متأخر من ${monthLabel(m)}`)) { added++; late++; }
+        }
+      }
+    }
+    const note = [`${added} بند`, late ? `منها ${late} خصم متأخر من شهر معتمد` : "", typed ? `${typed} خصم من شهر سابق لم يُضف لأن خصمًا من نوعه كُتب يدويًا في ذلك الشهر` : "", elsewhere ? `${elsewhere} بند سبق إدراجه في شهر آخر` : "", unlinked.length ? `غير مربوطين بموظف: ${unlinked.join("، ")}` : "", noSlip.length ? `بلا قسيمة هذا الشهر: ${noSlip.join("، ")}` : ""].filter(Boolean).join(" · ");
     await c.query("UPDATE payroll_months SET pulled_at=now(), pull_note=$2 WHERE month=$1", [month, note]);
     await c.query("COMMIT");
-    return { added, elsewhere, unlinked, no_slip: noSlip, reps: reps.map(r => ({ rep_id: r.rep_id, name: r.name })) };
+    return { added, late, elsewhere, unlinked, no_slip: noSlip, reps: reps.map(r => ({ rep_id: r.rep_id, name: r.name })) };
   } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
 }
 
-/** Approves a draft whose every slip can be paid; from then on the month is fixed. */
-export async function approveMonth(month: string) {
+/**
+ * Approves a draft whose every slip can be paid; from then on the month is fixed. With «الميدان» linked, its lines are
+ * copied again first: if that changes a slip the month stays a draft for the owner to read, and if it cannot be done, or a
+ * rep there has no employee here, he is asked (`confirm`) and repeats with `force`.
+ */
+export async function approveMonth(month: string, o: { force?: boolean; get?: CrmGet } = {}) {
   await draft(month);
-  const v = await monthView(month);
+  let v = await monthView(month);
   if (!v.slips.length) throw new PayrollError("لا قسائم في هذا الشهر");
+  const dated = v.slips.filter(s => { const e = v.staff.find(x => x.id === s.staff_id); return e && paidDays(e, month) !== s.paid_days; }).map(s => s.name);
+  if (dated.length) throw new PayrollError(`أيام العمل في القسيمة لا تطابق تاريخ التعيين أو ترك العمل عند: ${dated.join("، ")}. اضغط «حدّث من سجل الموظفين» ثم راجع القسائم.`, 409);
+  if (!o.force && (o.get || crmConfigured())) {
+    const sig = (x: MonthView) => JSON.stringify(x.slips.map(s => [s.staff_id, s.lines.filter(l => l.source === "crm").map(l => [l.kind, l.code, l.label, l.amount].join("|")).sort()]));
+    const was = sig(v);
+    let p: Awaited<ReturnType<typeof pullFromCrm>>;
+    try { p = await pullFromCrm(month, o.get); }
+    catch (e) { console.error("payroll approve: pull", e); throw new PayrollError("تعذر السحب من «الميدان»، فقد تنقص القسائم أقساط سلف أو إجازات بدون راتب أو مصروفات.", 409, true); }
+    v = await monthView(month);
+    if (sig(v) !== was) throw new PayrollError("سُحبت بيانات جديدة من «الميدان» وتغيّرت القسائم، ولم يُعتمد الشهر. راجعها ثم اعتمد.", 409);
+    const out = [...p.unlinked, ...p.no_slip];
+    if (out.length) throw new PayrollError(`لهؤلاء بنود في «الميدان» لم تدخل أي قسيمة: ${out.join("، ")}. اربطهم من «سجل الموظفين» إن كانوا على الرواتب.`, 409, true);
+  }
   const bad = v.slips.filter(s => s.totals.negative).map(s => s.name);
   if (bad.length) throw new PayrollError(`الخصومات أكبر من الراتب عند: ${bad.join("، ")}. صحّحها أولًا.`);
   await query("UPDATE payroll_months SET status='approved', approved_at=now() WHERE month=$1 AND status='draft'", [month]);

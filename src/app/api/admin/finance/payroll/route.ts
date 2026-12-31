@@ -15,7 +15,7 @@ export async function GET(req: Request) {
 
 /**
  * One change, named by `action`: "open" (open the month or bring its draft up to date), "line" (add a line),
- * "line_delete", "pull" (copy from «الميدان»), "approve", "reopen", "staff" (add or edit an employee).
+ * "line_delete", "pull" (copy from «الميدان»), "approve" (`force`: despite what it asked), "reopen", "staff" (add or edit an employee).
  * Answers with the month as it stands after the change.
  */
 export async function PUT(req: Request) {
@@ -33,13 +33,13 @@ export async function PUT(req: Request) {
       if (!crmConfigured()) return bad("الربط مع «الميدان» غير مُعد على الخادم (CRM_BASE_URL و SHARED_API_KEY).", 503);
       extra = { pull: await pullFromCrm(month) };
     }
-    else if (b.action === "approve") await approveMonth(month);
+    else if (b.action === "approve") await approveMonth(month, { force: b.force === true });
     else if (b.action === "reopen") await reopenMonth(month);
     else if (b.action === "staff") await saveStaff(b);
     else return bad("إجراء غير معروف");
     return NextResponse.json({ ...(await monthView(month)), crm: crmConfigured(), ...extra });
   } catch (e) {
-    if (e instanceof PayrollError) return bad(e.message, e.status);
+    if (e instanceof PayrollError) return NextResponse.json({ error: e.message, confirm: e.confirm }, { status: e.status });
     console.error("payroll", e);
     return bad(b.action === "pull" ? `تعذر السحب من «الميدان»: ${(e as Error).message}` : "تعذر الحفظ", b.action === "pull" ? 502 : 500);
   }

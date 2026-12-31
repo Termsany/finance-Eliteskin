@@ -5,7 +5,7 @@ import { r2 } from "@/lib/fmt";
  * end-of-service benefit under the Saudi labour law, and an estimate of zakat from the balance sheet. Pure functions.
  */
 export type Asset = { id: number; name: string; cost: number; salvage: number; life_months: number; start: string };
-export type Employee = { id: number; name: string; salary: number; hired: string };
+export type Employee = { id: number; name: string; salary: number; hired: string; left_on?: string | null };
 
 /** Whole months from `start` up to `at` (the month an asset is bought counts in full). */
 const monthsBetween = (start: string, at: string) => at < start ? 0 :
@@ -22,10 +22,11 @@ export function depreciate(a: Asset, from: string, to: string) {
 /**
  * End-of-service benefit at `at` (labour law art. 84): half a month's wage for each of the first five years and a full
  * month's wage for each year after, pro rata for part of a year, on the last wage. This is what the company owes if it
- * ends the contract — the liability the books should carry.
+ * ends the contract — the liability the books should carry. It stops growing on the day the employee left.
  */
 export function eosb(e: Employee, at: string) {
-  const years = Math.max(0, (Date.parse(at) - Date.parse(e.hired)) / (365.25 * 864e5));
+  const end = e.left_on && e.left_on < at ? e.left_on : at;
+  const years = Math.max(0, (Date.parse(end) - Date.parse(e.hired)) / (365.25 * 864e5));
   const amount = e.salary * (Math.min(years, 5) * 0.5 + Math.max(years - 5, 0));
   return { years: Math.round(years * 100) / 100, amount: r2(amount) };
 }

@@ -17,11 +17,11 @@ export async function GET(req: Request) {
   const v = await monthView(month);
   const wb = new ExcelJS.Workbook(); wb.creator = "Elite Skin";
   const ws = wb.addWorksheet(`رواتب ${month}`, { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
-  const cols: Array<[string, string, number]> = [["الموظف", "name", 28], ["الوظيفة", "job", 18], ["الراتب الأساسي", "basic", 15], ["بدل السكن", "housing", 13], ["بدلات أخرى", "other", 13], ["الراتب الشهري", "wage", 15],
+  const cols: Array<[string, string, number]> = [["الموظف", "name", 28], ["الوظيفة", "job", 18], ["أيام العمل (من 30)", "days", 17], ["الراتب الأساسي", "basic", 15], ["بدل السكن", "housing", 13], ["بدلات أخرى", "other", 13], ["راتب الشهر", "wage", 15],
     ["استحقاقات إضافية", "earnings", 16], ["الخصومات", "deductions", 13], ["صافي الراتب", "net", 15], ["مبالغ مستردة (ليست راتبًا)", "reimb", 22], ["إجمالي التحويل", "transfer", 16], ["الحالة", "status", 10]];
   ws.columns = cols.map(([header, key, width]) => ({ header, key, width }));
   const status = v.status === "approved" ? "معتمد" : "مسودة";
-  for (const s of v.slips) ws.addRow({ name: s.name, job: s.job, basic: s.basic ?? s.salary, housing: s.basic === null ? 0 : s.housing, other: s.totals.other_allowances, wage: s.totals.wage,
+  for (const s of v.slips) ws.addRow({ name: s.name, job: s.job, days: s.paid_days, basic: s.totals.basic ?? s.totals.wage, housing: s.totals.housing, other: s.totals.other_allowances, wage: s.totals.wage,
     earnings: s.totals.earnings, deductions: s.totals.deductions, net: s.totals.net_salary, reimb: s.totals.reimbursements, transfer: s.totals.transfer, status });
   const t = ws.addRow({ name: "الإجمالي", wage: v.totals.wage, earnings: v.totals.earnings, deductions: v.totals.deductions, net: v.totals.net_salary, reimb: v.totals.reimbursements, transfer: v.totals.transfer });
   ws.getRow(1).font = { bold: true }; t.font = { bold: true };

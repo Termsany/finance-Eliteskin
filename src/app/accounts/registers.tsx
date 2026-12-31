@@ -4,7 +4,7 @@ import { sendJson } from "@/lib/send-json";
 import { useToast } from "@/components/Toast";
 
 type Asset = { id: number; name: string; cost: number; salvage: number; life_months: number; start: string; monthly: number; charge: number; accumulated: number; book_value: number; done: boolean };
-type Staff = { id: number; name: string; salary: number; hired: string; years: number; amount: number };
+type Staff = { id: number; name: string; salary: number; hired: string; left_on: string | null; years: number; amount: number };
 type Aging = { rows: Array<{ key: string; name: string; qty: number; unit: number; value: number; buckets: number[]; oldest_days: number; provision: number }>; buckets: number[]; value: number; provision: number; shelf_months: number; books_inventory: number };
 const BUCKETS = ["حتى ٦ أشهر", "٦–١٢ شهراً", "١٢–١٨ شهراً", "أكثر من ١٨ شهراً"];
 type Data = { aging: Aging; assets: Asset[]; staff: Staff[]; totals: { cost: number; charge: number; accumulated: number; book_value: number; eosb: number };
@@ -72,7 +72,7 @@ export function Registers({ range }: { range: [string, string] }) {
       <h3 className="text-[14px] font-bold text-[var(--navy)]">مكافأة نهاية الخدمة (نظام العمل م٨٤)</h3>
       <p className="text-[11.5px] text-[var(--muted)]">نصف راتب شهر عن كل سنة من السنوات الخمس الأولى، وراتب شهر كامل عن كل سنة بعدها، على آخر أجر (الأساسي والبدلات الثابتة). المحسوب هنا هو الالتزام لو انتهى العقد في {range[1]}.</p>
       <table className="w-full"><thead><tr className="border-b border-[var(--border)] text-[11px]"><th className={th}>الموظف</th><th className={th}>تاريخ التعيين</th><th className={th}>الأجر الشهري</th><th className={th}>سنوات الخدمة</th><th className={th}>المكافأة المستحقة</th><th /></tr></thead>
-        <tbody>{d.staff.map(x => <tr key={x.id} className="border-b border-[var(--border)]"><td className="p-1.5">{x.name}</td><td className={td} dir="ltr">{x.hired}</td><td className={td}>{n(x.salary)}</td><td className={td}>{x.years.toFixed(1)}</td><td className={td}>{n(x.amount)}</td>
+        <tbody>{d.staff.map(x => <tr key={x.id} className="border-b border-[var(--border)]"><td className="p-1.5">{x.name}{x.left_on && <span className="mr-1 text-[10px] text-[var(--muted)]">(ترك العمل {x.left_on})</span>}</td><td className={td} dir="ltr">{x.hired}</td><td className={td}>{n(x.salary)}</td><td className={td}>{x.years.toFixed(1)}</td><td className={td}>{n(x.amount)}</td>
           <td><button type="button" onClick={() => void del("staff", x.id)} className="text-[11px] text-red-700">حذف</button></td></tr>)}
           {d.staff.length > 0 && <tr className="font-bold"><td className="p-1.5" colSpan={4}>الإجمالي</td><td className={td}>{n(d.totals.eosb)}</td><td /></tr>}</tbody></table>
       <div className="flex flex-wrap items-end gap-2">

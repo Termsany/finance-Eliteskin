@@ -6,7 +6,7 @@ import { CODES, DAY_CODES, kindOf, type LineKind, type Totals } from "@/lib/payr
 import { MONTHS_AR, nextMonth, prevMonth } from "@/lib/fmt";
 
 type Line = { id: number; kind: LineKind; code: string; label: string; amount: number; days: number | null; source: "manual" | "crm" };
-type Slip = { staff_id: number; name: string; job: string; salary: number; basic: number | null; housing: number; lines: Line[]; totals: Totals };
+type Slip = { staff_id: number; name: string; job: string; salary: number; basic: number | null; housing: number; paid_days: number; lines: Line[]; totals: Totals };
 type Staff = { id: number; name: string; job: string; salary: number; basic: number | null; housing: number; hired: string; left_on: string | null; crm_rep_id: string | null };
 type View = {
   month: string; status: "none" | "draft" | "approved"; approved_at: string | null; pulled_at: string | null; pull_note: string; crm: boolean;
@@ -41,10 +41,13 @@ export function PayrollTab() {
   }, [month, toast]);
   useEffect(() => { setV(null); setOpen(null); void load(); }, [load]);
 
-  async function act(action: string, body: Record<string, unknown> = {}, done?: string) {
+  async function act(action: string, body: Record<string, unknown> = {}, done?: string): Promise<boolean> {
     setBusy(action);
     const r = await sendJson("/api/admin/finance/payroll", { action, month, ...body }, "PUT"); const j = await r.json().catch(() => null);
     setBusy("");
+    // approval may ask first (the slips could be missing something), and may have copied new lines without approving
+    if (action === "approve" && j?.confirm && confirm(`${j.error}\n\nهل تعتمد الشهر رغم ذلك؟`)) return act(action, { ...body, force: true }, done);
+    if (action === "approve" && !r.ok) await load();
     if (!r.ok || !j?.month) { toast(j?.error || "تعذر الحفظ", "error"); return false; }
     setV(j); if (j.pull?.reps) setReps(j.pull.reps); if (done) toast(done, "success");
     return true;
@@ -103,7 +106,7 @@ export function PayrollTab() {
           <tr className={`border-b border-[var(--border)] ${open === s.staff_id ? "bg-[var(--bg)]" : ""}`}>
             <td className="p-2"><button type="button" aria-expanded={open === s.staff_id} onClick={() => setOpen(open === s.staff_id ? null : s.staff_id)} className="text-right font-bold text-[var(--navy)] hover:underline">{s.name}</button>
               {s.job && <div className="text-[11px] text-[var(--muted)]">{s.job}</div>}</td>
-            <td className={td} dir="ltr">{m2(s.totals.wage)}</td><td className={td} dir="ltr">{s.totals.earnings ? m2(s.totals.earnings) : "—"}</td>
+            <td className={td} dir="ltr">{m2(s.totals.wage)}{s.paid_days < 30 && <div className="text-[11px] text-[var(--muted)]" dir="rtl">عن {s.paid_days} من 30 يومًا</div>}</td><td className={td} dir="ltr">{s.totals.earnings ? m2(s.totals.earnings) : "—"}</td>
             <td className={`${td} ${s.totals.deductions ? "text-red-700" : ""}`} dir="ltr">{s.totals.deductions ? `-${m2(s.totals.deductions)}` : "—"}</td>
             <td className={`${td} font-bold ${s.totals.negative ? "text-red-700" : ""}`} dir="ltr">{m2(s.totals.net_salary)}</td>
             <td className={td} dir="ltr">{s.totals.reimbursements ? m2(s.totals.reimbursements) : "—"}</td><td className={`${td} font-bold text-[var(--navy)]`} dir="ltr">{m2(s.totals.transfer)}</td>
@@ -134,7 +137,7 @@ export function PayrollTab() {
     <section className="rounded-2xl border border-[var(--border)] bg-white p-3">
       <button type="button" aria-expanded={staffOpen} onClick={() => setStaffOpen(!staffOpen)} className="flex w-full items-center justify-between text-[14px] font-bold text-[var(--navy)]"><span>سجل الموظفين ({v.staff.length})</span><span>{staffOpen ? "▴" : "▾"}</span></button>
       {staffOpen && <div className="mt-3 space-y-3">
-        <p className="text-[12px] leading-6 text-[var(--muted)]">«الراتب الشهري» هو الأجر الكامل، وعليه تُحسب نهاية الخدمة وقيمة يوم الغياب. الأساسي والسكن اختياريان: إن أدخلتهما ظهر الراتب في القسيمة مفصّلًا. تغيير الراتب هنا لا يمس شهرًا معتمدًا.</p>
+        <p className="text-[12px] leading-6 text-[var(--muted)]">«الراتب الشهري» هو الأجر الكامل، وعليه تُحسب نهاية الخدمة وقيمة يوم الغياب. الأساسي والسكن اختياريان: إن أدخلتهما ظهر الراتب في القسيمة مفصّلًا. من بدأ أو ترك خلال الشهر يُحسب راتبه بأيام عمله من 30. تغيير الراتب هنا لا يمس شهرًا معتمدًا.</p>
         {v.staff.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[640px]"><thead><tr className="border-b border-[var(--border)]"><th className={th}>الاسم</th><th className={th}>الوظيفة</th><th className={th}>الراتب الشهري</th><th className={th}>الأساسي</th><th className={th}>السكن</th><th className={th}>التعيين</th><th className={th}>«الميدان»</th><th className={th} /></tr></thead>
           <tbody>{v.staff.map(e => <tr key={e.id} className="border-b border-[var(--border)]"><td className="p-2 font-semibold">{e.name}{e.left_on && <span className="mr-1 text-[11px] text-[var(--muted)]">(ترك العمل {e.left_on})</span>}</td><td className="p-2">{e.job || "—"}</td>
             <td className={td} dir="ltr">{m2(e.salary)}</td><td className={td} dir="ltr">{e.basic === null ? "—" : m2(e.basic)}</td><td className={td} dir="ltr">{e.housing ? m2(e.housing) : "—"}</td><td className={td} dir="ltr">{e.hired}</td>
@@ -148,7 +151,7 @@ export function PayrollTab() {
           <label className="text-[11.5px] font-semibold text-[var(--muted)]">منه الأساسي<br /><input inputMode="decimal" dir="ltr" value={f.basic} onChange={e => setF({ ...f, basic: e.target.value })} className={`${inp} w-24`} /></label>
           <label className="text-[11.5px] font-semibold text-[var(--muted)]">ومنه السكن<br /><input inputMode="decimal" dir="ltr" value={f.housing} onChange={e => setF({ ...f, housing: e.target.value })} className={`${inp} w-24`} /></label>
           <label className="text-[11.5px] font-semibold text-[var(--muted)]">تاريخ التعيين<br /><input type="date" value={f.hired} onChange={e => setF({ ...f, hired: e.target.value })} className={inp} /></label>
-          <label className="text-[11.5px] font-semibold text-[var(--muted)]">ترك العمل (إن وُجد)<br /><input type="date" value={f.left_on} onChange={e => setF({ ...f, left_on: e.target.value })} className={inp} /></label>
+          <label className="text-[11.5px] font-semibold text-[var(--muted)]">آخر يوم عمل (إن ترك)<br /><input type="date" value={f.left_on} onChange={e => setF({ ...f, left_on: e.target.value })} className={inp} /></label>
           {(reps.length > 0 || f.crm_rep_id) && <label className="text-[11.5px] font-semibold text-[var(--muted)]">حسابه في «الميدان»<br />
             <select value={f.crm_rep_id} onChange={e => setF({ ...f, crm_rep_id: e.target.value })} className={inp}><option value="">غير مربوط</option>
               {f.crm_rep_id && !reps.some(r => r.rep_id === f.crm_rep_id) && <option value={f.crm_rep_id}>مربوط (كما هو)</option>}

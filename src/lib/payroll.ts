@@ -8,6 +8,7 @@ import { r2 } from "@/lib/fmt";
  * employee spent (work expenses, advertising) and gets back with the transfer; they are not pay, so they stand outside
  * the net salary that goes to «مدد».
  *
+ *   wage = the monthly wage × paid days ÷ 30 (30 for a whole month)
  *   net salary = wage + earnings − deductions          transfer = net salary + reimbursements
  *
  * A day of absence or unpaid leave is the wage ÷ 30, whatever the month's length: the rule «الميدان» already shows the
@@ -27,8 +28,22 @@ export const kindOf = (code: string): LineKind | null => (Object.keys(CODES) as 
 
 export const dayAmount = (salary: number, days: number) => r2((salary / 30) * days);
 
+/**
+ * The days of `month` an employee is paid for, on a month of 30: 30 for a whole month, fewer when he was hired or left
+ * during it. The day he starts and the day he leaves are both paid; the 31st adds nothing and the last day of a short
+ * month completes the 30, so a day outside his service costs the same wage ÷ 30 as a day of absence.
+ */
+export function paidDays(e: { hired: string; left_on: string | null }, month: string) {
+  if (!onPayroll(e, month)) return 0;
+  const [y, m] = month.split("-").map(Number), end = new Date(Date.UTC(y, m, 0)).getUTCDate(), day = (d: string) => Number(d.slice(8, 10));
+  const first = e.hired.slice(0, 7) === month ? Math.min(day(e.hired), 30) : 1;
+  const last = e.left_on?.slice(0, 7) === month && day(e.left_on) < end ? Math.min(day(e.left_on), 30) : 30;
+  return last - first + 1;
+}
+
 export type Totals = {
-  wage: number; other_allowances: number; earnings: number; deductions: number; net_salary: number; reimbursements: number; transfer: number;
+  /** The wage of the days paid, and its parts (`basic` null: shown as one line). */
+  wage: number; basic: number | null; housing: number; other_allowances: number; earnings: number; deductions: number; net_salary: number; reimbursements: number; transfer: number;
   /** Deductions above half of the month's pay (labour law art. 93 caps them there): a warning for the owner, never a block. */
   over_half: boolean;
   /** The deductions are more than the pay: the slip cannot be paid as it stands. */
@@ -36,12 +51,13 @@ export type Totals = {
 };
 
 /** A slip's totals. `basic` null means the wage is shown as one line. */
-export function slipTotals(s: { salary: number; basic: number | null; housing: number }, lines: Line[]): Totals {
+export function slipTotals(s: { salary: number; basic: number | null; housing: number; paid_days?: number }, lines: Line[]): Totals {
   const sum = (k: LineKind) => r2(lines.filter(l => l.kind === k).reduce((a, l) => a + l.amount, 0));
   const earnings = sum("earning"), deductions = sum("deduction"), reimbursements = sum("reimbursement");
-  const pay = r2(s.salary + earnings), net = r2(pay - deductions);
+  const part = (n: number) => r2(n * (s.paid_days ?? 30) / 30), wage = part(s.salary), basic = s.basic === null ? null : part(s.basic), housing = basic === null ? 0 : part(s.housing);
+  const pay = r2(wage + earnings), net = r2(pay - deductions);
   return {
-    wage: r2(s.salary), other_allowances: s.basic === null ? 0 : r2(Math.max(s.salary - s.basic - s.housing, 0)),
+    wage, basic, housing, other_allowances: basic === null ? 0 : r2(Math.max(wage - basic - housing, 0)),
     earnings, deductions, net_salary: net, reimbursements, transfer: r2(net + reimbursements),
     over_half: deductions > pay / 2 + 0.005, negative: net < -0.005,
   };

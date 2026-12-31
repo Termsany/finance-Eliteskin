@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   if (!DAY.test(from) || !DAY.test(to) || from > to) return NextResponse.json({ error: "فترة غير صحيحة" }, { status: 400 });
   const [a, e, L, inp, shelfRaw] = await Promise.all([
     query<{ id: number; name: string; cost: number; salvage: number; life_months: number; start: string }>("SELECT id, name, cost::float8, salvage::float8, life_months, start_date::text start FROM fixed_assets ORDER BY start_date, id"),
-    query<{ id: number; name: string; salary: number; hired: string }>("SELECT id, name, salary::float8, hired::text FROM staff_eosb ORDER BY hired, id"),
+    query<{ id: number; name: string; salary: number; hired: string; left_on: string | null }>("SELECT id, name, salary::float8, hired::text, left_on::text FROM staff_eosb ORDER BY hired, id"),
     loadLedger(to), loadInput(to), getSetting("shelf_months"),
   ]);
   // stock on hand (Daftra's quantity) aged first-in-first-out against the purchase lines, at the moving-average cost
