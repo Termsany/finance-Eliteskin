@@ -6,7 +6,8 @@ export const THEME_BOOT = `try{var t=localStorage.getItem('es-theme');if(t==='da
 
 export function ThemeToggle({ className = "", label = true }: { className?: string; label?: boolean }) {
   const [dark, setDark] = useState(false);
-  useEffect(() => { setDark(document.documentElement.dataset.theme === "dark"); }, []);
+  // the home's tree has its own night button: both follow the page
+  useEffect(() => { const h = document.documentElement, read = () => setDark(h.dataset.theme === "dark"), mo = new MutationObserver(read); read(); mo.observe(h, { attributes: true, attributeFilter: ["data-theme"] }); return () => mo.disconnect(); }, []);
   const flip = () => {
     const next = !dark; setDark(next);
     if (next) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;

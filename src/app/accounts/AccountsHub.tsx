@@ -10,6 +10,7 @@ import type { FinData } from "./types";
 import { monthEnd as lastDay, quarters } from "@/lib/fmt";
 import { ExcelBtn, sar } from "./kit";
 import { Summary } from "./summary";
+import { FinTree } from "./FinTree";
 import { StatementDrawer, type PartyKind } from "./parties";
 import { Receivables } from "./receivables";
 import { Vat } from "./books";
@@ -123,7 +124,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     {/* salary slips are the app's own records: they show even when the Daftra figures have not loaded */}
     {tab === "payroll" ? <div key="payroll" className="fx-tab"><PayrollTab /></div> : err ? <LoadFailed error={err} retry={() => void load()} /> : !d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--card)]" />)}</div>
       : <div key={tab} className={`fx-tab transition-opacity ${loading ? "opacity-50" : ""}`}>
-        {tab === "summary" && <Summary go={go} open={open} pickMonth={pickMonth} stamp={d.sync?.finished_at || ""} excel={x("summary")} />}
+        {tab === "summary" && <div className="space-y-8"><FinTree go={go} open={open} stamp={d.sync?.finished_at || ""} /><Summary go={go} open={open} pickMonth={pickMonth} stamp={d.sync?.finished_at || ""} excel={x("summary")} /></div>}
         {tab === "clients" && <Receivables d={d} kind="client" subdomain={subdomain} open={open} x={x} />}
         {tab === "suppliers" && <Receivables d={d} kind="supplier" subdomain={subdomain} open={open} x={x} />}
         {tab === "expenses" && <Expenses d={d} range={range} reload={load} pickMonth={pickMonth} subdomain={subdomain} />}
