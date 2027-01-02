@@ -6,13 +6,13 @@ import { useToast } from "@/components/Toast";
 import { send, sendJson } from "@/lib/send-json";
 import { CATS, type CatKey } from "@/lib/expenses";
 import { MONTHS_AR, whole } from "@/lib/fmt";
-import { BUDGET_KEYS, checkPlan, explain, headline, leftOf, onTrack, overPace, pct, say, type Focus, type Per, type StatusData } from "@/lib/status-core";
+import { BUDGET_KEYS, bankNote, checkPlan, explain, headline, leftOf, onTrack, overPace, pct, say, type Focus, type Per, type StatusData } from "@/lib/status-core";
 import { Peek } from "./peek";
 import { statusArt, type Scene, type StatusArt } from "./status-art";
 
 const SEG = 26, POLL = 60_000, LAND = 1_500, SHOW = 6_000;
 const clock = (iso: string | null) => iso ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { timeZone: "Asia/Riyadh", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "لم يتم بعد";
-const keyOf = (f: Focus) => f.k === "line" ? `l${f.id}` : f.k === "net" ? "net" : null;
+const keyOf = (f: Focus) => f.k === "line" ? `l${f.id}` : f.k === "net" || f.k === "bank" ? f.k : null;
 
 /**
  * «Status» (owner's request, 2 Jan 2027): a screen to show. The company's sales in a slow-breathing orb, every line against its
@@ -48,9 +48,10 @@ function Screen({ fresh, load }: { fresh: StatusData; load: () => Promise<unknow
   const T = d.target?.[per] ?? null, s = d.sales[per], line = at.k === "line" ? d.lines.find(l => l.id === at.id) : undefined, bud = at.k === "budget" ? d.budget.find(b => b.id === at.id) : undefined;
   const mid = bud ? { cap: bud.t === null ? `صُرف على ${bud.n}` : `باقي ${bud.n}`, v: bud.t === null ? bud.s : bud.t - bud.s, t: bud.t, of: "الميزانية" }
     : line ? { cap: `مبيعات \u2068${line.name}\u2069`, v: line.s[per], t: line.t?.[per] ?? null, of: "الهدف" }
+    : at.k === "bank" ? { cap: "رصيد البنك", v: d.bank.v ?? 0, t: null, of: "" }
     : at.k === "net" ? { cap: "صافي الربح", v: d.net[per], t: d.goal?.[per] ?? null, of: "هدف الربح" } : { cap: "المبيعات المحققة", v: s, t: T, of: "الهدف" };
   const midQ = mid.t && mid.t > 0 ? mid.v / mid.t : null;
-  const scene: Scene = { dark: night, sel: keyOf(at), gold: at.k === "net" || at.k === "budget", q: midQ, value: mid.v, due: at.k === "budget" ? null : d.due[per], say, pct,
+  const scene: Scene = { dark: night, sel: keyOf(at), gold: at.k === "net" || at.k === "budget", q: midQ, value: mid.v, due: at.k === "budget" || at.k === "bank" ? null : d.due[per], say, pct,
     cards: [...d.lines.map(l => ({ id: `l${l.id}`, q: l.t ? l.s[per] / l.t[per] : null, ok: !l.t || onTrack(l.s[per], l.t[per], d.due[per]) })), { id: "net", q: d.goal && d.goal[per] > 0 ? d.net[per] / d.goal[per] : null, ok: true, gold: true }] };
   const live = useRef(scene); useLayoutEffect(() => { live.current = scene; });
   useEffect(() => { const a = statusArt(root.current!, cv.current!, orb.current!, () => live.current); art.current = a; return () => a.stop(); }, []);
@@ -58,7 +59,7 @@ function Screen({ fresh, load }: { fresh: StatusData; load: () => Promise<unknow
   useEffect(() => { const h = document.documentElement, read = () => setNight(h.dataset.theme === "dark"), mo = new MutationObserver(read); read(); mo.observe(h, { attributes: true, attributeFilter: ["data-theme"] }); return () => mo.disconnect(); }, []);
 
   // the show: the whole screen, and every card in its turn
-  const tour = useMemo<Focus[]>(() => [{ k: "all" }, ...d.lines.map(l => ({ k: "line" as const, id: l.id })), { k: "net" }, ...d.budget.map(b => ({ k: "budget" as const, id: b.id }))], [d.lines, d.budget]), stops = useRef(tour);
+  const tour = useMemo<Focus[]>(() => [{ k: "all" }, { k: "bank" }, ...d.lines.map(l => ({ k: "line" as const, id: l.id })), { k: "net" }, ...d.budget.map(b => ({ k: "budget" as const, id: b.id }))], [d.lines, d.budget]), stops = useRef(tour);
   useEffect(() => { stops.current = tour; }, [tour]);
   const end = useCallback(() => { setShow(false); setAt({ k: "all" }); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); }, []);
   useEffect(() => {
@@ -75,16 +76,22 @@ function Screen({ fresh, load }: { fresh: StatusData; load: () => Promise<unknow
   const pick = (f: Focus) => setAt(keyOf(f) === keyOf(at) && f.k === at.k && (f.k !== "budget" || at.k !== "budget" || f.id === at.id) ? { k: "all" } : f);
   const facts: Array<[string, string, string?]> = bud ? [["الميزانية", bud.t === null ? "غير مكتوبة" : say(bud.t)], ["صُرف", say(bud.s)], [bud.t !== null && bud.s > bud.t ? "التجاوز" : "الباقي", bud.t === null ? "-" : say(Math.abs(bud.t - bud.s)), overPace(bud, d.gone) ? "no" : "gd"]]
     : line ? [["الهدف", line.t ? say(line.t[per]) : "غير مكتوب"], ["الباقي", line.t ? leftOf(line.t[per], line.s[per]) : "-", line.t ? onTrack(line.s[per], line.t[per], d.due[per]) ? "ok" : "no" : ""], ["الربح", say(line.g[per]), "gd"]]
+    : at.k === "bank" ? [["في البنك", d.bank.v === null ? "غير معروف" : whole(d.bank.v)], ["الحد الآمن", d.bank.floor ? say(d.bank.floor) : "-"]]
     : at.k === "net" ? [["هدف الربح", d.goal ? say(d.goal[per]) : "غير محفوظ"], ["الباقي", d.goal ? leftOf(d.goal[per], d.net[per]) : "-"], ["قبل المصروفات", say(d.gross[per]), "gd"]]
     : [["الهدف", T ? say(T) : "غير مكتوب"], ["الباقي", T ? leftOf(T, s) : "-"], ["صافي الربح", say(d.net[per]), "gd"]];
-  const btotal = d.budget.reduce((a, b) => a + (b.t ?? 0), 0), bspent = d.budget.reduce((a, b) => a + b.s, 0), half = Math.ceil((d.lines.length + 1) / 2);
+  const btotal = d.budget.reduce((a, b) => a + (b.t ?? 0), 0), bspent = d.budget.reduce((a, b) => a + b.s, 0), half = Math.ceil(d.lines.length / 2);
 
   const dial = <span className="st-dial"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="33" fill="var(--c2)" /><path data-t fill="none" stroke="var(--ln)" strokeWidth="3.4" strokeLinecap="round" /><path data-w fill="none" strokeWidth="3.6" strokeLinecap="round" /><circle data-e r="2.6" fill="#c8a56a" /></svg></span>;
-  const card = (id: string, f: Focus, name: string, t: number | null, v: number, tone: string, rows: Array<[string, string]>, label: string) => <button key={id} type="button" data-card={id} className="st-card" aria-pressed={keyOf(at) === id} aria-label={label} onClick={() => pick(f)}>
+  const card = (id: string, f: Focus, name: string, t: number | null, v: number, tone: string, rows: Array<[string, string]>, label: string, big = false) => <button key={id} type="button" data-card={id} className={`st-card ${big ? "st-wide" : ""}`} aria-pressed={keyOf(at) === id} aria-label={label} onClick={() => pick(f)}>
     <span className="st-top"><span className="st-dial">{dial.props.children}<b data-pc className={tone} /></span><span><span className="st-n"><bdi>{name}</bdi></span><small>{t ? "الباقي" : "الهدف"}</small><b className="st-l">{t ? leftOf(t, v) : "غير مكتوب"}</b></span></span>
     <dl>{rows.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl></button>;
-  const cards = [...d.lines.map(l => { const t = l.t?.[per] ?? null, v = l.s[per]; return card(`l${l.id}`, { k: "line", id: l.id }, l.name, t, v, !t ? "" : onTrack(v, t, d.due[per]) ? "ok" : "no", [["المبيعات", say(v)], ["الهدف", t ? say(t) : "-"], ["الربح", `${say(l.g[per])}${l.part ? "*" : ""}`]], `${l.name}: مبيعات ${say(v)} ريال${t ? ` من هدف ${say(t)}، الباقي ${leftOf(t, v)}` : ""}، الربح ${say(l.g[per])}`); }),
-    card("net", { k: "net" }, "صافي الربح", d.goal?.[per] || null, d.net[per], "gd", [["الربح", say(d.net[per])], ["الهدف", d.goal ? say(d.goal[per]) : "-"], ["هامشه", s > 0 ? pct(d.net[per] / s) : "-"]], `صافي الربح ${say(d.net[per])} ريال`)];
+  const cards = [...d.lines.map(l => { const t = l.t?.[per] ?? null, v = l.s[per]; return card(`l${l.id}`, { k: "line", id: l.id }, l.name, t, v, !t ? "" : onTrack(v, t, d.due[per]) ? "ok" : "no", [["المبيعات", say(v)], ["الهدف", t ? say(t) : "-"], ["الربح", `${say(l.g[per])}${l.part ? "*" : ""}`]], `${l.name}: مبيعات ${say(v)} ريال${t ? ` من هدف ${say(t)}، الباقي ${leftOf(t, v)}` : ""}، الربح ${say(l.g[per])}`); })];
+  const net = card("net", { k: "net" }, "صافي الربح", d.goal?.[per] || null, d.net[per], "gd", [["الربح", say(d.net[per])], ["الهدف", d.goal ? say(d.goal[per]) : "-"], ["هامشه", s > 0 ? pct(d.net[per] / s) : "-"]], `صافي الربح ${say(d.net[per])} ريال`, true);
+  // what is in the bank now: to the riyal, and the first thing beside the orb
+  const low = d.bank.v !== null && d.bank.floor !== null && d.bank.v < d.bank.floor;
+  const bank = <button type="button" data-card="bank" className="st-card st-wide st-bank" aria-pressed={at.k === "bank"} aria-label={`رصيد البنك: ${d.bank.v === null ? "غير معروف الآن" : `${whole(d.bank.v)} ريال`}`} onClick={() => pick({ k: "bank" })}>
+    <span className="st-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9.5 12 4l9 5.5H3ZM5.5 10v7M10 10v7M14 10v7M18.5 10v7M3.5 20h17" /></svg></span>
+    <span><small>في البنك الآن</small><b>{d.bank.v === null ? "غير معروف" : whole(d.bank.v)}{d.bank.v !== null && <i> ريال</i>}</b><small className={low ? "no" : d.bank.floor ? "ok" : ""}>{bankNote(d.bank)}{d.bank.typed ? "، مكتوب يدويًا" : ""}</small></span></button>;
 
   const max = Math.max(1, ...d.days), ecg = `M600 34${d.days.map((v, i) => { const x = 600 - i * 20, h = v / max * 30; return v > 0 ? `L${x - 6} 34L${x - 8} 37L${x - 10.4} ${34 - h}L${x - 12.8} ${35 + h * .25}L${x - 15} 34L${x - 20} 34` : `L${x - 20} 34`; }).join("")}`;
   return <>
@@ -96,14 +103,14 @@ function Screen({ fresh, load }: { fresh: StatusData; load: () => Promise<unknow
             {!show && <><button type="button" className="st-tb" disabled={busy} onClick={() => void sync()}>{busy ? "جارٍ التحديث" : "حدّث الآن"}</button><button type="button" className="st-tb" onClick={() => setForm(true)}>الأهداف والميزانية</button></>}
             <button type="button" className="st-tb" aria-pressed={show} onClick={show ? end : start}>{show ? "إيقاف العرض" : "تشغيل العرض"}</button></div></header>
         <div className="st-main">
-          <div className="st-rack">{cards.slice(0, half)}</div>
+          <div className="st-rack">{bank}{cards.slice(0, half)}</div>
           <div className="st-mid">{note && <div key={note.n} className="st-toast" role="status">{note.text}</div>}
             <button ref={orb} type="button" className="st-orb" onClick={() => { setAt({ k: "all" }); art.current?.poke(); }} aria-label={`${mid.cap}: ${say(mid.v)} ريال`}><span><small>{mid.cap}</small><b data-v /><i>{midQ === null ? "ريال" : `ريال، ${pct(midQ)} من ${mid.of}`}</i></span></button>
             <div className="st-rd"><svg viewBox="0 0 600 44" preserveAspectRatio="none" aria-hidden="true"><path d={ecg} fill="none" stroke="var(--m)" strokeOpacity=".4" strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /><path className="st-ecg" d={ecg} pathLength={100} fill="none" stroke="var(--ok)" strokeWidth="2.6" strokeLinejoin="round" /></svg>
               <span className="st-cap">آخر 30 يومًا: كل نبضة مبيعات يوم</span>
               <dl className="st-tri">{facts.map(([k, v, c]) => <div key={k}><dt>{k}</dt><dd className={c}>{v}</dd></div>)}</dl>
               <p className="st-say" aria-live={show ? "off" : "polite"}>{explain(d, per, at)}</p></div></div>
-          <div className="st-rack">{cards.slice(half)}</div>
+          <div className="st-rack">{net}{cards.slice(half)}</div>
         </div>
         <section className="st-bud" aria-label="ميزانية السنة"><p><b>ميزانية السنة للمصروفات والدعاية</b><span>{btotal > 0 ? `صُرف ${say(bspent)} من ${say(btotal)}، والباقي ${say(btotal - bspent)} ريال` : `صُرف ${say(bspent)} ريال، ولا ميزانية مكتوبة`}</span><span>الرواتب والإيجار ليست هنا لأنها ثابتة</span></p>
           {d.budget.length > 0 && <div className="st-sy">{d.budget.map((b, n) => { const q = b.t ? Math.max(0, 1 - b.s / b.t) : 0, on = Math.round(q * SEG), late = overPace(b, d.gone);

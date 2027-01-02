@@ -67,17 +67,19 @@ export function checkPlan(v: unknown): PlanCheck {
 /** The year so far (`y`) and this month (`m`). */
 export type Two = { y: number; m: number };
 export type StatusLine = { id: string; name: string; t: Two | null; s: Two; /** sales less the cost of the goods */ g: Two; /** some of its cost is not known, so its profit reads high */ part: boolean; /** the target came from «الميدان» */ crm: boolean };
+export type Bank = { v: number | null; floor: number | null; /** typed by hand on this day, as Daftra has none */ typed: string | null; /** some bank accounts have no figure in Daftra */ part: boolean };
 export type StatusData = {
   today: string; /** the fiscal year's first month, and its name */ first: string; label: string; month: string;
   /** the share of the target that should be reached by today, and of the year gone by */ due: Two; gone: number; /** months left in the year, working days (Sun–Thu) left in the month */ left: { months: number; days: number };
   sync: { at: string | null; ok: boolean | null; running: boolean };
+  /** what is in the bank now (the bank accounts only, no treasury); v null: not known. floor: the safe limit */ bank: Bank;
   sales: Two; target: Two | null; gross: Two; opex: Two; other: Two; net: Two; /** the saved profit goal */ goal: Two | null; lines: StatusLine[];
   budget: Array<{ id: CatKey; n: string; t: number | null; s: number }>;
   /** the last 30 days' sales, oldest first */ days: number[]; /** the newest invoices, each under the line that sold most in it */ fresh: Array<{ id: number; line: string; net: number }>;
   plan: StatusPlan; saved: boolean; products: Array<{ key: string; name: string; line: string }>; /** the year's target of each line in «الميدان», when all 12 months are there */ crm: Record<string, number>; /** the approved budget of «الموازنة» for the year */ approved: Partial<Record<CatKey, number>>;
 };
 
-export type StatusIn = { today: string; months: string[]; plan: StatusPlan; saved: boolean; sync: StatusData["sync"]; label: string; month: string;
+export type StatusIn = { bank: Bank; today: string; months: string[]; plan: StatusPlan; saved: boolean; sync: StatusData["sync"]; label: string; month: string;
   monthly: Array<{ m: string; sales: number; cogs: number; opex: number; other: number; net: number }>;
   /** the year's sold and returned product lines */ sold: Array<{ date: string; key: string; item: string; net: number; cogs: number | null }>;
   spent: Array<{ date: string; cat: CatKey; amount: number }>; goal: { total: number; month: number } | null;
@@ -120,7 +122,7 @@ export function shapeStatus(x: StatusIn): StatusData {
   const perDay = new Map<string, number>(); for (const i of x.invoices) perDay.set(i.date, (perDay.get(i.date) ?? 0) + i.net);
   let workdays = 0; for (let d = today; d.slice(0, 7) === cur; d = iso(day(d, 1))) if (![5, 6].includes(day(d, 0).getUTCDay())) workdays++;
   const added = lines.reduce((s, l) => s + (l.t?.y ?? 0), 0);
-  return { today, first: months[0], label: x.label, month: x.month, due, gone: (td + frac) / 12, left: { months: 11 - td + 1 - frac, days: workdays }, sync: x.sync,
+  return { today, first: months[0], label: x.label, month: x.month, due, gone: (td + frac) / 12, left: { months: 11 - td + 1 - frac, days: workdays }, sync: x.sync, bank: x.bank,
     sales: round(sales), target: spread(plan.sales ?? added), gross: round(sum(m => m.sales - m.cogs)), opex: round(sum(m => m.opex)), other: round(sum(m => m.other)), net: round(sum(m => m.net)),
     goal: x.goal && x.goal.total > 0 ? { y: r2(x.goal.total), m: r2(x.goal.month) } : null, lines, budget,
     days: Array.from({ length: 30 }, (_, i) => Math.max(0, r2(perDay.get(iso(day(today, i - 29))) ?? 0))),
@@ -147,11 +149,14 @@ export function headline(d: StatusData, per: Per): string {
   const w = per === "y" ? "السنة" : "الشهر", s = d.sales[per], t = d.target?.[per];
   return !t ? `مبيعات ${w}: ${say(s)} ريال` : s >= t ? `تحقق هدف ${w}` : `وصلنا ${pct(s / t)} من هدف ${w}، والباقي ${say(t - s)} ريال`;
 }
+/** Where the bank stands against the safe limit. */
+export const bankNote = (b: Bank) => b.v === null ? "غير معروف الآن" : b.floor === null || b.floor <= 0 ? "رصيد البنك اليوم" : b.v >= b.floor ? `أعلى من الحد الآمن بـ ${say(b.v - b.floor)} ريال` : `أقل من الحد الآمن بـ ${say(b.floor - b.v)} ريال`;
 const name = (n: string) => `\u2068${n}\u2069`;
 const need = (d: StatusData, per: Per, t: number, s: number) => s >= t ? "تحقق الهدف." :
   per === "y" ? d.left.months >= 1 ? `الوصول للهدف يحتاج ${say((t - s) / d.left.months)} ريال كل شهر.` : `الباقي ${say(t - s)} ريال هذا الشهر.` : d.left.days ? `الوصول للهدف يحتاج ${say((t - s) / d.left.days)} ريال كل يوم عمل.` : `الباقي ${say(t - s)} ريال.`;
-export type Focus = { k: "all" | "net" } | { k: "line" | "budget"; id: string };
+export type Focus = { k: "all" | "net" | "bank" } | { k: "line" | "budget"; id: string };
 export function explain(d: StatusData, per: Per, p: Focus): string {
+  if (p.k === "bank") return d.bank.v === null ? "رصيد البنك غير معروف الآن: لم يصل من دفترة." : `${bankNote(d.bank)}.${d.bank.part ? " بعض الحسابات البنكية بلا رصيد في دفترة، فالرقم قد يكون ناقصًا." : ""}${d.bank.typed ? " الرقم مكتوب يدويًا وليس من دفترة." : " الرقم من حسابات البنك في دفترة، بدون الخزينة."}`;
   if (p.k === "net") return `الربح قبل المصروفات ${say(d.gross[per])}${Math.abs(d.other[per]) > .5 ? `، وإيرادات أخرى ${say(d.other[per])}` : ""}، ناقص كل المصروفات الثابتة وغير الثابتة ${say(d.opex[per])}، فيبقى ${say(d.net[per])} ريال.${d.goal ? "" : " لا هدف ربح محفوظ لهذه السنة."}`;
   if (p.k === "budget") {
     const b = d.budget.find(x => x.id === p.id); if (!b) return "";

@@ -14,6 +14,9 @@ import { budgetOf, yearLabel } from "@/lib/opex-budget";
 import { readJsonSetting, updateJsonSetting } from "@/lib/json-setting";
 import { syncRunning } from "@/lib/daftra";
 import { addDays, monthLabel, r2, riyadhToday } from "@/lib/fmt";
+import { cashBalance } from "@/lib/cash-balance";
+import { basisRange, loadCashBasis } from "@/lib/cash-basis";
+import { savedRun } from "@/lib/forecast";
 import { BUDGET_KEYS, checkPlan, emptyPlan, shapeStatus, type StatusData, type StatusPlan } from "@/lib/status-core";
 
 const KEY = "status_plan";
@@ -30,6 +33,8 @@ export async function loadStatus(): Promise<StatusData> {
   const fin = !booksStart || booksStart <= today ? computeFinance(inp, start, today) : null;
   const from30 = addDays(today, -29), recent = !booksStart || booksStart <= today ? computeFinance(inp, from30, today) : null;
   const goal = await loadGoal(inp, today, months[0]).catch(() => null), cur = today.slice(0, 7);
+  // the balance and the safe limit «الملخص» shows; the limit alone may fail, the balance is then read by itself
+  const money = await loadCashBasis({ inp, fin: computeFinance(inp, ...basisRange(today)) }).then(c => ({ b: c.balance, floor: savedRun(c.basis, c.saved, c.actual).floor as number | null })).catch(async e => { console.error("status: safe limit", e); return { b: await cashBalance(), floor: null }; });
   const approved: StatusData["approved"] = {};
   for (const k of BUDGET_KEYS) { const t = r2(months.reduce((s, m) => s + (budgetOf(store, {}, m).b[k] ?? 0), 0)); if (t > 0) approved[k] = t; }
   // an invoice stands under the product that sold most in it
@@ -37,7 +42,7 @@ export async function loadStatus(): Promise<StatusData> {
   for (const l of recent?.profit_lines ?? []) { if (l.inv === null || l.net <= 0) continue; const t = top.get(l.inv); if (!t || l.net > t.net) top.set(l.inv, { key: l.key, item: l.item, net: l.net }); }
   const names = new Map(products.rows.map(p => [`p${p.id}`, p.name])); for (const l of fin?.profit_lines ?? []) if (!names.has(l.key)) names.set(l.key, l.item);
   const s = sync.rows[0];
-  return shapeStatus({ today, months, plan, saved: mine.ok, label: yearLabel(months), month: monthLabel(cur),
+  return shapeStatus({ bank: { v: money.b.bank, floor: money.floor === null ? null : r2(money.floor), typed: money.b.source === "manual" ? money.b.as_of || today : null, part: !!money.b.missing?.length }, today, months, plan, saved: mine.ok, label: yearLabel(months), month: monthLabel(cur),
     sync: { at: s?.finished_at ? new Date(s.finished_at).toISOString() : null, ok: s?.ok ?? null, running: syncRunning() },
     monthly: (fin?.monthly ?? []).map(m => ({ m: String(m.m), sales: m.sales, cogs: m.cogs, opex: m.opex, other: m.other, net: m.net })),
     sold: fin?.profit_lines.map(l => ({ date: l.date, key: l.key, item: names.get(l.key) || l.item, net: l.net, cogs: l.cogs })) ?? [],

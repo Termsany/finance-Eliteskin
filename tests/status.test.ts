@@ -6,7 +6,7 @@ const months = Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padSta
 const plan = { ...emptyPlan(), lines: emptyPlan().lines.map(l => l.id === "arche" ? { ...l, target: 1_000_000 } : l.id === "dermomine" ? { ...l, target: 2_000_000 } : l) };
 const sold = (date: string, key: string, item: string, net: number, cogs: number | null) => ({ date, key, item, net, cogs });
 // Sunday 14 February 2027: half of the month gone
-const IN = (o: Partial<StatusIn> = {}): StatusIn => ({ today: "2027-02-14", months, plan, saved: true, sync: { at: null, ok: true, running: false }, label: "2027", month: "فبراير 2027",
+const IN = (o: Partial<StatusIn> = {}): StatusIn => ({ bank: { v: 245_300, floor: 160_000, typed: null, part: false }, today: "2027-02-14", months, plan, saved: true, sync: { at: null, ok: true, running: false }, label: "2027", month: "فبراير 2027",
   monthly: [{ m: "2027-01", sales: 200_000, cogs: 90_000, opex: 50_000, other: 0, net: 60_000 }, { m: "2027-02", sales: 105_000, cogs: 40_000, opex: 20_000, other: 1_000, net: 46_000 }],
   sold: [sold("2027-01-10", "p1", "ARCHE Pearl 80", 80_000, 40_000), sold("2027-01-12", "p2", "Dermomine box", 120_000, 50_000), sold("2027-02-02", "p1", "ARCHE Pearl 80", 70_000, 30_000), sold("2027-02-03", "p9", "قفازات", 30_000, null), sold("2027-02-05", "p1", "ARCHE Pearl 80", -5_000, -2_000), sold("2026-12-30", "p1", "ARCHE", 9_999, 1)],
   spent: [{ date: "2027-01-05", cat: "marketing", amount: 30_000 }, { date: "2027-01-28", cat: "salaries", amount: 20_000 }, { date: "2027-02-02", cat: "travel", amount: 20_000 }],
@@ -57,6 +57,11 @@ describe("Status", () => {
     expect(nb(explain(D, "m", { k: "line", id: "arche" }))).toBe("ARCHE على المسار. الوصول للهدف يحتاج 3.2 ألف ريال كل يوم عمل. كل 100 ريال بيع منه ربحها 57.");
     expect(nb(headline(shapeStatus(IN({ plan: emptyPlan() })), "y"))).toBe("مبيعات السنة: 305 ألف ريال");
     expect([nb(say(999_600)), nb(say(1_234)), nb(say(0)), nb(say(-5_000))]).toEqual(["1 مليون", "1.2 ألف", "0", "−5 ألف"]);
+  });
+  it("says where the bank stands against the safe limit", () => {
+    const at = (bank: object) => nb(explain({ ...D, bank: { ...D.bank, ...bank } }, "y", { k: "bank" }));
+    expect(at({})).toBe("أعلى من الحد الآمن بـ 85.3 ألف ريال. الرقم من حسابات البنك في دفترة، بدون الخزينة.");
+    expect(at({ v: 100_000 })).toContain("أقل من الحد الآمن بـ 60 ألف"); expect(at({ v: null })).toContain("غير معروف"); expect(at({ typed: "2027-02-01", part: true })).toMatch(/ناقص.*يدويًا/);
   });
   it("stands on the first day of a year with nothing sold", () => {
     const E = shapeStatus(IN({ today: "2027-01-01", monthly: [], sold: [], spent: [], invoices: [] }));
