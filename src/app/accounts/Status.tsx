@@ -2,11 +2,13 @@
 import "./status.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LoadFailed, useLoad } from "@/components/useLoad";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
 import { send, sendJson } from "@/lib/send-json";
 import { CATS, type CatKey } from "@/lib/expenses";
 import { MONTHS_AR, whole } from "@/lib/fmt";
-import { BUDGET_KEYS, bankNote, checkPlan, explain, headline, leftOf, onTrack, overPace, pct, say, type Focus, type Per, type StatusData } from "@/lib/status-core";
+import { tiles } from "@/lib/dues";
+import { afterDues, BUDGET_KEYS, bankNote, checkPlan, dayOf, duesFirst, explain, headline, leftOf, onTrack, overPace, pct, say, type Focus, type Per, type StatusData } from "@/lib/status-core";
 import { Peek } from "./peek";
 import { statusArt, type Scene, type StatusArt } from "./status-art";
 
@@ -27,9 +29,12 @@ export function Status() {
   return <Screen fresh={d} load={load} />;
 }
 
+/** The slow bar of a budget or a due: as many lit pieces as there is left. */
+const Bar = ({ on, n }: { on: number; n: number }) => <span className="st-bar" aria-hidden="true">{Array.from({ length: SEG }, (_, i) => <i key={i} className={i < on ? i === on - 1 ? "on hd" : "on" : ""} style={{ animationDelay: `${(-i * .28 - n).toFixed(2)}s` }} />)}</span>;
+
 function Screen({ fresh, load }: { fresh: StatusData; load: () => Promise<unknown> }) {
-  const toast = useToast();
-  const [d, setD] = useState(fresh), [per, setPer] = useState<Per>("y"), [at, setAt] = useState<Focus>({ k: "all" }), [show, setShow] = useState(false), [form, setForm] = useState(false), [night, setNight] = useState(false), [busy, setBusy] = useState(false);
+  const toast = useToast(), router = useRouter();
+  const [d, setD] = useState(fresh), [per, setPer] = useState<Per>("y"), [at, setAt] = useState<Focus>({ k: "all" }), [show, setShow] = useState(false), [form, setForm] = useState(false), [night, setNight] = useState(false), [busy, setBusy] = useState(false), [all, setAll] = useState(false), [side, setSide] = useState<"due" | "budget">(() => duesFirst(fresh.today) ? "due" : "budget");
   const [note, setNote] = useState<{ n: number; text: string } | null>(null);
   const root = useRef<HTMLElement>(null), cv = useRef<HTMLCanvasElement>(null), orb = useRef<HTMLButtonElement>(null), art = useRef<StatusArt | null>(null), seen = useRef(Math.max(0, ...fresh.fresh.map(f => f.id)));
 
@@ -46,20 +51,23 @@ function Screen({ fresh, load }: { fresh: StatusData; load: () => Promise<unknow
   }, [fresh]);
 
   const T = d.target?.[per] ?? null, s = d.sales[per], line = at.k === "line" ? d.lines.find(l => l.id === at.id) : undefined, bud = at.k === "budget" ? d.budget.find(b => b.id === at.id) : undefined;
+  // the month's dues and the year's budget share the panel under the orb; the one being shown comes forward by itself
+  const due = d.dues[0], owed = useMemo(() => tiles(d.dues[0]?.rows ?? []), [d.dues]), owe = at.k === "due" ? owed.find(r => r.id === at.id) : undefined, panel = at.k === "due" || at.k === "budget" ? at.k : side, after = afterDues(d);
   const mid = bud ? { cap: bud.t === null ? `صُرف على ${bud.n}` : `باقي ${bud.n}`, v: bud.t === null ? bud.s : bud.t - bud.s, t: bud.t, of: "الميزانية" }
+    : owe ? { cap: owe.left > 0 ? `باقي \u2068${owe.n}\u2069` : `سُدد \u2068${owe.n}\u2069`, v: owe.left > 0 ? owe.left : owe.v, t: null, of: "" }
     : line ? { cap: `مبيعات \u2068${line.name}\u2069`, v: line.s[per], t: line.t?.[per] ?? null, of: "الهدف" }
     : at.k === "bank" ? { cap: "رصيد البنك", v: d.bank.v ?? 0, t: null, of: "" }
     : at.k === "net" ? { cap: "صافي الربح", v: d.net[per], t: d.goal?.[per] ?? null, of: "هدف الربح" } : { cap: "المبيعات المحققة", v: s, t: T, of: "الهدف" };
   const midQ = mid.t && mid.t > 0 ? mid.v / mid.t : null;
-  const scene: Scene = { dark: night, sel: keyOf(at), gold: at.k === "net" || at.k === "budget", q: midQ, value: mid.v, due: at.k === "budget" || at.k === "bank" ? null : d.due[per], say, pct,
+  const scene: Scene = { dark: night, sel: keyOf(at), gold: at.k === "net" || at.k === "budget" || at.k === "due", q: midQ, value: mid.v, due: at.k === "budget" || at.k === "bank" || at.k === "due" ? null : d.due[per], say, pct,
     cards: [...d.lines.map(l => ({ id: `l${l.id}`, q: l.t ? l.s[per] / l.t[per] : null, ok: !l.t || onTrack(l.s[per], l.t[per], d.due[per]) })), { id: "net", q: d.goal && d.goal[per] > 0 ? d.net[per] / d.goal[per] : null, ok: true, gold: true }] };
   const live = useRef(scene); useLayoutEffect(() => { live.current = scene; });
   useEffect(() => { const a = statusArt(root.current!, cv.current!, orb.current!, () => live.current); art.current = a; return () => a.stop(); }, []);
-  const shape = `${d.lines.map(l => l.id).join()}|${d.budget.length}|${per}|${show}`; useEffect(() => { art.current?.measure(); }, [shape]);
+  const shape = `${d.lines.map(l => l.id).join()}|${d.budget.length}|${owed.length}|${panel}|${per}|${show}`; useEffect(() => { art.current?.measure(); }, [shape]);
   useEffect(() => { const h = document.documentElement, read = () => setNight(h.dataset.theme === "dark"), mo = new MutationObserver(read); read(); mo.observe(h, { attributes: true, attributeFilter: ["data-theme"] }); return () => mo.disconnect(); }, []);
 
   // the show: the whole screen, and every card in its turn
-  const tour = useMemo<Focus[]>(() => [{ k: "all" }, { k: "bank" }, ...d.lines.map(l => ({ k: "line" as const, id: l.id })), { k: "net" }, ...d.budget.map(b => ({ k: "budget" as const, id: b.id }))], [d.lines, d.budget]), stops = useRef(tour);
+  const tour = useMemo<Focus[]>(() => [{ k: "all" }, { k: "bank" }, ...d.lines.map(l => ({ k: "line" as const, id: l.id })), { k: "net" }, ...owed.map(r => ({ k: "due" as const, id: r.id })), ...d.budget.map(b => ({ k: "budget" as const, id: b.id }))], [d.lines, d.budget, owed]), stops = useRef(tour);
   useEffect(() => { stops.current = tour; }, [tour]);
   const end = useCallback(() => { setShow(false); setAt({ k: "all" }); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); }, []);
   useEffect(() => {
@@ -73,8 +81,9 @@ function Screen({ fresh, load }: { fresh: StatusData; load: () => Promise<unknow
   const start = () => { setAt({ k: "all" }); setShow(true); void root.current?.requestFullscreen?.().catch(() => { /* an iPhone has none: the screen still covers the app */ }); };
   async function sync() { setBusy(true); const r = await send("/api/admin/daftra/sync", { method: "POST" }), j = await r.json().catch(() => null); setBusy(false); if (!r.ok) toast(j?.error || "تعذر التحديث من دفترة", "error"); await load(); }
 
-  const pick = (f: Focus) => setAt(keyOf(f) === keyOf(at) && f.k === at.k && (f.k !== "budget" || at.k !== "budget" || f.id === at.id) ? { k: "all" } : f);
+  const pick = (f: Focus) => setAt(keyOf(f) === keyOf(at) && f.k === at.k && (!(f.k === "budget" || f.k === "due") || ("id" in at && f.id === at.id)) ? { k: "all" } : f);
   const facts: Array<[string, string, string?]> = bud ? [["الميزانية", bud.t === null ? "غير مكتوبة" : say(bud.t)], ["صُرف", say(bud.s)], [bud.t !== null && bud.s > bud.t ? "التجاوز" : "الباقي", bud.t === null ? "-" : say(Math.abs(bud.t - bud.s)), overPace(bud, d.gone) ? "no" : "gd"]]
+    : owe ? [["المبلغ", say(owe.v)], ["سُدد", say(owe.paid)], ["الباقي", owe.left > 0 ? say(owe.left) : "لا شيء", owe.late > 0 ? "no" : "gd"]]
     : line ? [["الهدف", line.t ? say(line.t[per]) : "غير مكتوب"], ["الباقي", line.t ? leftOf(line.t[per], line.s[per]) : "-", line.t ? onTrack(line.s[per], line.t[per], d.due[per]) ? "ok" : "no" : ""], ["الربح", say(line.g[per]), "gd"]]
     : at.k === "bank" ? [["في البنك", d.bank.v === null ? "غير معروف" : whole(d.bank.v)], ["الحد الآمن", d.bank.floor ? say(d.bank.floor) : "-"]]
     : at.k === "net" ? [["هدف الربح", d.goal ? say(d.goal[per]) : "غير محفوظ"], ["الباقي", d.goal ? leftOf(d.goal[per], d.net[per]) : "-"], ["قبل المصروفات", say(d.gross[per]), "gd"]]
@@ -112,12 +121,24 @@ function Screen({ fresh, load }: { fresh: StatusData; load: () => Promise<unknow
               <p className="st-say" aria-live={show ? "off" : "polite"}>{explain(d, per, at)}</p></div></div>
           <div className="st-rack">{net}{cards.slice(half)}</div>
         </div>
-        <section className="st-bud" aria-label="ميزانية السنة"><p><b>ميزانية السنة للمصروفات والدعاية</b><span>{btotal > 0 ? `صُرف ${say(bspent)} من ${say(btotal)}، والباقي ${say(btotal - bspent)} ريال` : `صُرف ${say(bspent)} ريال، ولا ميزانية مكتوبة`}</span><span>الرواتب والإيجار ليست هنا لأنها ثابتة</span></p>
+        <section className="st-bud" aria-label={panel === "due" ? "التزامات الشهر" : "ميزانية السنة"}>
+          <div className="st-tabs" role="group" aria-label="التزامات الشهر أو ميزانية السنة">{([["due", `التزامات ${due.label.split(" ")[0]}`, due.left > 0 ? `باقي ${say(due.left)}` : due.rows.length ? "سُددت كلها" : "لا شيء"], ["budget", "ميزانية المصروفات والدعاية", btotal > 0 ? `باقي ${say(btotal - bspent)}` : "غير مكتوبة"]] as const).map(([k, n, v]) =>
+            <button key={k} type="button" aria-pressed={panel === k} onClick={() => { setSide(k); if (at.k === "due" || at.k === "budget") setAt({ k: "all" }); }}>{n}<b>{v}</b></button>)}{!show && panel === "due" && due.rows.length > 0 && <button type="button" className="st-more" onClick={() => setAll(true)}>كل التفاصيل والشهر القادم</button>}</div>
+          {panel === "due" ? <><p><span>{due.rows.length ? `الباقي للموردين ${say(due.sup)}، وللمصروفات الثابتة ${say(due.fix)} ريال${due.paid > 0 ? `، وسُدد ${say(due.paid)}` : ""}` : "لا فواتير موردين مستحقة ولا مصروفات ثابتة معروفة هذا الشهر"}</span>{after && <b className={after.ok ? "ok" : "no"}>{after.text}</b>}</p>
+            {owed.length > 0 && <div className="st-sy">{owed.map((r, n) => { const on = Math.round(r.left / r.v * SEG), late = r.late > 0;
+              return <button key={r.id} type="button" className={`st-b ${late ? "late" : ""}`} aria-pressed={at.k === "due" && at.id === r.id} onClick={() => pick({ k: "due", id: r.id })}><small><i>{r.k === "sup" ? "مورد" : "ثابت"}</i> <bdi>{r.n}</bdi></small><Bar on={on} n={n} />
+                <span className="st-r"><b className={late ? "no" : r.left > 0 ? "" : "ok"}>{r.left > 0 ? `باقي ${say(r.left)}` : "سُدد"}</b><span>{r.left <= 0 ? say(r.v) : late ? "فات موعده" : r.due ? dayOf(r.due, d.today) : r.paid > 0 ? `من ${say(r.v)}` : "كل شهر"}</span></span></button>; })}</div>}</>
+          : <><p><span>{btotal > 0 ? `صُرف ${say(bspent)} من ${say(btotal)} ريال` : `صُرف ${say(bspent)} ريال، ولا ميزانية مكتوبة`}</span><span>الرواتب والإيجار ليست هنا لأنها ثابتة</span></p>
           {d.budget.length > 0 && <div className="st-sy">{d.budget.map((b, n) => { const q = b.t ? Math.max(0, 1 - b.s / b.t) : 0, on = Math.round(q * SEG), late = overPace(b, d.gone);
-            return <button key={b.id} type="button" className={`st-b ${late ? "late" : ""}`} aria-pressed={at.k === "budget" && at.id === b.id} onClick={() => pick({ k: "budget", id: b.id })}><small>{b.n}</small><span className="st-bar" aria-hidden="true">{Array.from({ length: SEG }, (_, i) => <i key={i} className={i < on ? i === on - 1 ? "on hd" : "on" : ""} style={{ animationDelay: `${(-i * .28 - n).toFixed(2)}s` }} />)}</span>
-              <span className="st-r"><b className={late ? "no" : ""}>{b.t === null ? `صُرف ${say(b.s)}` : b.s > b.t ? `تجاوز ${say(b.s - b.t)}` : `باقي ${say(b.t - b.s)}`}</b><span>{b.t === null ? "بلا ميزانية" : `من ${say(b.t)}`}</span></span></button>; })}</div>}</section>
+            return <button key={b.id} type="button" className={`st-b ${late ? "late" : ""}`} aria-pressed={at.k === "budget" && at.id === b.id} onClick={() => pick({ k: "budget", id: b.id })}><small>{b.n}</small><Bar on={on} n={n} />
+              <span className="st-r"><b className={late ? "no" : ""}>{b.t === null ? `صُرف ${say(b.s)}` : b.s > b.t ? `تجاوز ${say(b.s - b.t)}` : `باقي ${say(b.t - b.s)}`}</b><span>{b.t === null ? "بلا ميزانية" : `من ${say(b.t)}`}</span></span></button>; })}</div>}</>}</section>
       </div>
     </section>
+    {all && <Peek onClose={() => setAll(false)} d={{ title: `التزامات ${due.label}`, value: whole(due.left), unit: "ريال باقية", why: after ? `${after.text}، قبل أي تحصيل جديد من العملاء.` : undefined,
+      extra: <div className="st-form">{d.dues.map((m, i) => (["sup", "fix"] as const).map(k => { const rows = m.rows.filter(r => r.k === k); return rows.length > 0 && <fieldset key={m.m + k}><legend>{i ? `${m.label}: ` : ""}{k === "sup" ? "الموردون" : "المصروفات الثابتة"}، {whole(k === "sup" ? m.sup : m.fix)} ريال</legend>
+        {rows.map(r => <div key={r.id} className="st-owe"><div><bdi>{r.n}</bdi><p>{[r.left <= 0 ? "سُدد" : "", r.late > 0 ? `${whole(r.late)} فات موعدها` : "", r.due && r.left > r.late ? `أقرب موعد ${dayOf(r.due, d.today)}` : "", r.paid > 0 && r.left > 0 ? `سُدد ${whole(r.paid)} من ${whole(r.v)}` : "", r.note].filter(Boolean).join("، ")}</p></div><b>{whole(r.left > 0 ? r.left : r.v)}</b></div>)}</fieldset>; }))}
+        <p>فواتير الموردين والمسدد من دفترة. ضريبة القيمة المضافة والمصروفات المتغيرة ليست هنا.</p></div>,
+      primary: { label: "افتح الموردين", run: () => router.push("/?tab=suppliers") }, more: [{ label: "المصروفات", run: () => router.push("/?tab=expenses") }, { label: "الرواتب", run: () => router.push("/?tab=payroll") }] }} />}
     {form && <Targets d={d} onClose={() => setForm(false)} onSaved={async () => { setForm(false); toast("حُفظت الأهداف والميزانية", "success"); await load(); }} />}
   </>;
 }

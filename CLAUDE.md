@@ -8,7 +8,7 @@ ask which app before changing anything.
 - Address: finance.eliteskinsa.com · repo `Termsany/finance-Eliteskin` · deploys to the VPS on every push to
   `main` (`.github/workflows/deploy.yml` → `deploy/auto-deploy.sh`, once the deploy key is set up with
   `deploy/setup-auto-deploy.sh`); by hand: `sudo bash /opt/elite-finance-v2/deploy/update.sh`
-- First page: «Status» (`/`): sales against target for the company and each product line, profit, and the year's spending budget;
+- First page: «Status» (`/`): sales against target for the company and each product line, profit, the bank balance, what is due this month (suppliers and fixed costs, `src/lib/dues.ts`) and the year's spending budget;
   the owner's targets are kept in the app setting `status_plan`. «الملخص» is `/?tab=summary`.
 - Users: the owner only (one password, changed from الإعدادات)
 - Belongs here: the company's books from Daftra (read-only) — summary, customers and suppliers with
