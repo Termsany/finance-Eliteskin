@@ -24,7 +24,7 @@ export const APP_TABLES = [
 /** Settings the browser download may carry: the owner's own configuration and records. Anything else stays out. */
 export const DOWNLOAD_SETTINGS = [
   "fx_rates", "cash_forecast", "products_start", "supply", "commission", "commission_rates", "prepaid_spread",
-  "opex_budget", "opex_budget_plan", "profit_goal", "goal_lift", "supplier_confirm", "what_if", "partners_notes",
+  "opex_budget", "opex_budget_plan", "status_plan", "profit_goal", "goal_lift", "supplier_confirm", "what_if", "partners_notes",
   "collection_promises", "company_profile", "today_hidden", "shelf_months", "briefing_hour",
   "daftra_subdomain", "daftra_domain", "custody_from", "legacy_imported",
 ] as const;
