@@ -33,6 +33,19 @@ function top<T extends Row>(rows: T[], n: number, rest: string, make: (r: Row, o
 }
 const clean = (a: number[]) => a.map(r2);
 
+/** What a booked expense is filed by: its account, or the words on it when it has none. Shared with «Status» (lib/status-data). */
+export function headText(e: { account_id?: number | null; account: string }) {
+  const known = e.account_id != null && e.account !== "بدون حساب", x = e as { note?: string; vendor?: string };
+  return { known, text: known ? e.account : `${x.note || ""} ${x.vendor || ""}` };
+}
+export type CatOf = (accountId: number | null, text: string) => CatKey;
+/** The owner's heading for an account, else the one its name suggests. */
+export async function loadCatOf(): Promise<CatOf> {
+  const r = await query<{ account_id: string; category: string }>("SELECT account_id, category FROM fin_account_categories");
+  const chosen = new Map(r.rows.filter(c => isCat(c.category)).map(c => [Number(c.account_id), c.category as CatKey]));
+  return (id, text) => id !== null && chosen.has(id) ? chosen.get(id)! : suggestCategory(text);
+}
+
 /** The tree's figures from one year's books (pure: tests/fin-tree.test.ts). */
 export function shapeTree(x: ShapeIn): Omit<TreeData, "years" | "auto"> {
   const { months, today } = x, at = new Map(months.map((m, i) => [m, i])), cur = today.slice(0, 7), i0 = months.indexOf(cur);
@@ -68,8 +81,7 @@ export function shapeTree(x: ShapeIn): Omit<TreeData, "years" | "auto"> {
   for (const e of x.fin?.entries ?? []) {
     if (e.treatment !== "opex") continue;
     const i = at.get(e.date.slice(0, 7)); if (i === undefined) continue;
-    const known = e.account_id != null && e.account !== "بدون حساب";
-    const cat = x.catOf(e.account_id ?? null, known, known ? e.account : `${(e as { note?: string }).note || ""} ${(e as { vendor?: string }).vendor || ""}`);
+    const { known, text } = headText(e), cat = x.catOf(e.account_id ?? null, known, text);
     const h = heads.get(cat) ?? heads.set(cat, { id: cat, n: CATS[cat].label, a: zero(), in: new Map() }).get(cat)!; h.a[i] += e.amount;
     const aid = `a${e.account_id ?? "none"}`, a = h.in.get(aid) ?? h.in.set(aid, { id: aid, n: e.account, a: zero() }).get(aid)!; a.a[i] += e.amount;
   }
@@ -93,12 +105,10 @@ const MONTH = /^20\d\d-(0[1-9]|1[0-2])$/;
 /** The tree for the fiscal year starting `from`; with none, this year, or last year while this one has nothing recorded yet. */
 export async function loadFinTree(from?: string | null): Promise<TreeData> {
   const today = riyadhToday();
-  const [inp, st, store, flatRaw, chosenRows] = await Promise.all([loadInput(today), finSettings(), readStore(), getSetting("opex_budget"),
-    query<{ account_id: string; category: string }>("SELECT account_id, category FROM fin_account_categories")]);
+  const [inp, st, store, flatRaw, catOf] = await Promise.all([loadInput(today), finSettings(), readStore(), getSetting("opex_budget"), loadCatOf()]);
   const fy = Number(st?.fiscal_year_start) || 1, cur = fiscalMonths(today, fy), prev = fiscalMonths(`${addMonth(cur[0], -1)}-01`, fy);
   const booksStart = inp.settings.books_start || null;
   const years = [prev[0], cur[0]].filter(y => !booksStart || monthEnd(addMonth(y, 11)) >= booksStart);
-  const chosen = new Map(chosenRows.rows.filter(c => isCat(c.category)).map(c => [Number(c.account_id), c.category as CatKey]));
   const flat = parseBudget(flatRaw);
   const build = async (first: string) => {
     const months = fiscalMonths(`${first}-01`, fy), start = `${months[0]}-01`, end = monthEnd(months[11]), to = today < end ? today : end;
@@ -107,7 +117,7 @@ export async function loadFinTree(from?: string | null): Promise<TreeData> {
     const own = months.some(m => budgetOf(store, {}, m).source === "plan");
     return shapeTree({ months, today, booksStart, fin, goal: goal?.saved ? goal.plan : null,
       budgetOf: m => { const b = budgetOf(store, own ? {} : flat, m); return b.source ? b.b : null; },
-      catOf: (id, _known, text) => id !== null && chosen.has(id) ? chosen.get(id)! : suggestCategory(text) });
+      catOf: (id, _known, text) => catOf(id, text) });
   };
   const empty = (t: { sales: number[]; opex: number[] }) => !t.sales.some(v => v) && !t.opex.some(v => v);
   const pick = from && MONTH.test(from) && years.includes(from) ? from : cur[0], t = await build(pick);

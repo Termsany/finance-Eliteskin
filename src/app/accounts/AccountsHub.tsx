@@ -11,6 +11,7 @@ import { monthEnd as lastDay, quarters } from "@/lib/fmt";
 import { ExcelBtn, sar } from "./kit";
 import { Summary } from "./summary";
 import { FinTree } from "./FinTree";
+import { Status } from "./Status";
 import { StatementDrawer, type PartyKind } from "./parties";
 import { Receivables } from "./receivables";
 import { Vat } from "./books";
@@ -27,10 +28,10 @@ import { PayrollTab } from "./payroll";
 
 export type AccData = FinData;
 /** Old tab names ("ar", "ap", "pricing") still work so restored links keep opening the right place. */
-export type Tab = "summary" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "deals" | "commissions" | "payroll" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
+export type Tab = "summary" | "status" | "collections" | "clients" | "suppliers" | "offsets" | "expenses" | "pnl" | "statements" | "vat" | "cash" | "samples" | "deals" | "commissions" | "payroll" | "products" | "audit" | "ar" | "ap" | "pricing" | "advisor" | "sales";
 export type Open = (kind: PartyKind, name: string, id?: number | null) => void;
 const ALIAS: Partial<Record<Tab, Tab>> = { collections: "clients", offsets: "suppliers", cash: "pnl", ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
-const TABS: Array<[Tab, string, string]> = [["summary", "الملخص", "dashboard"], ["clients", "العملاء والتحصيل", "doctors"], ["suppliers", "الموردون", "send"], ["expenses", "المصروفات", "wallet"],
+const TABS: Array<[Tab, string, string]> = [["status", "Status", "coverage"], ["summary", "الملخص", "dashboard"], ["clients", "العملاء والتحصيل", "doctors"], ["suppliers", "الموردون", "send"], ["expenses", "المصروفات", "wallet"],
   ["pnl", "الأرباح والسيولة", "reports"], ["statements", "القوائم المالية", "file"], ["payroll", "الرواتب", "reps"], ["vat", "الضريبة", "file"], ["samples", "العينات والدعاية", "samples"], ["deals", "اتفاقيات العيادات", "signature"], ["commissions", "العمولات", "coverage"], ["products", "المنتجات والأسعار", "products"], ["audit", "مراجعة الحسابات", "check"]];
 const EXCEL: Partial<Record<Tab, string>> = { summary: "summary", clients: "ar", suppliers: "ap", expenses: "pnl", pnl: "pnl", vat: "summary", products: "pricing" };
 const SUB: Partial<Record<Tab, string>> = { summary: "أين أموالك اليوم، وهل الشهر على المسار، وما الذي ينتظرك", clients: "مستحقاتك لدى العملاء: ما يحين موعده، وما تأخر، ومن تبدأ به", suppliers: "ما عليك للموردين كما في دفترة، والمقاصة المفتوحة للعلم — ومتابعة أوامر المقاصة حتى تُخصم", offsets: "فروق الأسعار التي يخصمها الموردون — متابعة كل طلب حتى المقاصة", expenses: "أين تذهب أموال الشركة — من قيود المصروفات في دفترة",
@@ -49,7 +50,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
   const toast = useToast();
   const router = useRouter(), sp = useSearchParams();
   const q = sp.get("tab") as Tab | null;
-  const tab: Tab = q && TABS.some(x => x[0] === (ALIAS[q] || q)) ? (ALIAS[q] || q) : "summary";
+  const tab: Tab = q && TABS.some(x => x[0] === (ALIAS[q] || q)) ? (ALIAS[q] || q) : "status";
   const [preset, setPreset] = useState(0);
   const [range, setRange] = useState<[string, string]>(PRESETS[0][1]());
   const { d, err, loading, load } = useLoad<AccData>(`/api/admin/finance?from=${range[0]}&to=${range[1]}`, true);
@@ -59,7 +60,7 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
 
   useEffect(() => { if (!d?.sync?.running) return; const t = setTimeout(() => void load(), 6000); return () => clearTimeout(t); }, [d, load]);
   // the menu (sidebar / bottom bar) and in-page links both move between sections through ?tab=
-  const go = useCallback((t: Tab) => { const x = ALIAS[t] || t; router.push(x === "summary" ? "/" : `/?tab=${x}`, { scroll: false }); window.scrollTo({ top: 0, behavior: "smooth" }); }, [router]);
+  const go = useCallback((t: Tab) => { const x = ALIAS[t] || t; router.push(x === "status" ? "/" : `/?tab=${x}`, { scroll: false }); window.scrollTo({ top: 0, behavior: "smooth" }); }, [router]);
   const open: Open = (kind, name, id) => setParty({ kind, name, id });
   const pickMonth = (m: string) => { setPreset(-1); setRange([`${m}-01`, lastDay(m)]); };
 
@@ -75,6 +76,9 @@ export default function AccountsHub({ subdomain }: { subdomain: string }) {
     toast(v ? `أصبحت الحسابات تبدأ من ${v}` : "أصبحت الحسابات تبدأ من أول فاتورة", "success"); setEditStart(null); await load();
   }
   const x = (section: string) => `/api/admin/finance/export?from=${range[0]}&to=${range[1]}&section=${section}`;
+
+  // a screen to show, with its own title, figures and refresh
+  if (tab === "status") return <Status />;
 
   return <div className="space-y-4 pb-20">
     {/* header */}

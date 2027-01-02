@@ -33,7 +33,7 @@ export async function loadExpenses(today = riyadhToday()) {
        description, entity_type, entity_id::float8 entity_id FROM daftra_journal_entries
        WHERE ($1::date IS NULL OR entry_date >= $1) AND entry_date <= $2`, [st, today]),   // a failed read fails the page: it is not "no journal lines" (that would switch the source to the vouchers unseen)
   ]);
-  const plan = parseStore(await getSetting("opex_budget_plan")).months;
+  const plan = parseStore(await getSetting("opex_budget_plan", "status_plan")).months;
   const spread = parseSpread(spreadRaw);
   const acc = new Map(accounts.rows.map(a => [Number(a.id), { ...a, id: Number(a.id) }]));
   const ov = Object.fromEntries(overrides.rows.map(o => [Number(o.account_id), o.treatment])) as Record<number, Treatment>;

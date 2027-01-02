@@ -25,7 +25,7 @@ export function MobileMenu() {
   const active = useActive(), sp = useSearchParams(), path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [active]);
-  const title = path.startsWith("/settings") ? "الإعدادات" : tabLabel(sp.get("tab") || "summary");
+  const title = path.startsWith("/settings") ? "الإعدادات" : tabLabel(sp.get("tab") || "status");
   const tabs = NAV.filter(n => n.mobile);
   return <>
     <header className="es-safe-top sticky top-0 z-40 flex min-h-16 items-center justify-between gap-3 bg-gradient-to-l from-[var(--navy)] to-[#123755] px-3 text-white shadow-md sm:px-5 lg:hidden">

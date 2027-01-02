@@ -3,7 +3,9 @@ export type NavItem = { href: string; label: string; icon: string; tab?: string;
 
 export const NAV: NavItem[] = [
   // ── نظرة عامة ──
-  { href: "/", tab: "summary", label: "الملخص", icon: "dashboard", group: "primary", section: "نظرة عامة", mobile: true },
+  // the first page that opens (owner's request, 2 Jan 2027)
+  { href: "/", tab: "status", label: "Status", icon: "coverage", group: "primary", section: "نظرة عامة", mobile: true },
+  { href: "/?tab=summary", tab: "summary", label: "الملخص", icon: "dashboard", group: "primary", section: "نظرة عامة", mobile: true },
   // ── التحصيل والمبيعات ──
   { href: "/?tab=clients", tab: "clients", label: "العملاء والتحصيل", icon: "doctors", group: "primary", section: "التحصيل والمبيعات", mobile: true },
   { href: "/?tab=samples", tab: "samples", label: "العينات والدعاية", icon: "samples", group: "primary", section: "التحصيل والمبيعات" },
@@ -27,7 +29,7 @@ export const NAV: NavItem[] = [
 const ALIAS: Record<string, string> = { collections: "clients", offsets: "suppliers", cash: "pnl", ar: "clients", ap: "suppliers", pricing: "products", advisor: "summary", sales: "clients" };
 export function activeHref(path: string, tab: string | null) {
   if (path.startsWith("/settings")) return "/settings";
-  const t = ALIAS[tab || ""] || tab || "summary";
+  const t = ALIAS[tab || ""] || tab || "status";
   return NAV.find(n => n.tab === t)?.href || "/";
 }
-export const tabLabel = (tab: string) => NAV.find(n => n.tab === (ALIAS[tab] || tab))?.label || "الملخص";
+export const tabLabel = (tab: string) => NAV.find(n => n.tab === (ALIAS[tab] || tab))?.label || "Status";
